@@ -1395,6 +1395,13 @@ test('Setup callout skip persists across restarts and Agent topbar only shows in
 
   assert.match(html, /<div class="topbar-center">\s*<button id="top-project-pill"/);
   assert.match(styles, /#topbar\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s+minmax\(0,\s*1fr\)/);
+
+  const modern = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'modern.css'), 'utf8');
+  assert.match(modern, /\.agent-panel-footer\s*\{[^}]*padding:\s*10px 12px 12px/);
+  assert.match(modern, /\.agent-settings-btn\s*\{[^}]*justify-content:\s*center[^}]*height:\s*34px/);
+
+  assert.match(renderer, /if \(isSplitLayout && isAgentTab\)/);
+  assert.match(renderer, /if \(activeSidebarTab === 'agent' && prevTab !== 'agent'\)\s*\{\s*switchToAgentChat\(\);/);
 });
 
 test('UI renderer suppresses empty fenced code blocks', () => {

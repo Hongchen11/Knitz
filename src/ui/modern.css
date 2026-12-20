@@ -531,8 +531,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .agent-sidebar-group-body .acct-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-sidebar-group-body .inline-action-btn { flex: none; }
 
-.agent-panel-footer { flex: none; padding: 6px 8px 8px; border-top: 1px solid var(--border-subtle); background: var(--bg-base); }
-.agent-settings-btn { display: flex; width: 100%; align-items: center; gap: 9px; height: 34px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-primary); font-family: var(--font-sans); font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; transition: background 0.12s ease; }
+.agent-panel-footer { flex: none; display: flex; gap: 6px; padding: 10px 12px 12px; border-top: 1px solid var(--border-subtle); background: var(--bg-base); }
+.agent-settings-btn { display: flex; flex: 1; width: 100%; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 10px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-primary); font-family: var(--font-sans); font-size: 12.5px; font-weight: 600; text-align: center; cursor: pointer; transition: background 0.12s ease; }
 .agent-settings-btn svg { color: var(--text-secondary); }
 .agent-settings-btn:hover { background: var(--bg-surface-hover); }
 .agent-settings-btn:focus-visible { outline: 2px solid var(--accent, #4e86f5); outline-offset: -1px; }

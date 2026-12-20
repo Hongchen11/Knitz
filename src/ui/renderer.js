@@ -648,7 +648,7 @@ function escapeHtml(str) {
       return { showWorkspace, showWebView, splitMode: showWorkspace && showWebView, isDirectMode: false };
     }
     const isSplitLayout = agentState.layoutMode === 'split';
-    if (isSplitLayout && (isAgentTab || Boolean(agentState.workspaceDir))) {
+    if (isSplitLayout && isAgentTab) {
       const showWebView = agentSplitWebView;
       return { showWorkspace: true, showWebView, splitMode: showWebView, isDirectMode: false };
     }
@@ -2143,7 +2143,23 @@ function escapeHtml(str) {
 
   /* ---------- projects ---------- */
 
+  function switchToAgentChat() {
+    agentSplitWebView = false;
+    if (!agentState || agentState.transport === 'api') return;
+    if (agentState.layoutMode !== 'split') {
+      agentState = { ...agentState, layoutMode: 'split' };
+      window.aiHub.agentUpdateConfig({ layoutMode: 'split' }).then((st) => {
+        if (st) {
+          agentState = st;
+          renderAgentUi();
+          requestAnimationFrame(syncStageBounds);
+        }
+      }).catch(() => {});
+    }
+  }
+
   function setSidebarTab(tab) {
+    const prevTab = activeSidebarTab;
     if (tab === 'projects' || tab === 'agent') activeSidebarTab = tab;
     else activeSidebarTab = 'accounts';
     try { sessionStorage.setItem('aihub.activeSidebarTab', activeSidebarTab); } catch (_) {}
@@ -2154,6 +2170,9 @@ function escapeHtml(str) {
       snapshot.context.activeMode === 'project'
     ) {
       window.aiHub.startEphemeralSession({ resetEphemeral: false, startNewChat: false }).catch(() => {});
+    }
+    if (activeSidebarTab === 'agent' && prevTab !== 'agent') {
+      switchToAgentChat();
     }
     renderProjectsTab();
     renderAgentUi();
@@ -5433,7 +5452,11 @@ function escapeHtml(str) {
     window.aiHub.agentGetState().then((st) => {
       agentState = st;
       agentStateLoaded = true;
-      agentSplitWebView = Boolean(st && st.transport !== 'api');
+      if (activeSidebarTab === 'agent') {
+        switchToAgentChat();
+      } else {
+        agentSplitWebView = false;
+      }
       renderProjectsTab();
       renderAgentUi();
       requestAnimationFrame(syncStageBounds);
