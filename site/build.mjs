@@ -13,6 +13,8 @@ const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 const repo = process.env.GITHUB_REPOSITORY || 'hubforge-labs/Knitz';
 const repoUrl = `https://github.com/${repo}`;
 const docsUrl = `${repoUrl}/blob/main/docs`;
+// Public address of the site. Social previews need absolute URLs. Change it here if the site moves.
+const siteUrl = (process.env.SITE_URL || 'https://hubforge.tech').replace(/\/+$/, '');
 
 
 async function fetchLatestRelease() {
@@ -163,6 +165,7 @@ async function main(argv = process.argv.slice(2)) {
     version: escapeHtml(version),
     date: escapeHtml(date),
     version_line: date ? `Version ${escapeHtml(version)}, released ${escapeHtml(date)}` : `Version ${escapeHtml(version)}`,
+    site_url: siteUrl,
     repo_url: repoUrl,
     docs_url: docsUrl,
     latest_url: latest,
