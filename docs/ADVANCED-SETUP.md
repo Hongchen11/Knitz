@@ -4,7 +4,7 @@
 
 This page is for Linux users and developers.
 
-On Windows and just want to use the app? Follow the [simple steps](../README.md#how-to-install) instead.
+On Windows and just want to use the app? Follow the [simple steps](../README.md#get-started) instead.
 
 ## Ready-made downloads
 
