@@ -1314,6 +1314,96 @@ test('UI contract: four-dot thinking indicator uses a neutral color', () => {
   assert.match(thinkingDots[1], /background:\s*var\(--text-secondary\)/);
 });
 
+test('UI contract: sidebar ready count is plain colored text, rest-and-switch is clickable text, and Connect more AIs uses standard button size', () => {
+  const styles = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'styles.css'), 'utf8');
+  const modern = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'modern.css'), 'utf8');
+
+  const readyBadge = styles.match(/\.provider-badge:not\(\.none\):not\(\.muted\):not\(\.warn\)\s*\{([^}]*)\}/);
+  assert.ok(readyBadge);
+  assert.match(readyBadge[1], /color:\s*var\(--provider-color\)/);
+  assert.doesNotMatch(readyBadge[1], /background\s*:/);
+
+  const restSwitchModern = modern.match(/\.btn-secondary-action\s*\{([^}]*)\}/);
+  assert.ok(restSwitchModern);
+  assert.match(restSwitchModern[1], /border:\s*0/);
+  assert.match(restSwitchModern[1], /background:\s*transparent/);
+
+  const connectBtn = styles.match(/\.provider-setup-actions \.banner-btn\s*\{([^}]*)\}/);
+  assert.ok(connectBtn);
+  assert.match(connectBtn[1], /flex:\s*none/);
+  assert.match(connectBtn[1], /height:\s*28px/);
+  assert.match(connectBtn[1], /padding:\s*0 12px/);
+  assert.match(connectBtn[1], /font-size:\s*12px/);
+});
+
+test('Project lifecycle contract: projects unmount on exit/tab-leave, never auto-select, and handover only runs while on a project', () => {
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  const rendererSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'renderer.js'), 'utf8');
+
+  // 1. Leaving the Projects tab unmounts any active project cleanly without starting a new chat
+  const setTabStart = rendererSrc.indexOf('function setSidebarTab(tab) {');
+  const setTabEnd = rendererSrc.indexOf('\n  }', setTabStart);
+  assert.ok(setTabStart >= 0 && setTabEnd > setTabStart);
+  const setTabBody = rendererSrc.slice(setTabStart, setTabEnd);
+  assert.match(setTabBody, /activeSidebarTab !== 'projects'/);
+  assert.match(setTabBody, /startEphemeralSession\(\{\s*resetEphemeral:\s*false,\s*startNewChat:\s*false\s*\}\)/);
+
+  // 2. Main process gates handover paths behind isProjectActive()
+  assert.match(mainSrc, /function isProjectActive\(\)/);
+  assert.match(mainSrc, /const needsHandoff = projectActive &&/);
+  assert.match(mainSrc, /ipc\.handle\('ai-view:compile-handoff',[\s\S]*?if \(!isProjectActive\(\)\) return \{ needed: false/);
+  assert.match(mainSrc, /async function injectAndContinueOnView\([\s\S]*?if \(!isProjectActive\(\)/);
+  assert.match(mainSrc, /ipc\.handle\('hub:resume-interrupted-turn',[\s\S]*?if \(!isProjectActive\(\)\)/);
+
+  // 3. Interrupted banner in UI only appears when on a project
+  const bannerStart = rendererSrc.indexOf('function renderInterruptedBanner() {');
+  const bannerEnd = rendererSrc.indexOf('\n  function ', bannerStart + 1);
+  assert.ok(bannerStart >= 0 && bannerEnd > bannerStart);
+  const bannerBody = rendererSrc.slice(bannerStart, bannerEnd);
+  assert.match(bannerBody, /activeMode === 'project'/);
+});
+
+test('Setup callout skip persists across restarts and Agent topbar only shows in the Agent tab', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-skip-setup-'));
+  try {
+    const store = new AccountStore(path.join(dir, 'state.json'));
+    assert.equal(store.state.preferences.hideSetupCallout, false);
+    store.updatePreferences({ hideSetupCallout: 'true' });
+    assert.equal(store.state.preferences.hideSetupCallout, false);
+    store.updatePreferences({ hideSetupCallout: true });
+    assert.equal(store.state.preferences.hideSetupCallout, true);
+
+    const reloaded = new AccountStore(path.join(dir, 'state.json'));
+    assert.equal(reloaded.state.preferences.hideSetupCallout, true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'index.html'), 'utf8');
+  const styles = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'styles.css'), 'utf8');
+  const renderer = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'renderer.js'), 'utf8');
+
+  assert.match(html, /class="provider-setup-row"[\s\S]*id="btn-connect-services"[\s\S]*id="btn-skip-setup-callout"[^>]*>Skip<\/button>/);
+  assert.match(styles, /\.provider-setup-row #btn-connect-services\s*\{[^}]*flex:\s*4 1 0/);
+  assert.match(styles, /\.provider-setup-row \.setup-skip-btn\s*\{[^}]*flex:\s*1 1 0/);
+  assert.match(renderer, /hideSetupCallout\s*=\s*Boolean\(snapshot\.preferences && snapshot\.preferences\.hideSetupCallout\)/);
+  assert.match(renderer, /ssoConnectCalloutEl\.classList\.toggle\('hidden',\s*hideSetupCallout \|\|/);
+  assert.match(renderer, /\$\('btn-skip-setup-callout'\)\.addEventListener\('click',[\s\S]*?updatePreferences\(\{\s*hideSetupCallout:\s*true\s*\}\)/);
+
+  assert.match(renderer, /const showTopBar = isAgentTab && isDirectMode && hasDir/);
+  assert.match(renderer, /const directArmed = isAgentTab && isDirectMode && hasDir && st\.directAgentEnabled !== false/);
+
+  assert.match(html, /<div class="topbar-center">\s*<button id="top-project-pill"/);
+  assert.match(styles, /#topbar\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s+minmax\(0,\s*1fr\)/);
+
+  const modern = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'modern.css'), 'utf8');
+  assert.match(modern, /\.agent-panel-footer\s*\{[^}]*padding:\s*10px 12px 12px/);
+  assert.match(modern, /\.agent-settings-btn\s*\{[^}]*justify-content:\s*center[^}]*height:\s*34px/);
+
+  assert.match(renderer, /if \(isSplitLayout && isAgentTab\)/);
+  assert.match(renderer, /if \(activeSidebarTab === 'agent' && prevTab !== 'agent'\)\s*\{\s*switchToAgentChat\(\);/);
+});
+
 test('UI renderer suppresses empty fenced code blocks', () => {
   const renderer = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'renderer.js'), 'utf8');
   const start = renderer.indexOf('function renderCodeBlock(');
@@ -1685,9 +1775,16 @@ test('Project handoff interrupted by closing the app recovers on reopen; ephemer
   });
   engine.flushPendingHandoffsOnClose();
 
-  // Reopen app: project still active, interrupted handoff recovered & ready to continue
+  // Reopen app: project is unmounted on exit (never auto-selected), but its interrupted handoff is preserved
   engine = new ContextEngine(tmpDir);
   let snap = engine.getSnapshot();
+  assert.equal(snap.activeMode, 'ephemeral');
+  assert.equal(snap.activeProjectId, null);
+  assert.equal(snap.projects[0].hasPendingHandoff, true);
+
+  // Explicitly opening the project restores its interrupted handoff ready to continue
+  engine.selectProject(proj.id);
+  snap = engine.getSnapshot();
   assert.equal(snap.activeMode, 'project');
   assert.equal(snap.activeProjectId, proj.id);
   assert.ok(snap.activeContext.lastInterruptedTurn);
@@ -1712,6 +1809,9 @@ test('Project handoff interrupted by closing the app recovers on reopen; ephemer
   // Simulate unclean crash while handoff was in 'submitted' state + partial stream saved on close
   engine.markHandoffSubmitted({ providerId: 'claude', accountId: 'acct_2' });
   engine = new ContextEngine(tmpDir); // Reopen without flushPendingHandoffsOnClose
+  assert.equal(engine.state.activeMode, 'ephemeral');
+  assert.equal(engine.state.activeProjectId, null);
+  engine.selectProject(proj.id);
   snap = engine.getSnapshot();
   assert.equal(snap.activeContext.pendingHandoff.status, 'pending');
   assert.equal(snap.activeContext.pendingHandoff.interruptedByAppClose, true);
@@ -1727,6 +1827,9 @@ test('Project handoff interrupted by closing the app recovers on reopen; ephemer
   engine.flushPendingHandoffsOnClose();
 
   engine = new ContextEngine(tmpDir);
+  assert.equal(engine.state.activeMode, 'ephemeral');
+  assert.equal(engine.state.activeProjectId, null);
+  engine.selectProject(proj.id);
   snap = engine.getSnapshot();
   assert.ok(snap.activeContext.artifacts.some((a) => a.filename === 'menu.js' && /Croissant/.test(a.content)));
   assert.match(snap.activeContext.lastInterruptedTurn.partialText, /menu\.js/);
@@ -2037,7 +2140,7 @@ test('Intelligent handoff filters out unrelated older artifacts and prioritizes 
 test('Partial files interrupted mid-creation are saved to disk, preserve prior complete versions, and resume from cutoff', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-ctx-partial-'));
   let engine = new ContextEngine(tmpDir);
-  engine.createProject({ name: 'Partial Recovery', objective: 'Build app.js and report_builder.py' });
+  const proj = engine.createProject({ name: 'Partial Recovery', objective: 'Build app.js and report_builder.py' });
 
   // 1. Complete v1 of app.js exists
   engine.recordUserTurn({ providerId: 'claude', accountId: 'acct_1', text: 'Create app.js v1' });
@@ -2104,6 +2207,9 @@ test('Partial files interrupted mid-creation are saved to disk, preserve prior c
   engine.flushPendingHandoffsOnClose();
 
   engine = new ContextEngine(tmpDir);
+  assert.equal(engine.state.activeMode, 'ephemeral');
+  assert.equal(engine.state.activeProjectId, null);
+  engine.selectProject(proj.id);
   const reopenedCtx = engine.getActiveContext();
   assert.equal(reopenedCtx.artifacts['report_builder.py'].status, 'interrupted');
   assert.match(reopenedCtx.artifacts['report_builder.py'].content, /def build_report\(rows\):/);
@@ -2793,7 +2899,15 @@ test('Projects remember the last active account/provider and conversation URL ac
 
     // Switch back to Project A and simulate closing & reopening the app
     engine.selectProject(projA.id);
+    engine.flushPendingHandoffsOnClose();
+    assert.equal(engine.state.activeMode, 'ephemeral');
+    assert.equal(engine.state.activeProjectId, null);
+
+    // Reopening starts unmounted (no auto-selected project); explicitly selecting Project A restores its views/URLs
     const reopened = new ContextEngine(dir);
+    assert.equal(reopened.state.activeMode, 'ephemeral');
+    assert.equal(reopened.state.activeProjectId, null);
+    reopened.selectProject(projA.id);
     assert.equal(reopened.state.activeMode, 'project');
     assert.equal(reopened.state.activeProjectId, projA.id);
     assert.deepEqual(reopened.getProjectLastView(), { providerId: 'claude', accountId: 'acct_2' });

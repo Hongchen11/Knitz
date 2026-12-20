@@ -293,6 +293,7 @@ class AccountStore {
         autoFillLoginEmail: true,
         autoConnectSso: true,
         syncAccountSwitchAcrossProviders: false,
+        hideSetupCallout: false,
         signInBrowser: 'auto'
       },
       providerSettings,

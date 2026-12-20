@@ -540,8 +540,13 @@ function broadcast(channel, payload) {
   }
 }
 
+function isProjectActive() {
+  return Boolean(contextEngine && contextEngine.state.activeMode === 'project' && contextEngine.state.activeProjectId);
+}
+
 function syncViewContextMeta(webContents, providerId, accountId) {
   if (!contextEngine || !webContents || webContents.isDestroyed() || !providerId || !accountId) return;
+  const projectActive = isProjectActive();
   const ctx = contextEngine.getActiveContext();
   const viewKey = `${providerId}::${accountId}`;
   const hasBeenSynced = Boolean(ctx.syncedViews && Object.prototype.hasOwnProperty.call(ctx.syncedViews, viewKey));
@@ -552,18 +557,18 @@ function syncViewContextMeta(webContents, providerId, accountId) {
       (String(ctx.objective || '').trim() ||
         (Array.isArray(ctx.pinnedConstraints) && ctx.pinnedConstraints.length > 0)))
   );
-  const needsHandoff =
+  const needsHandoff = projectActive && (
     (ctx.revision > 0 && (!hasBeenSynced || syncedRevision < ctx.revision)) ||
-    (ctx.revision === 0 && hasSeedMeta && !hasBeenSynced);
-  const interceptInPageNewChat =
-    contextEngine.state.activeMode === 'ephemeral' && contextEngine.hasUnsavedEphemeralData();
+    (ctx.revision === 0 && hasSeedMeta && !hasBeenSynced)
+  );
+  const interceptInPageNewChat = false;
 
   webContents.send('ai-view:context-sync', {
     contextId: ctx.id,
     contextName: ctx.name,
     contextType: ctx.type,
-    revision: ctx.revision,
-    syncedRevision,
+    revision: projectActive ? ctx.revision : 0,
+    syncedRevision: projectActive ? syncedRevision : 0,
     needsHandoff,
     interceptInPageNewChat
   });
@@ -973,7 +978,7 @@ function ensurePartitionConfigured(account) {
 
     const MAX_DOWNLOAD_CAPTURE_BYTES = 10 * 1024 * 1024;
     item.once('done', (_doneEvent, state) => {
-      if (state !== 'completed' || !contextEngine) return;
+      if (state !== 'completed' || !isProjectActive()) return;
       const totalBytes = item.getTotalBytes() || item.getReceivedBytes() || 0;
       if (totalBytes > MAX_DOWNLOAD_CAPTURE_BYTES) return;
       const filePath = item.getSavePath();
@@ -1734,14 +1739,14 @@ function showActiveProviderAccount({ initialUrl = null } = {}) {
     }
   }
 
-  // When Fresh/No-Memory mode is active and we switch into a warm view that has not participated in
-  // the current session/project yet, never leave it sitting inside an old unrelated conversation.
+  // When Fresh/No-Memory mode is active inside a Project and we switch into a warm view that has not
+  // participated in the current project yet, never leave it sitting inside an old unrelated conversation.
   if (
     wasAlreadyWarm &&
     !initialUrl &&
     !rawSavedProjectUrl &&
     isMemoryIsolationEnabled() &&
-    contextEngine &&
+    isProjectActive() &&
     !autoContinueInFlightKeys.has(nextKey) &&
     isSignedIn(account, providerId)
   ) {
@@ -1844,7 +1849,7 @@ function performSmartSwitch({ providerId = null, markCurrentLimitHit = false, re
     return { tier: 'not_signed_in', account: null, snapshot: store.getSnapshot() };
   }
 
-  if (markCurrentLimitHit && prevAccount && contextEngine) {
+  if (markCurrentLimitHit && prevAccount && isProjectActive()) {
     contextEngine.markInFlightInterrupted({
       providerId: pid,
       accountId: prevAccount.id,
@@ -1858,7 +1863,7 @@ function performSmartSwitch({ providerId = null, markCurrentLimitHit = false, re
   });
 
   if (result.account && (!prevAccount || result.account.id !== prevAccount.id)) {
-    if (markCurrentLimitHit && prevAccount && contextEngine) {
+    if (markCurrentLimitHit && prevAccount && isProjectActive()) {
       contextEngine.beginPendingHandoff({
         sourceProviderId: pid,
         sourceAccountId: prevAccount.id,
@@ -1969,8 +1974,8 @@ async function injectAndContinueOnView({
   badgeLabel = 'AI Hub: continuing from previous account',
   settleDelayMs = 0
 } = {}) {
-  if (!contextEngine || !providerId || !accountId) {
-    return { ok: false, error: 'Missing context or target account' };
+  if (!isProjectActive() || !providerId || !accountId) {
+    return { ok: false, error: 'Missing active project or target account' };
   }
   const viewKey = `${providerId}::${accountId}`;
   if (autoContinueInFlightKeys.has(viewKey)) {
@@ -2141,7 +2146,7 @@ function handleDetectedRateLimit({ accountId, providerId, bannerText, pendingCom
     }
   }
 
-  if (contextEngine) {
+  if (isProjectActive()) {
     contextEngine.markInFlightInterrupted({
       accountId,
       providerId,
@@ -2177,7 +2182,7 @@ function handleDetectedRateLimit({ accountId, providerId, bannerText, pendingCom
     if (store.getActiveProvider() === providerId && store.getActiveAccount(providerId)?.id === accountId) {
       const switchRes = performSmartSwitch({ providerId, markCurrentLimitHit: false });
       const nextAcct = switchRes && switchRes.account;
-      if (nextAcct && nextAcct.id !== accountId && contextEngine) {
+      if (nextAcct && nextAcct.id !== accountId && isProjectActive()) {
         const ctx = contextEngine.getActiveContext();
         const shouldAutoContinue = Boolean(ctx && ctx.lastInterruptedTurn);
         if (shouldAutoContinue) {
@@ -2913,7 +2918,7 @@ function registerIpcHandlers() {
   });
 
   ipc.on('ai-view:user-turn', (_e, { accountId, providerId, text }) => {
-    if (!contextEngine || !accountId || !PROVIDER_IDS.includes(providerId)) return;
+    if (!isProjectActive() || !accountId || !PROVIDER_IDS.includes(providerId)) return;
     const recorded = contextEngine.recordUserTurn({ providerId, accountId, text });
     if (recorded) {
       broadcastSnapshot();
@@ -2921,7 +2926,7 @@ function registerIpcHandlers() {
   });
 
   ipc.on('ai-view:stream-progress', (_e, { accountId, providerId, partialText, toolCalls, artifacts }) => {
-    if (!contextEngine || !accountId || !PROVIDER_IDS.includes(providerId)) return;
+    if (!isProjectActive() || !accountId || !PROVIDER_IDS.includes(providerId)) return;
     contextEngine.updateInFlightStream({
       providerId,
       accountId,
@@ -2949,7 +2954,7 @@ function registerIpcHandlers() {
         artifacts: artifacts || []
       });
     }
-    if (!contextEngine || !accountId || !PROVIDER_IDS.includes(providerId)) return;
+    if (!isProjectActive() || !accountId || !PROVIDER_IDS.includes(providerId)) return;
     const recorded = contextEngine.recordAssistantTurn({
       providerId,
       accountId,
@@ -3012,7 +3017,7 @@ function registerIpcHandlers() {
   });
 
   ipc.on('ai-view:asset-captured', (_e, payload) => {
-    if (!contextEngine || !payload || !payload.filename) return;
+    if (!isProjectActive() || !payload || !payload.filename) return;
     contextEngine.recordAsset(payload);
     broadcastSnapshot();
   });
@@ -3035,7 +3040,7 @@ function registerIpcHandlers() {
   });
 
   ipc.handle('ai-view:compile-handoff', (_e, { accountId, providerId, userPrompt }) => {
-    if (!contextEngine) return { needed: false, combinedPrompt: userPrompt, attachments: [] };
+    if (!isProjectActive()) return { needed: false, combinedPrompt: userPrompt, attachments: [] };
     const pid = providerId || store.getActiveProvider();
     const aid = accountId || store.getActiveAccount(pid)?.id;
     return contextEngine.compileHandoffForView({
@@ -3047,7 +3052,7 @@ function registerIpcHandlers() {
   });
 
   ipc.on('ai-view:handoff-applied', (_e, payload = {}) => {
-    if (!contextEngine) return;
+    if (!isProjectActive()) return;
     const pid = payload.providerId || store.getActiveProvider();
     const aid = payload.accountId || store.getActiveAccount(pid)?.id;
     if (!pid || !aid) return;
@@ -3286,7 +3291,7 @@ function registerIpcHandlers() {
   });
 
   ipc.handle('hub:send-project-handoff-now', async (_e, { contextId = null } = {}) => {
-    if (!contextEngine) return { ok: false, error: 'Project context is not ready' };
+    if (!isProjectActive()) return { ok: false, error: 'Open a project first to send a handoff' };
     const providerId = store.getActiveProvider();
     const acct = store.getActiveAccount(providerId);
     if (!acct) return { ok: false, error: 'Select an account first' };
@@ -3328,7 +3333,7 @@ function registerIpcHandlers() {
   });
 
   ipc.handle('hub:resume-interrupted-turn', async () => {
-    if (!contextEngine) {
+    if (!isProjectActive()) {
       return { ok: false, error: 'Nothing to continue right now', snapshot: store.getSnapshot() };
     }
     const ctx = contextEngine.getActiveContext();
@@ -4292,7 +4297,7 @@ function initAgentController() {
       }
     },
     compileContextHandoff: ({ providerId, accountId, userPrompt = '', resumeInterrupted = true } = {}) => {
-      if (!contextEngine || !providerId || !accountId) return null;
+      if (!isProjectActive() || !providerId || !accountId) return null;
       return contextEngine.compileHandoffForView({
         providerId,
         accountId,
@@ -4302,7 +4307,7 @@ function initAgentController() {
       });
     },
     markContextSynced: ({ providerId, accountId } = {}) => {
-      if (!contextEngine || !providerId || !accountId) return;
+      if (!isProjectActive() || !providerId || !accountId) return;
       contextEngine.markHandoffSubmitted({ providerId, accountId });
       broadcastSnapshot();
     },
@@ -4345,7 +4350,7 @@ function initAgentController() {
         ) {
           const curStatus = curAcct ? store.computeProviderStatus(curAcct, curPid) : null;
           if (curAcct && isSignedIn(curAcct, curPid) && curStatus && curStatus.status !== 'cooldown') {
-            if (contextEngine) {
+            if (isProjectActive()) {
               contextEngine.beginPendingHandoff({
                 sourceProviderId: failedProviderId,
                 sourceAccountId: failedAccountId,
@@ -4365,7 +4370,7 @@ function initAgentController() {
           res && res.account && res.tier !== 'already_on_only_available' && res.tier !== 'all_cooldown' && res.tier !== 'not_signed_in'
         );
         if (sameProviderSwitched) {
-          if (contextEngine) {
+          if (isProjectActive()) {
             contextEngine.beginPendingHandoff({
               sourceProviderId: failedProviderId || curPid,
               sourceAccountId: failedAccountId || (curAcct && curAcct.id) || null,
@@ -4384,7 +4389,7 @@ function initAgentController() {
           if (readyAcct) {
             store.setActiveProvider(fallbackPid);
             store.setActiveAccount(readyAcct.id, fallbackPid);
-            if (contextEngine) {
+            if (isProjectActive()) {
               contextEngine.beginPendingHandoff({
                 sourceProviderId: failedProviderId || curPid,
                 sourceAccountId: failedAccountId || (curAcct && curAcct.id) || null,
