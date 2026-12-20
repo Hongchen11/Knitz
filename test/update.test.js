@@ -167,20 +167,25 @@ test('formatCommitSubjectsAsNotes groups feat, fix, and improvements cleanly', (
 });
 
 test('pickReleaseAssetUrl and fetchLatestGithubRelease choose safe platform downloads and parse releases', async () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  for (const key of ['nsis', 'portable', 'linux', 'mac']) {
+    assert.match(pkg.build[key].artifactName, /\$\{version\}/, `build.${key}.artifactName includes \${version}`);
+  }
+
   const assets = [
     { name: 'evil.exe', browser_download_url: 'https://evil.example/evil.exe' },
-    { name: 'Knitz-Setup-win-x64.exe', browser_download_url: 'https://github.com/hubforge-labs/Knitz/releases/download/v1.3.1/Knitz-Setup-win-x64.exe' },
-    { name: 'Knitz-Portable-win-x64.exe', browser_download_url: 'https://github.com/hubforge-labs/Knitz/releases/download/v1.3.1/Knitz-Portable-win-x64.exe' },
-    { name: 'Knitz-linux-x86_64.AppImage', browser_download_url: 'https://github.com/hubforge-labs/Knitz/releases/download/v1.3.1/Knitz-linux-x86_64.AppImage' },
-    { name: 'Knitz-linux-x64.tar.gz', browser_download_url: 'https://github.com/hubforge-labs/Knitz/releases/download/v1.3.1/Knitz-linux-x64.tar.gz' },
-    { name: 'Knitz-mac-arm64.dmg', browser_download_url: 'https://github.com/hubforge-labs/Knitz/releases/download/v1.3.1/Knitz-mac-arm64.dmg' }
+    { name: 'Knitz-Setup-1.3.1-win-x64.exe', browser_download_url: 'https://github.com/hubforge-labs/Knitz/releases/download/v1.3.1/Knitz-Setup-1.3.1-win-x64.exe' },
+    { name: 'Knitz-Portable-1.3.1-win-x64.exe', browser_download_url: 'https://github.com/hubforge-labs/Knitz/releases/download/v1.3.1/Knitz-Portable-1.3.1-win-x64.exe' },
+    { name: 'Knitz-1.3.1-linux-x86_64.AppImage', browser_download_url: 'https://github.com/hubforge-labs/Knitz/releases/download/v1.3.1/Knitz-1.3.1-linux-x86_64.AppImage' },
+    { name: 'Knitz-1.3.1-linux-x64.tar.gz', browser_download_url: 'https://github.com/hubforge-labs/Knitz/releases/download/v1.3.1/Knitz-1.3.1-linux-x64.tar.gz' },
+    { name: 'Knitz-1.3.1-mac-arm64.dmg', browser_download_url: 'https://github.com/hubforge-labs/Knitz/releases/download/v1.3.1/Knitz-1.3.1-mac-arm64.dmg' }
   ];
 
-  assert.match(pickReleaseAssetUrl(assets, { platform: 'win32', isPortable: false }), /Setup-win-x64\.exe$/);
-  assert.match(pickReleaseAssetUrl(assets, { platform: 'win32', isPortable: true }), /Portable-win-x64\.exe$/);
-  assert.match(pickReleaseAssetUrl(assets, { platform: 'linux', isAppImage: true }), /\.AppImage$/);
-  assert.match(pickReleaseAssetUrl(assets, { platform: 'linux', isAppImage: false }), /\.tar\.gz$/);
-  assert.match(pickReleaseAssetUrl(assets, { platform: 'darwin' }), /\.dmg$/);
+  assert.match(pickReleaseAssetUrl(assets, { platform: 'win32', isPortable: false }), /Setup-1\.3\.1-win-x64\.exe$/);
+  assert.match(pickReleaseAssetUrl(assets, { platform: 'win32', isPortable: true }), /Portable-1\.3\.1-win-x64\.exe$/);
+  assert.match(pickReleaseAssetUrl(assets, { platform: 'linux', isAppImage: true }), /1\.3\.1-linux-x86_64\.AppImage$/);
+  assert.match(pickReleaseAssetUrl(assets, { platform: 'linux', isAppImage: false }), /1\.3\.1-linux-x64\.tar\.gz$/);
+  assert.match(pickReleaseAssetUrl(assets, { platform: 'darwin' }), /1\.3\.1-mac-arm64\.dmg$/);
   assert.equal(pickReleaseAssetUrl([{ name: 'x.exe', browser_download_url: 'https://evil.example/x.exe' }], { platform: 'win32' }), null);
 
   const mockFetch = async () => ({

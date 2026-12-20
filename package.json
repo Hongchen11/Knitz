@@ -73,7 +73,7 @@
       ]
     },
     "nsis": {
-      "artifactName": "Knitz-Setup-win-${arch}.${ext}",
+      "artifactName": "Knitz-Setup-${version}-win-${arch}.${ext}",
       "oneClick": false,
       "license": "build/installer-license.txt",
       "perMachine": false,
@@ -82,10 +82,10 @@
       "createStartMenuShortcut": true
     },
     "portable": {
-      "artifactName": "Knitz-Portable-win-${arch}.${ext}"
+      "artifactName": "Knitz-Portable-${version}-win-${arch}.${ext}"
     },
     "linux": {
-      "artifactName": "Knitz-linux-${arch}.${ext}",
+      "artifactName": "Knitz-${version}-linux-${arch}.${ext}",
       "icon": "icon.png",
       "category": "Utility;Network;Development;",
       "target": [
@@ -94,7 +94,7 @@
       ]
     },
     "mac": {
-      "artifactName": "Knitz-mac-${arch}.${ext}",
+      "artifactName": "Knitz-${version}-mac-${arch}.${ext}",
       "icon": "icon.png",
       "category": "public.app-category.productivity",
       "target": [
