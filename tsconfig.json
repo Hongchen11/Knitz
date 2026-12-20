@@ -32,6 +32,8 @@
     "src/handoff/compiler.js",
     "src/agent/command-safety.js",
     "src/agent/workspace-tools.js",
-    "src/agent/multi-ai-router.js"
+    "src/agent/multi-ai-router.js",
+    "src/safe-json.js",
+    "src/connectivity-helper.js"
   ]
 }
