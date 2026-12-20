@@ -1,0 +1,40 @@
+'use strict';
+
+const { before, test } = require('node:test');
+const assert = require('node:assert/strict');
+
+let fileRow;
+
+before(async () => {
+  ({ fileRow } = await import('../site/build.mjs'));
+});
+
+const sha256 = 'a'.repeat(64);
+const asset = {
+  name: 'AI-Account-Hub-Setup-1.2.0.exe',
+  browser_download_url: 'https://example.test/setup.exe',
+  size: 1048576,
+  sha256,
+};
+
+test('a checksum row offers a copy button with an accessible label', () => {
+  const html = fileRow({ platform: 'Windows', note: 'Recommended', asset });
+  assert.match(html, new RegExp(`<code>${sha256}</code>`));
+  assert.match(html, /class="copy-hash"/);
+  assert.match(html, new RegExp(`data-copy="${sha256}"`));
+  assert.match(html, /aria-label="Copy SHA-256 checksum for AI-Account-Hub-Setup-1\.2\.0\.exe"/);
+});
+
+test('a row without a checksum has no copy button', () => {
+  const html = fileRow({ platform: 'Windows', note: 'Portable', asset: { ...asset, sha256: null } });
+  assert.doesNotMatch(html, /copy-hash/);
+});
+
+test('the copy label escapes the asset name', () => {
+  const html = fileRow({
+    platform: 'Windows',
+    note: '',
+    asset: { ...asset, name: 'setup"<&>.exe' },
+  });
+  assert.match(html, /aria-label="Copy SHA-256 checksum for setup&quot;&lt;&amp;&gt;\.exe"/);
+});

@@ -49,3 +49,29 @@
     sync();
   });
 })();
+
+// Copy a download checksum, with short feedback on the button.
+(() => {
+  const timers = new WeakMap();
+  const labels = new WeakMap();
+  document.addEventListener('click', async (event) => {
+    const button = event.target.closest('.copy-hash');
+    if (!button) return;
+    if (!labels.has(button)) labels.set(button, button.getAttribute('aria-label'));
+    const label = labels.get(button);
+    clearTimeout(timers.get(button));
+    try {
+      await navigator.clipboard.writeText(button.dataset.copy);
+      button.textContent = 'Copied';
+      button.setAttribute('aria-label', 'Copied');
+    } catch {
+      button.textContent = 'Copy failed';
+      button.setAttribute('aria-label', 'Could not copy the checksum');
+    }
+    timers.set(button, setTimeout(() => {
+      button.textContent = 'Copy';
+      if (label !== null) button.setAttribute('aria-label', label);
+      else button.removeAttribute('aria-label');
+    }, 2000));
+  });
+})();

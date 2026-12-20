@@ -341,7 +341,11 @@ kbd { display: inline-block; min-width: 28px; padding: 4px 7px; border: 1px soli
 .file-package span { margin-top: 2px; color: var(--ink-muted); font-size: 0.8125rem; }
 .file-size { white-space: nowrap; }
 .file-hash { width: 38%; }
+.file-hash .hash { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .file-hash code { font-size: 0.75rem; line-height: 1.5; color: var(--ink-muted); overflow-wrap: anywhere; user-select: all; }
+.copy-hash { min-height: 28px; padding: 2px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); color: var(--ink-muted); font: inherit; font-size: 0.75rem; cursor: pointer; }
+.copy-hash:hover { border-color: var(--ink-muted); color: var(--ink); }
+.copy-hash:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .download-foot { margin-top: 16px; color: var(--ink-muted); font-size: 0.9375rem; }
 
 /* Release notes */

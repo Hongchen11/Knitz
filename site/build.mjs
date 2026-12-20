@@ -3,7 +3,7 @@
 // and writes it into site/index.html. Run: node site/build.mjs
 import { readFile, writeFile, mkdir, cp, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, '_site');
@@ -103,16 +103,21 @@ function renderNotes(markdown) {
   return html.join('\n');
 }
 
-function fileRow({ platform, note, asset, fallbackName }) {
+export function fileRow({ platform, note, asset, fallbackName }) {
   if (!asset && !fallbackName) return '';
   const name = asset ? asset.name : fallbackName;
   const url = asset ? asset.browser_download_url : `${repoUrl}/releases/latest`;
+  const checksum = asset?.sha256
+    ? `<span class="hash"><code>${escapeHtml(asset.sha256)}</code>`
+      + `<button type="button" class="copy-hash" data-copy="${escapeHtml(asset.sha256)}"`
+      + ` aria-label="Copy SHA-256 checksum for ${escapeHtml(name)}">Copy</button></span>`
+    : '';
   return `
             <tr>
               <td class="file-platform">${platform}<span>(64-bit)</span></td>
               <td class="file-package"><a href="${url}">${escapeHtml(name)}</a><span>${note}</span></td>
               <td class="file-size">${asset ? formatSize(asset.size) : ''}</td>
-              <td class="file-hash">${asset?.sha256 ? `<code>${asset.sha256}</code>` : ''}</td>
+              <td class="file-hash">${checksum}</td>
             </tr>`;
 }
 
@@ -200,4 +205,4 @@ async function main() {
   console.log(`Built _site for version ${version}${release ? '' : ' (no release data)'}.`);
 }
 
-await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
