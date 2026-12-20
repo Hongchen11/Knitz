@@ -1,5 +1,7 @@
 # How to install AI Account Hub on Windows
 
+> **Use at your own risk.** AI Account Hub is provided as is, without warranty. Read the [disclaimer](../DISCLAIMER.md).
+
 This takes a few minutes. You don't need to know anything about computers. Do one step, look at the picture, then do the next one.
 
 When you see a **red box** in a picture, that is where you click.

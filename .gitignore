@@ -8,3 +8,4 @@ src/generated/
 coverage/
 .idea/
 _color_backup/
+build/

@@ -1,5 +1,7 @@
 # How to use AI Account Hub
 
+> **Use at your own risk.** AI Account Hub is provided as is, without warranty. Read the [disclaimer](../DISCLAIMER.md).
+
 Five short steps. Follow the pictures. When you see a **red box**, that is where you click.
 
 The accounts in these pictures are examples. Yours will have your own names.

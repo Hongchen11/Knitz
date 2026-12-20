@@ -1,0 +1,141 @@
+name: Update Contributors
+
+on:
+  push:
+    branches:
+      - main
+  pull_request_target:
+    types:
+      - closed
+  workflow_dispatch: {}
+
+# Queue concurrent runs so two runs never push at the same time;
+# cancel-in-progress: false ensures every merged PR is recorded.
+concurrency:
+  group: update-contributors
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  update-contributors:
+    # Ignore bot commits alongside [skip ci] to prevent infinite loops.
+    if: >
+      github.actor != 'github-actions[bot]' &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        github.event_name == 'push' ||
+        (github.event_name == 'pull_request_target' && github.event.pull_request.merged == true)
+      )
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          # Full history is required for git rebase.
+          fetch-depth: 0
+          ref: main
+          persist-credentials: true
+
+      - name: Configure git and validate state
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          BRANCH=$(git rev-parse --abbrev-ref HEAD)
+          if [ "$BRANCH" != "main" ]; then
+            echo "ERROR: Expected branch 'main', got '$BRANCH'. Aborting."
+            exit 1
+          fi
+
+          if ! git ls-remote --exit-code origin > /dev/null 2>&1; then
+            echo "ERROR: Remote 'origin' is unreachable. Aborting."
+            exit 1
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Update contributors in README
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          README_PATH: README.md
+        run: |
+          set -euo pipefail
+          python .github/scripts/update_contributors.py
+
+      - name: Check for changes
+        id: changes
+        run: |
+          git add README.md
+
+          if git diff --cached --quiet; then
+            echo "README.md already up to date; nothing to commit."
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Changes detected in README.md."
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit changes
+        if: steps.changes.outputs.has_changes == 'true'
+        run: |
+          git commit -m "chore: update contributors list [skip ci]"
+
+      # Retry push with rebase if another commit lands on main between checkout and push.
+      - name: Push (with rebase retry on rejection)
+        if: steps.changes.outputs.has_changes == 'true'
+        run: |
+          set -euo pipefail
+
+          MAX_RETRIES=5
+          ATTEMPT=0
+          WAIT=5
+
+          while [ $ATTEMPT -lt $MAX_RETRIES ]; do
+            ATTEMPT=$((ATTEMPT + 1))
+            echo "Push attempt $ATTEMPT / $MAX_RETRIES..."
+
+            if git pull --rebase --autostash origin main; then
+              echo "Rebase succeeded."
+            else
+              echo "WARNING: Rebase failed on attempt $ATTEMPT. Aborting rebase."
+              git rebase --abort 2>/dev/null || true
+              sleep $WAIT
+              WAIT=$((WAIT * 2))
+              continue
+            fi
+
+            if git push origin main; then
+              echo "Push succeeded on attempt $ATTEMPT."
+              exit 0
+            fi
+
+            echo "WARNING: Push rejected on attempt $ATTEMPT. Retrying after ${WAIT}s..."
+            sleep $WAIT
+            WAIT=$((WAIT * 2))
+          done
+
+          echo "ERROR: Push failed after $MAX_RETRIES attempts."
+          exit 1
+
+      - name: Write job summary
+        if: always()
+        run: |
+          if [ "${{ steps.changes.outputs.has_changes }}" = "true" ]; then
+            echo "### ✅ Contributors Updated" >> "$GITHUB_STEP_SUMMARY"
+            echo "README.md was updated and pushed to \`main\`." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### ℹ️ No Update Needed" >> "$GITHUB_STEP_SUMMARY"
+            echo "README.md is already up to date." >> "$GITHUB_STEP_SUMMARY"
+          fi

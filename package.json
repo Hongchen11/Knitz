@@ -75,7 +75,7 @@
     "nsis": {
       "artifactName": "AI-Account-Hub-Setup-win-${arch}.${ext}",
       "oneClick": false,
-      "license": "LICENSE",
+      "license": "build/installer-license.txt",
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,

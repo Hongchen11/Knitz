@@ -1,5 +1,9 @@
 # Let the AI work on a folder (Agent)
 
+> **Use at your own risk.** AI Account Hub is provided as is, without warranty. Read the [disclaimer](../DISCLAIMER.md).
+
+> **Check every change.** The AI can change files in the folder you choose. Review each change before you accept it and keep a backup of important files.
+
 The **Agent** lets Claude, ChatGPT or Gemini read the files in one folder on your computer and change them for you. You see every change before it is saved, and you can undo it.
 
 The AI can only touch files inside the folder you choose. Nothing else on your computer.

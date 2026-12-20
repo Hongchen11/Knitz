@@ -61,6 +61,22 @@ Save your work as a **Project** to come back to it any day, on any account. [See
 
 On Linux, or want to run it from the source code? Read the [advanced setup](docs/ADVANCED-SETUP.md).
 
+## Contributors
+
+Built by people like you. Every avatar below started with a merged pull request.
+
+<!-- CONTRIBUTORS:START -->
+<p align="center">
+<a href="https://github.com/Huerte" title="Huerte"><img src="https://avatars.githubusercontent.com/u/155604992?v=4&s=64" width="64" height="64" alt="Huerte" style="border-radius:50%;margin:2px"></a><a href="https://github.com/Venomous-pie" title="Venomous-pie"><img src="https://avatars.githubusercontent.com/u/107486731?v=4&s=64" width="64" height="64" alt="Venomous-pie" style="border-radius:50%;margin:2px"></a><a href="https://github.com/SaltGardenia" title="SaltGardenia"><img src="https://avatars.githubusercontent.com/u/177207606?v=4&s=64" width="64" height="64" alt="SaltGardenia" style="border-radius:50%;margin:2px"></a><a href="https://github.com/vncwr" title="vncwr"><img src="https://avatars.githubusercontent.com/u/186989039?v=4&s=64" width="64" height="64" alt="vncwr" style="border-radius:50%;margin:2px"></a><a href="https://github.com/LabialDaryl" title="LabialDaryl"><img src="https://avatars.githubusercontent.com/u/190080711?v=4&s=64" width="64" height="64" alt="LabialDaryl" style="border-radius:50%;margin:2px"></a><a href="https://github.com/GotUrBack-Public" title="GotUrBack-Public"><img src="https://avatars.githubusercontent.com/u/286309484?v=4&s=64" width="64" height="64" alt="GotUrBack-Public" style="border-radius:50%;margin:2px"></a><a href="https://github.com/pawanshrivas7" title="pawanshrivas7"><img src="https://avatars.githubusercontent.com/u/267099274?v=4&s=64" width="64" height="64" alt="pawanshrivas7" style="border-radius:50%;margin:2px"></a><a href="https://github.com/Divyanshgupta2580" title="Divyanshgupta2580"><img src="https://avatars.githubusercontent.com/u/223312605?v=4&s=64" width="64" height="64" alt="Divyanshgupta2580" style="border-radius:50%;margin:2px"></a><a href="https://github.com/Lost-sudo" title="Lost-sudo"><img src="https://avatars.githubusercontent.com/u/141109409?v=4&s=64" width="64" height="64" alt="Lost-sudo" style="border-radius:50%;margin:2px"></a><a href="https://github.com/sapeya-dev" title="sapeya-dev"><img src="https://avatars.githubusercontent.com/u/371130022?v=4&s=64" width="64" height="64" alt="sapeya-dev" style="border-radius:50%;margin:2px"></a>
+</p>
+<!-- CONTRIBUTORS:END -->
+
+Want your face here? Read [CONTRIBUTING.md](CONTRIBUTING.md) and open a pull request.
+
+## Disclaimer
+
+AI Account Hub is free, open source software provided **as is, without warranty, and used at your own risk**. It is an independent project and is **not affiliated with any AI service** it works with. Using third-party services through the app is subject to their own terms, and you are responsible for following them. **We do not collect your data.** Everything stays on your computer, and the developers never have access to your accounts, chats or files. Read the full [disclaimer and privacy notes](DISCLAIMER.md).
+
 ## Problems and ideas
 
 Something not working? [Report a problem](https://github.com/hubforge-labs/ai-account-hub/issues/new?template=bug_report.yml). A screenshot helps a lot.
@@ -71,6 +87,6 @@ Want the app to do something new? [Suggest an idea](https://github.com/hubforge-
 
 <p align="center">
   Free and open source under <a href="LICENSE">GPL-3.0</a>.
-  Made by Claire Jem Dedicatoria and Jerald Huerte.<br>
+  Built and maintained by Claire Jem Dedicatoria and Jerald Huerte.<br>
   Want to help build it? Read <a href="CONTRIBUTING.md">CONTRIBUTING.md</a>.
 </p>

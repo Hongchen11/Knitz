@@ -1,5 +1,7 @@
 # Advanced setup
 
+> **Use at your own risk.** AI Account Hub is provided as is, without warranty. Read the [disclaimer](../DISCLAIMER.md).
+
 This page is for Linux users and developers.
 
 On Windows and just want to use the app? Follow the [simple steps](../README.md#how-to-install) instead.
