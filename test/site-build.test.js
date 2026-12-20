@@ -92,3 +92,8 @@ test('an unknown option fails with usage instead of building', () => {
     /Unknown option --offlien\. Usage: node site\/build\.mjs \[--offline\]/
   );
 });
+test('anchored sections clear the sticky header', () => {
+  const css = readFileSync(join(__dirname, '..', 'site', 'styles.css'), 'utf8');
+  assert.match(css, /#features, #download, #whats-new, #help \{ scroll-margin-top: 84px; \}/);
+});
+

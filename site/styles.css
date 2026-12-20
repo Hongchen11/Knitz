@@ -192,6 +192,7 @@ strong { font-weight: 600; }
 .nav-links { display: flex; gap: 28px; margin-left: auto; margin-right: 12px; }
 .nav-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink-muted); font-size: 0.9375rem; text-decoration: none; transition: color 160ms var(--ease); }
 .nav-links a:hover { color: var(--ink); }
+#features, #download, #whats-new, #help { scroll-margin-top: 84px; }
 .nav-toggle {
   display: none;
   place-items: center;
