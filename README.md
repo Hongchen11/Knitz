@@ -63,7 +63,7 @@ On Linux, or want to run it from the source code? Read the [advanced setup](docs
 
 ## Contributors
 
-Built by people like you. Every avatar below started with a merged pull request.
+Thanks to everyone who has contributed to AI Account Hub.
 
 <!-- CONTRIBUTORS:START -->
 <p align="center">
@@ -71,7 +71,7 @@ Built by people like you. Every avatar below started with a merged pull request.
 </p>
 <!-- CONTRIBUTORS:END -->
 
-Want your face here? Read [CONTRIBUTING.md](CONTRIBUTING.md) and open a pull request.
+For contribution guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Disclaimer
 

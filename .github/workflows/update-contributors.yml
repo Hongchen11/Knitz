@@ -4,13 +4,10 @@ on:
   push:
     branches:
       - main
-  pull_request_target:
-    types:
-      - closed
   workflow_dispatch: {}
 
 # Queue concurrent runs so two runs never push at the same time;
-# cancel-in-progress: false ensures every merged PR is recorded.
+# cancel-in-progress: false ensures every push is processed.
 concurrency:
   group: update-contributors
   cancel-in-progress: false
@@ -25,8 +22,7 @@ jobs:
       github.actor != 'github-actions[bot]' &&
       (
         github.event_name == 'workflow_dispatch' ||
-        github.event_name == 'push' ||
-        (github.event_name == 'pull_request_target' && github.event.pull_request.merged == true)
+        github.event_name == 'push'
       )
 
     runs-on: ubuntu-latest
