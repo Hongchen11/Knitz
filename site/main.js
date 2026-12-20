@@ -38,6 +38,7 @@
   const sync = () => {
     const next = current() === 'dark' ? 'light' : 'dark';
     button.setAttribute('aria-label', `Switch to ${next} theme`);
+    button.setAttribute('aria-pressed', String(current() === 'dark'));
     button.title = `Switch to ${next} theme`;
   };
   button.hidden = false;

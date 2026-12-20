@@ -58,6 +58,11 @@ test('the mobile navigation closes on link clicks and Escape', () => {
   assert.match(js, /setOpen\(false\);\n      toggle\.focus\(\);/);
 });
 
+test('the theme toggle exposes its pressed state', () => {
+  const js = readFileSync(join(__dirname, '..', 'site', 'main.js'), 'utf8');
+  assert.match(js, /button\.setAttribute\('aria-pressed', String\(current\(\) === 'dark'\)\)/);
+});
+
 test('the footer links back to the top', () => {
   const html = readFileSync(join(__dirname, '..', 'site', 'index.html'), 'utf8');
   assert.match(
