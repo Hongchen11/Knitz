@@ -1049,7 +1049,9 @@ function escapeHtml(str) {
   }
 
   function renderInterruptedBanner() {
-    const activeCtx = snapshot.context && snapshot.context.activeContext;
+    const ctxSnap = snapshot.context;
+    const isProject = Boolean(ctxSnap && ctxSnap.activeMode === 'project');
+    const activeCtx = isProject ? ctxSnap.activeContext : null;
     const interrupted = activeCtx && activeCtx.lastInterruptedTurn;
     const pending = activeCtx && activeCtx.pendingHandoff;
     if (!interrupted && !pending) {
@@ -1173,21 +1175,27 @@ function escapeHtml(str) {
       plural(activeCtx.turnCount || 0, 'message')
     ].filter(Boolean).join(' · ');
 
-    setHtml(activeContextCardEl, `
-      <div class="active-ctx-top">
-        <div class="active-ctx-title">
-          <span>${escapeHtml(isProject ? activeCtx.name : 'Current chat')}</span>
+    const showActiveCard = isProject || hasUnsaved;
+    activeContextCardEl.classList.toggle('hidden', !showActiveCard);
+    if (showActiveCard) {
+      setHtml(activeContextCardEl, `
+        <div class="active-ctx-top">
+          <div class="active-ctx-title">
+            <span>${escapeHtml(isProject ? activeCtx.name : 'Current chat')}</span>
+          </div>
+          ${isProject ? '' : '<span class="sso-pill">Not saved</span>'}
         </div>
-        ${isProject ? '' : '<span class="sso-pill">Not saved</span>'}
-      </div>
-      <div class="active-ctx-metrics">${escapeHtml(metrics)}</div>
-      <div class="active-ctx-actions">
-        ${isProject
-          ? '<button class="banner-btn" data-ctx-card-action="leave" type="button">Close project</button>'
-          : (hasUnsaved ? '<button class="banner-btn primary" data-ctx-card-action="promote" type="button">Save as project</button>' : '')}
-        <button class="banner-btn" data-ctx-card-action="inspect" type="button">See saved work</button>
-      </div>
-    `);
+        <div class="active-ctx-metrics">${escapeHtml(metrics)}</div>
+        <div class="active-ctx-actions">
+          ${isProject
+            ? '<button class="banner-btn" data-ctx-card-action="leave" type="button">Close project</button>'
+            : (hasUnsaved ? '<button class="banner-btn primary" data-ctx-card-action="promote" type="button">Save as project</button>' : '')}
+          <button class="banner-btn" data-ctx-card-action="inspect" type="button">See saved work</button>
+        </div>
+      `);
+    } else {
+      setHtml(activeContextCardEl, '');
+    }
 
     const otherProjects = projects.filter((proj) => !(isProject && ctxSnap.activeProjectId === proj.id));
     if (otherProjects.length === 0) {
@@ -2135,6 +2143,14 @@ function escapeHtml(str) {
     if (tab === 'projects' || tab === 'agent') activeSidebarTab = tab;
     else activeSidebarTab = 'accounts';
     try { sessionStorage.setItem('aihub.activeSidebarTab', activeSidebarTab); } catch (_) {}
+    if (
+      activeSidebarTab !== 'projects' &&
+      snapshot &&
+      snapshot.context &&
+      snapshot.context.activeMode === 'project'
+    ) {
+      window.aiHub.startEphemeralSession({ resetEphemeral: false, startNewChat: false }).catch(() => {});
+    }
     renderProjectsTab();
     renderAgentUi();
     requestAnimationFrame(syncStageBounds);
@@ -4786,6 +4802,7 @@ function escapeHtml(str) {
       await window.aiHub.startEphemeralSession({ resetEphemeral: false, startNewChat: false });
     } else {
       await window.aiHub.selectProject({ projectId: chosenId, startNewChat: false });
+      setSidebarTab('projects');
     }
     renderProjectInspectorContent({ populateInputs: true, forceHandoffRefresh: true });
   });

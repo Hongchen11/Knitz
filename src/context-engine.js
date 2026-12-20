@@ -269,12 +269,9 @@ class ContextEngine {
       color: '#71717A'
     });
 
-    let activeMode = raw?.activeMode === 'project' ? 'project' : 'ephemeral';
-    let activeProjectId = raw?.activeProjectId || null;
-    if (activeMode === 'project' && !projects.some((p) => p.id === activeProjectId)) {
-      activeProjectId = projects[0] ? projects[0].id : null;
-      if (!activeProjectId) activeMode = 'ephemeral';
-    }
+    // Always start with no project mounted; projects are only active when explicitly opened.
+    const activeMode = 'ephemeral';
+    const activeProjectId = null;
 
     return {
       ...base,
@@ -1823,6 +1820,12 @@ class ContextEngine {
         proj.pendingHandoff.updatedAt = now;
         dirty = true;
       }
+    }
+
+    if (this.state.activeMode === 'project' || this.state.activeProjectId) {
+      this.state.activeMode = 'ephemeral';
+      this.state.activeProjectId = null;
+      dirty = true;
     }
 
     if (dirty) {
