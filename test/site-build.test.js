@@ -102,3 +102,12 @@ test('anchored sections clear the sticky header', () => {
   assert.match(css, /#features, #download, #whats-new, #help \{ scroll-margin-top: 84px; \}/);
 });
 
+
+test('the page exposes Open Graph and Twitter card metadata', () => {
+  const html = readFileSync(join(__dirname, '..', 'site', 'index.html'), 'utf8');
+  assert.match(html, /<meta property="og:type" content="website">/);
+  assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
+  assert.match(html, /<meta name="twitter:title" content="AI Account Hub">/);
+  assert.match(html, /<meta name="twitter:description" content="[^"]+">/);
+  assert.match(html, /<meta name="twitter:image" content="images\/app-window\.png">/);
+});
