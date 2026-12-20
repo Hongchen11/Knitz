@@ -50,7 +50,7 @@
           </span>
           <kbd class="switch-kbd mono-num">Ctrl+Tab</kbd>
         </button>
-        <button id="btn-limit-hit-next" class="btn-secondary-action" type="button" title="Use this when the AI says you have no messages left. This account will rest, and you'll move to the next one (Alt+L)">
+        <button id="btn-limit-hit-next" class="btn-secondary-action" title="Use this when the AI says you have no messages left. This account will rest, and you'll move to the next one (Alt+L)">
           Out of messages? Rest &amp; switch
         </button>
       </div>
@@ -78,10 +78,7 @@
             <span id="sso-pending-chip" class="sso-pill mono-num">0 pending</span>
           </div>
           <div class="active-ctx-actions provider-setup-actions">
-            <div class="provider-setup-row">
-              <button id="btn-connect-services" class="banner-btn primary hidden" type="button">Connect more AIs</button>
-              <button id="btn-skip-setup-callout" class="banner-btn setup-skip-btn" type="button" title="Hide this reminder and don't show it again">Skip</button>
-            </div>
+            <button id="btn-connect-services" class="banner-btn primary hidden" type="button">Connect more AIs</button>
             <button id="btn-auto-connect-sso" class="banner-btn hidden" type="button" title="Automatically sign all Google-synced accounts into Claude and ChatGPT">Auto-Connect Claude &amp; GPT</button>
           </div>
         </div>
@@ -205,13 +202,6 @@
               <span id="top-usage-badge" class="top-usage-badge fresh">Ready</span>
             </div>
 
-            <div id="top-handoff-pill" class="top-handoff-pill hidden" role="status" aria-live="polite">
-              <span class="mini-spinner" aria-hidden="true"></span>
-              <span id="top-handoff-label">Continuing...</span>
-            </div>
-          </div>
-
-          <div class="topbar-center">
             <button id="top-project-pill" class="chip-btn top-project-pill" type="button" title="Open project workspace, files, scripts, uploads, and handoff prompt">
               <span id="top-project-name">Project</span>
               <span id="top-project-badge" class="top-project-badge mono-num hidden">0</span>
@@ -219,6 +209,11 @@
                 <path d="m6 9 6 6 6-6"></path>
               </svg>
             </button>
+
+            <div id="top-handoff-pill" class="top-handoff-pill hidden" role="status" aria-live="polite">
+              <span class="mini-spinner" aria-hidden="true"></span>
+              <span id="top-handoff-label">Continuing...</span>
+            </div>
           </div>
 
           <div class="topbar-right">

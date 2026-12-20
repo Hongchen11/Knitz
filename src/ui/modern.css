@@ -58,11 +58,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 
 .count-chip { border-radius: 999px; padding: 1px 7px; background: var(--bg-surface-active); }
 
-.chip-btn, .banner-btn, .icon-btn {
+.chip-btn, .banner-btn, .btn-secondary-action, .icon-btn {
   border-radius: var(--radius-sm);
   transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
 }
-.chip-btn:active, .banner-btn:active, .icon-btn:active { transform: scale(0.97); }
+.chip-btn:active, .banner-btn:active, .btn-secondary-action:active, .icon-btn:active { transform: scale(0.97); }
 .chip-btn { border-radius: 999px; padding-inline: 11px; font-weight: 500; }
 .chip-btn.accent { background: #3b82f6; border-color: transparent; color: #17181a; }
 
@@ -531,8 +531,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .agent-sidebar-group-body .acct-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-sidebar-group-body .inline-action-btn { flex: none; }
 
-.agent-panel-footer { flex: none; display: flex; gap: 6px; padding: 10px 12px 12px; border-top: 1px solid var(--border-subtle); background: var(--bg-base); }
-.agent-settings-btn { display: flex; flex: 1; width: 100%; align-items: center; justify-content: center; gap: 7px; height: 34px; padding: 0 10px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-primary); font-family: var(--font-sans); font-size: 12.5px; font-weight: 600; text-align: center; cursor: pointer; transition: background 0.12s ease; }
+.agent-panel-footer { flex: none; padding: 6px 8px 8px; border-top: 1px solid var(--border-subtle); background: var(--bg-base); }
+.agent-settings-btn { display: flex; width: 100%; align-items: center; gap: 9px; height: 34px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-primary); font-family: var(--font-sans); font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; transition: background 0.12s ease; }
 .agent-settings-btn svg { color: var(--text-secondary); }
 .agent-settings-btn:hover { background: var(--bg-surface-hover); }
 .agent-settings-btn:focus-visible { outline: 2px solid var(--accent, #4e86f5); outline-offset: -1px; }
@@ -672,8 +672,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .switch-main { color: #111214; font-size: 12px; }
 .switch-sub { color: #4b505b; font-size: 10px; }
 .switch-kbd { border: 1px solid rgba(17, 18, 20, 0.1); background: rgba(17, 18, 20, 0.08); color: #272930; }
-.btn-secondary-action { align-self: center; min-height: 0; height: auto; padding: 2px 0; border: 0; border-radius: 4px; background: transparent; color: var(--text-secondary); font-size: 11px; }
-.btn-secondary-action:hover:not(:disabled) { background: transparent; color: var(--text-primary); text-decoration: underline; text-underline-offset: 2px; }
+.btn-secondary-action { min-height: 27px; height: auto; padding: 4px 8px; border-color: var(--border-subtle); background: transparent; color: var(--text-secondary); font-size: 10.5px; }
+.btn-secondary-action:hover { border-color: var(--border-default); background: var(--bg-surface-hover); color: var(--text-secondary); }
 
 /* ===== Fix: command card must never be squashed by the flex feed ===== */
 .agent-msg.command_result.agent-cmd-box { flex: 0 0 auto; overflow: visible; min-height: 0; height: auto; }

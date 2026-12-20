@@ -6,7 +6,7 @@ The AI can only touch files inside the folder you choose. Nothing else on your c
 
 ## Step 1: Choose a folder
 
-1. Click the **Agent** tab on the left, next to **Projects**. This opens **Agent chat** automatically.
+1. Click the **Agent** tab on the left, next to **Projects**.
 2. Click **Choose a folder** and pick a folder on your computer.
 
 <img src="images/agent-1-choose-folder.png" width="850" alt="The Agent tab open on the left. Under Your folders it says No folders yet, and the Choose a folder button is inside a red box">

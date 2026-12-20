@@ -648,7 +648,7 @@ function escapeHtml(str) {
       return { showWorkspace, showWebView, splitMode: showWorkspace && showWebView, isDirectMode: false };
     }
     const isSplitLayout = agentState.layoutMode === 'split';
-    if (isSplitLayout && isAgentTab) {
+    if (isSplitLayout && (isAgentTab || Boolean(agentState.workspaceDir))) {
       const showWebView = agentSplitWebView;
       return { showWorkspace: true, showWebView, splitMode: showWebView, isDirectMode: false };
     }
@@ -931,8 +931,7 @@ function escapeHtml(str) {
       : 0;
     const showConnectServices = connectedProviderCount > 0 && connectedProviderCount < enabledProviders.length;
     const showSsoCallout = ssoPendingLogins > 0 && !ssoBatchState.active;
-    const hideSetupCallout = Boolean(snapshot.preferences && snapshot.preferences.hideSetupCallout);
-    ssoConnectCalloutEl.classList.toggle('hidden', hideSetupCallout || (!showConnectServices && !showSsoCallout));
+    ssoConnectCalloutEl.classList.toggle('hidden', !showConnectServices && !showSsoCallout);
     $('sso-connect-title').textContent = showConnectServices
       ? `Finish setting up ${activeAcct.label}`
       : 'Google SSO Ready';
@@ -1050,9 +1049,7 @@ function escapeHtml(str) {
   }
 
   function renderInterruptedBanner() {
-    const ctxSnap = snapshot.context;
-    const isProject = Boolean(ctxSnap && ctxSnap.activeMode === 'project');
-    const activeCtx = isProject ? ctxSnap.activeContext : null;
+    const activeCtx = snapshot.context && snapshot.context.activeContext;
     const interrupted = activeCtx && activeCtx.lastInterruptedTurn;
     const pending = activeCtx && activeCtx.pendingHandoff;
     if (!interrupted && !pending) {
@@ -1176,27 +1173,21 @@ function escapeHtml(str) {
       plural(activeCtx.turnCount || 0, 'message')
     ].filter(Boolean).join(' · ');
 
-    const showActiveCard = isProject || hasUnsaved;
-    activeContextCardEl.classList.toggle('hidden', !showActiveCard);
-    if (showActiveCard) {
-      setHtml(activeContextCardEl, `
-        <div class="active-ctx-top">
-          <div class="active-ctx-title">
-            <span>${escapeHtml(isProject ? activeCtx.name : 'Current chat')}</span>
-          </div>
-          ${isProject ? '' : '<span class="sso-pill">Not saved</span>'}
+    setHtml(activeContextCardEl, `
+      <div class="active-ctx-top">
+        <div class="active-ctx-title">
+          <span>${escapeHtml(isProject ? activeCtx.name : 'Current chat')}</span>
         </div>
-        <div class="active-ctx-metrics">${escapeHtml(metrics)}</div>
-        <div class="active-ctx-actions">
-          ${isProject
-            ? '<button class="banner-btn" data-ctx-card-action="leave" type="button">Close project</button>'
-            : (hasUnsaved ? '<button class="banner-btn primary" data-ctx-card-action="promote" type="button">Save as project</button>' : '')}
-          <button class="banner-btn" data-ctx-card-action="inspect" type="button">See saved work</button>
-        </div>
-      `);
-    } else {
-      setHtml(activeContextCardEl, '');
-    }
+        ${isProject ? '' : '<span class="sso-pill">Not saved</span>'}
+      </div>
+      <div class="active-ctx-metrics">${escapeHtml(metrics)}</div>
+      <div class="active-ctx-actions">
+        ${isProject
+          ? '<button class="banner-btn" data-ctx-card-action="leave" type="button">Close project</button>'
+          : (hasUnsaved ? '<button class="banner-btn primary" data-ctx-card-action="promote" type="button">Save as project</button>' : '')}
+        <button class="banner-btn" data-ctx-card-action="inspect" type="button">See saved work</button>
+      </div>
+    `);
 
     const otherProjects = projects.filter((proj) => !(isProject && ctxSnap.activeProjectId === proj.id));
     if (otherProjects.length === 0) {
@@ -1683,9 +1674,6 @@ function escapeHtml(str) {
   $('btn-add-account').addEventListener('click', () => openSignInModal());
   $('btn-confirm-add-account').addEventListener('click', confirmSignIn);
   $('btn-connect-services').addEventListener('click', openConnectServicesModal);
-  $('btn-skip-setup-callout').addEventListener('click', () => {
-    window.aiHub.updatePreferences({ hideSetupCallout: true });
-  });
   $('connect-services-list').addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-connect-provider]');
     if (!btn) return;
@@ -2143,37 +2131,10 @@ function escapeHtml(str) {
 
   /* ---------- projects ---------- */
 
-  function switchToAgentChat() {
-    agentSplitWebView = false;
-    if (!agentState || agentState.transport === 'api') return;
-    if (agentState.layoutMode !== 'split') {
-      agentState = { ...agentState, layoutMode: 'split' };
-      window.aiHub.agentUpdateConfig({ layoutMode: 'split' }).then((st) => {
-        if (st) {
-          agentState = st;
-          renderAgentUi();
-          requestAnimationFrame(syncStageBounds);
-        }
-      }).catch(() => {});
-    }
-  }
-
   function setSidebarTab(tab) {
-    const prevTab = activeSidebarTab;
     if (tab === 'projects' || tab === 'agent') activeSidebarTab = tab;
     else activeSidebarTab = 'accounts';
     try { sessionStorage.setItem('aihub.activeSidebarTab', activeSidebarTab); } catch (_) {}
-    if (
-      activeSidebarTab !== 'projects' &&
-      snapshot &&
-      snapshot.context &&
-      snapshot.context.activeMode === 'project'
-    ) {
-      window.aiHub.startEphemeralSession({ resetEphemeral: false, startNewChat: false }).catch(() => {});
-    }
-    if (activeSidebarTab === 'agent' && prevTab !== 'agent') {
-      switchToAgentChat();
-    }
     renderProjectsTab();
     renderAgentUi();
     requestAnimationFrame(syncStageBounds);
@@ -2575,7 +2536,6 @@ function escapeHtml(str) {
       && activeSidebarTab === 'agent'
       && agentState.transport !== 'api'
       && !vis.showWorkspace;
-    const isAgentTab = activeSidebarTab === 'agent';
     agentChatModeToggleBtn.classList.toggle('hidden', !showDirectModeControls);
     btnAgentTopToggle.classList.toggle('hidden', !showDirectModeControls);
     const isDirectAgentEnabled = Boolean(agentState && agentState.directAgentEnabled !== false);
@@ -2605,8 +2565,8 @@ function escapeHtml(str) {
     const hasDir = Boolean(st.workspaceDir);
     const isDirectMode = vis.isDirectMode;
 
-    // 0. Direct-Chat Slim Top Bar + Drop-down Approval Dock (shown only in the Agent tab above native AI chats)
-    const showTopBar = isAgentTab && isDirectMode && hasDir;
+    // 0. Direct-Chat Slim Top Bar + Drop-down Approval Dock (shown right above native Claude/ChatGPT/Gemini)
+    const showTopBar = isDirectMode && hasDir;
     const prevTopBarHidden = agentTopBarEl.classList.contains('hidden');
     agentTopBarEl.classList.toggle('hidden', !showTopBar);
     if (prevTopBarHidden !== !showTopBar) {
@@ -2640,7 +2600,7 @@ function escapeHtml(str) {
       });
     }
 
-    const directArmed = isAgentTab && isDirectMode && hasDir && st.directAgentEnabled !== false;
+    const directArmed = isDirectMode && hasDir && st.directAgentEnabled !== false;
     const showTopPlan = directArmed && Boolean(st.pendingPlan);
     const showTopCmd = directArmed && Boolean(st.pendingCommand);
     const showTopDraft = directArmed && Boolean(st.detectedDirectDraft && !st.pendingPlan && !st.busy);
@@ -4826,7 +4786,6 @@ function escapeHtml(str) {
       await window.aiHub.startEphemeralSession({ resetEphemeral: false, startNewChat: false });
     } else {
       await window.aiHub.selectProject({ projectId: chosenId, startNewChat: false });
-      setSidebarTab('projects');
     }
     renderProjectInspectorContent({ populateInputs: true, forceHandoffRefresh: true });
   });
@@ -5452,11 +5411,7 @@ function escapeHtml(str) {
     window.aiHub.agentGetState().then((st) => {
       agentState = st;
       agentStateLoaded = true;
-      if (activeSidebarTab === 'agent') {
-        switchToAgentChat();
-      } else {
-        agentSplitWebView = false;
-      }
+      agentSplitWebView = Boolean(st && st.transport !== 'api');
       renderProjectsTab();
       renderAgentUi();
       requestAnimationFrame(syncStageBounds);
