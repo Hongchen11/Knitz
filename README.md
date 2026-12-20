@@ -24,6 +24,8 @@
   &nbsp;·&nbsp;
   <a href="docs/AGENT-MODE.md">Agent Mode</a>
   &nbsp;·&nbsp;
+  <a href="docs/CODE-ASSIST.md">Code Assist</a>
+  &nbsp;·&nbsp;
   <a href="docs/FREELLMAPI-INSTALL.md">FreeLLMAPI install</a>
   &nbsp;·&nbsp;
   <a href="docs/FREELLMAPI-SETUP.md">FreeLLMAPI use</a>
