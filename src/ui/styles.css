@@ -376,7 +376,6 @@ body.is-resizing * {
 }
 
 .provider-badge:not(.none):not(.muted):not(.warn) {
-  background: color-mix(in srgb, var(--provider-color) 16%, transparent);
   color: var(--provider-color);
 }
 
@@ -487,31 +486,34 @@ body.is-resizing * {
 }
 
 .btn-secondary-action {
-  flex: 1;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
+  flex: 0 0 auto;
+  align-self: center;
+  height: auto;
+  padding: 2px 0;
+  border-radius: 4px;
+  border: none;
+  background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   cursor: pointer;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.12s ease-out, color 0.12s ease-out;
+  transition: color 0.12s ease-out;
 }
 
 .btn-secondary-action.compact {
   flex: 0 0 auto;
-  padding: 0 12px;
+  padding: 2px 0;
 }
 
-.btn-secondary-action:hover {
-  background: var(--bg-surface-hover);
+.btn-secondary-action:hover:not(:disabled) {
+  background: transparent;
   color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 /* Accounts List */
@@ -1768,8 +1770,14 @@ kbd {
 }
 
 .provider-setup-actions .banner-btn {
-  width: 100%;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  width: 100%;
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
 }
 
 .provider-connect-list {
@@ -2046,8 +2054,8 @@ kbd {
 
 .btn-secondary-action {
   height: auto;
-  min-height: 30px;
-  padding: 6px 10px;
+  min-height: 0;
+  padding: 2px 0;
   white-space: normal;
   text-align: center;
   line-height: 1.3;

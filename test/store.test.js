@@ -1314,6 +1314,28 @@ test('UI contract: four-dot thinking indicator uses a neutral color', () => {
   assert.match(thinkingDots[1], /background:\s*var\(--text-secondary\)/);
 });
 
+test('UI contract: sidebar ready count is plain colored text, rest-and-switch is clickable text, and Connect more AIs uses standard button size', () => {
+  const styles = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'styles.css'), 'utf8');
+  const modern = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'modern.css'), 'utf8');
+
+  const readyBadge = styles.match(/\.provider-badge:not\(\.none\):not\(\.muted\):not\(\.warn\)\s*\{([^}]*)\}/);
+  assert.ok(readyBadge);
+  assert.match(readyBadge[1], /color:\s*var\(--provider-color\)/);
+  assert.doesNotMatch(readyBadge[1], /background\s*:/);
+
+  const restSwitchModern = modern.match(/\.btn-secondary-action\s*\{([^}]*)\}/);
+  assert.ok(restSwitchModern);
+  assert.match(restSwitchModern[1], /border:\s*0/);
+  assert.match(restSwitchModern[1], /background:\s*transparent/);
+
+  const connectBtn = styles.match(/\.provider-setup-actions \.banner-btn\s*\{([^}]*)\}/);
+  assert.ok(connectBtn);
+  assert.match(connectBtn[1], /flex:\s*none/);
+  assert.match(connectBtn[1], /height:\s*28px/);
+  assert.match(connectBtn[1], /padding:\s*0 12px/);
+  assert.match(connectBtn[1], /font-size:\s*12px/);
+});
+
 test('UI renderer suppresses empty fenced code blocks', () => {
   const renderer = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'renderer.js'), 'utf8');
   const start = renderer.indexOf('function renderCodeBlock(');
