@@ -145,7 +145,7 @@ const viewPool = new Map();
 // guard so only these pages may use ai-view:* channels, and only for their own account.
 const aiViewBindings = new Map();
 const SHELL_PAGE_PATH = path.join(__dirname, 'ui', 'index.html');
-const GITHUB_RELEASES_URL = 'https://github.com/vncwr/ai-account-hub/releases/latest';
+const GITHUB_RELEASES_URL = 'https://github.com/hubforge-labs/ai-account-hub/releases/latest';
 let appUpdateStatus = { available: false, state: 'hidden' };
 let packagedUpdater = null;
 let packagedUpdateInfo = null;
