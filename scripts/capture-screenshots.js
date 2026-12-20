@@ -604,6 +604,39 @@ const scenes = [
   }],
 
   // Download site. Same states, no red boxes.
+  // Link preview shown when the site is shared (1200x630), from the built site's hero in dark mode
+  ['site/images/social-preview.png', async (_win) => {
+    const sitePage = path.join(ROOT, '_site', 'index.html');
+    if (!fs.existsSync(sitePage)) {
+      console.log('  skipped site/images/social-preview.png: run node site/build.mjs first');
+      return;
+    }
+    const W = 1500;
+    const H = 788; // 1200x630 ratio
+    const site = new BrowserWindow({
+      width: W, height: H, useContentSize: true, show: false, skipTaskbar: true,
+      webPreferences: { backgroundThrottling: false }
+    });
+    try {
+      await site.loadFile(sitePage);
+      site.showInactive();
+      site.setContentSize(W, H);
+      await wait(400);
+      await site.webContents.insertCSS('::-webkit-scrollbar { display: none; } *, *::before, *::after { transition: none !important; animation: none !important; }');
+      await run(site, `document.documentElement.dataset.theme = 'dark'; await new Promise((r) => setTimeout(r, 400));`);
+      // Only the hero: no nav bar, no small print under the buttons
+      await site.webContents.insertCSS('header, .site-header, nav { display: none !important; } .hero-other { display: none !important; } .hero ~ *, .hero ~ * * { display: none !important; } html, body { height: 100%; } .hero { min-height: 100vh; display: flex; align-items: center; } .hero .wrap { width: 100%; }');
+      await run(site, `window.scrollTo(0, 0); await new Promise((r) => setTimeout(r, 200));`);
+      await wait(300);
+      const image = await site.webContents.capturePage({ x: 0, y: 0, width: W, height: H });
+      const out = image.resize({ width: 1200, height: 630, quality: 'best' });
+      fs.writeFileSync(path.join(SITE_IMAGES, 'social-preview.png'), out.toPNG());
+      console.log('  site\\images\\social-preview.png  1200x630');
+    } finally {
+      site.destroy();
+    }
+  }],
+
   ['site/images/app-window.png', async (win) => {
     clearProject();
     await setLayout(win, 1040, 640);

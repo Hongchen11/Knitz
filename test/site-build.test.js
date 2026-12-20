@@ -109,8 +109,8 @@ test('the page exposes Open Graph and Twitter card metadata', () => {
   assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
   assert.match(html, /<meta name="twitter:title" content="Knitz">/);
   assert.match(html, /<meta name="twitter:description" content="[^"]+">/);
-  assert.match(html, /<meta name="twitter:image" content="\{\{site_url\}\}\/images\/app-window\.png">/);
-  assert.match(html, /<meta property="og:image" content="\{\{site_url\}\}\/images\/app-window\.png">/);
+  assert.match(html, /<meta name="twitter:image" content="\{\{site_url\}\}\/images\/social-preview\.png">/);
+  assert.match(html, /<meta property="og:image" content="\{\{site_url\}\}\/images\/social-preview\.png">/);
   assert.match(html, /<meta property="og:url" content="\{\{site_url\}\}\/">/);
 });
 
