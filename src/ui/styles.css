@@ -870,18 +870,34 @@ body.is-resizing * {
   padding: 0 12px;
   background: var(--bg-viewport);
   border-bottom: 1px solid var(--border-subtle);
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
 }
 
 .topbar-left,
+.topbar-center,
 .topbar-right {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+
+.topbar-left {
+  justify-self: start;
+  max-width: 100%;
+}
+
+.topbar-center {
+  justify-self: center;
+  justify-content: center;
+}
+
+.topbar-right {
+  justify-self: end;
+  max-width: 100%;
 }
 
 .nav-cluster {

@@ -1392,6 +1392,9 @@ test('Setup callout skip persists across restarts and Agent topbar only shows in
 
   assert.match(renderer, /const showTopBar = isAgentTab && isDirectMode && hasDir/);
   assert.match(renderer, /const directArmed = isAgentTab && isDirectMode && hasDir && st\.directAgentEnabled !== false/);
+
+  assert.match(html, /<div class="topbar-center">\s*<button id="top-project-pill"/);
+  assert.match(styles, /#topbar\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s+minmax\(0,\s*1fr\)/);
 });
 
 test('UI renderer suppresses empty fenced code blocks', () => {
