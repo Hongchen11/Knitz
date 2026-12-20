@@ -2374,7 +2374,7 @@ function escapeHtml(str) {
     else activeSidebarTab = 'accounts';
     try { sessionStorage.setItem('knitz.activeSidebarTab', activeSidebarTab); } catch (_) {}
     if (
-      activeSidebarTab !== 'projects' &&
+      activeSidebarTab === 'agent' &&
       snapshot &&
       snapshot.context &&
       snapshot.context.activeMode === 'project'

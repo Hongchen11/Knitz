@@ -60,7 +60,7 @@ That is the handoff. It is the app telling the new AI what you were doing. It's 
 No. It sends the important parts: your goal, your rules, your files and your latest messages. Long chats are made shorter.
 
 **Do I need to make a project?**
-Yes. Handoff only runs while a project is open in the **Projects** tab. Switching to another tab or closing the app unmounts the project automatically (while keeping all of its saved work), so normal chats stay untouched.
+Yes. Handoff only runs while a project is open. You can freely switch to the **Accounts** tab to pick or rotate accounts while working inside your project; clicking **Close project**, switching to **Agent**, or closing the app unmounts the project automatically (while keeping all of its saved work), so normal chats stay untouched.
 
 **Can the other AI see my work?**
 Yes. That is how it can continue. If something is private, don't send it on to another AI.

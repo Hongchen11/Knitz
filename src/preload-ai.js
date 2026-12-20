@@ -1006,19 +1006,25 @@ function scanForUsageAndRateLimits() {
       artifacts, and rate-limit cutoffs mid-stream!)
    ============================================================================ */
 
+// Must use window.postMessage (not CustomEvent.detail, which Chromium nulls across contextIsolation).
+const STREAM_BRIDGE_TOKEN = `knitz_stream_${Math.random().toString(36).slice(2)}_${Date.now().toString(36)}`;
+
 const MAIN_WORLD_FETCH_TAP_SCRIPT = `
 (() => {
   if (window.__knitzFetchTapInstalled) return;
   window.__knitzFetchTapInstalled = true;
 
+  const __KNITZ_TOKEN = ${JSON.stringify(STREAM_BRIDGE_TOKEN)};
   const origFetch = window.fetch;
   if (typeof origFetch !== 'function') return;
 
   function emit(type, payload) {
     try {
-      window.dispatchEvent(new CustomEvent('__knitz_stream_event', {
-        detail: { type, ...payload }
-      }));
+      window.postMessage({
+        __knitzStreamToken: __KNITZ_TOKEN,
+        type,
+        ...payload
+      }, window.location.origin);
     } catch (_) {}
   }
 
@@ -1421,10 +1427,19 @@ const MAIN_WORLD_FETCH_TAP_SCRIPT = `
     const method = reqInit.method || (typeof reqInfo === 'object' && reqInfo?.method) || 'GET';
     const provider = matchCompletionEndpoint(url, method);
 
-    if (provider && typeof reqInit.body === 'string') {
-      const prompt = extractOutgoingUserPrompt(provider, reqInit.body);
-      if (prompt) {
-        emit('outgoing-prompt', { provider, prompt });
+    if (provider) {
+      if (typeof reqInit.body === 'string') {
+        const prompt = extractOutgoingUserPrompt(provider, reqInit.body);
+        if (prompt) {
+          emit('outgoing-prompt', { provider, prompt });
+        }
+      } else if (!reqInit.body && typeof Request === 'function' && reqInfo instanceof Request && typeof reqInfo.clone === 'function') {
+        reqInfo.clone().text().then((rawBody) => {
+          const prompt = extractOutgoingUserPrompt(provider, rawBody);
+          if (prompt) {
+            emit('outgoing-prompt', { provider, prompt });
+          }
+        }).catch(() => {});
       }
     }
 
@@ -1514,9 +1529,10 @@ function normalizeCapturedToolCalls(detail) {
   return results;
 }
 
-window.addEventListener('__knitz_stream_event', (event) => {
-  const detail = event && event.detail;
-  if (!detail || !detail.type) return;
+window.addEventListener('message', (event) => {
+  if (event.source !== window || event.origin !== window.location.origin) return;
+  const detail = event && event.data;
+  if (!detail || typeof detail !== 'object' || detail.__knitzStreamToken !== STREAM_BRIDGE_TOKEN || !detail.type) return;
 
   if (detail.type === 'outgoing-prompt' && detail.prompt) {
     ipcRenderer.send('ai-view:user-turn', {

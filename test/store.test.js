@@ -1336,26 +1336,32 @@ test('UI contract: sidebar ready count is plain colored text, rest-and-switch is
   assert.match(connectBtn[1], /font-size:\s*12px/);
 });
 
-test('Project lifecycle contract: projects unmount on exit/tab-leave, never auto-select, and handover only runs while on a project', () => {
+test('Project lifecycle contract: projects stay active across Accounts tab, unmount on Agent/exit, and capture SSE via postMessage', () => {
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
   const rendererSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'renderer.js'), 'utf8');
+  const preloadAiSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload-ai.js'), 'utf8');
 
-  // 1. Leaving the Projects tab unmounts any active project cleanly without starting a new chat
+  // 1. Switching to Accounts keeps the active project mounted; switching to Agent unmounts cleanly
   const setTabStart = rendererSrc.indexOf('function setSidebarTab(tab) {');
   const setTabEnd = rendererSrc.indexOf('\n  }', setTabStart);
   assert.ok(setTabStart >= 0 && setTabEnd > setTabStart);
   const setTabBody = rendererSrc.slice(setTabStart, setTabEnd);
-  assert.match(setTabBody, /activeSidebarTab !== 'projects'/);
+  assert.match(setTabBody, /activeSidebarTab === 'agent'/);
   assert.match(setTabBody, /startEphemeralSession\(\{\s*resetEphemeral:\s*false,\s*startNewChat:\s*false\s*\}\)/);
 
-  // 2. Main process gates handover paths behind isProjectActive()
+  // 2. Main-world SSE fetch tap must bridge via postMessage (CustomEvent.detail is null under contextIsolation)
+  assert.match(preloadAiSrc, /window\.postMessage\(\{\s*__knitzStreamToken:\s*__KNITZ_TOKEN/);
+  assert.match(preloadAiSrc, /window\.addEventListener\('message',\s*\(event\)\s*=>/);
+  assert.doesNotMatch(preloadAiSrc, /new CustomEvent\('__knitz_stream_event'/);
+
+  // 3. Main process gates handover paths behind isProjectActive()
   assert.match(mainSrc, /function isProjectActive\(\)/);
   assert.match(mainSrc, /const needsHandoff = projectActive &&/);
   assert.match(mainSrc, /ipc\.handle\('ai-view:compile-handoff',[\s\S]*?if \(!isProjectActive\(\)\) return \{ needed: false/);
   assert.match(mainSrc, /async function injectAndContinueOnView\([\s\S]*?if \(!isProjectActive\(\)/);
   assert.match(mainSrc, /ipc\.handle\('knitz:resume-interrupted-turn',[\s\S]*?if \(!isProjectActive\(\)\)/);
 
-  // 3. Interrupted banner in UI only appears when on a project
+  // 4. Interrupted banner in UI only appears when on a project
   const bannerStart = rendererSrc.indexOf('function renderInterruptedBanner() {');
   const bannerEnd = rendererSrc.indexOf('\n  function ', bannerStart + 1);
   assert.ok(bannerStart >= 0 && bannerEnd > bannerStart);
