@@ -1,7 +1,7 @@
-# Onboarding Guide: AI Account Hub
+# Onboarding Guide: Knitz
 
 ## Overview
-AI Account Hub is a multi-account workspace for Claude, ChatGPT, Gemini, DeepSeek, Qwen and Grok with usage tracking and cooldown rotation. It allows users to manage and switch between multiple AI accounts seamlessly, with automatic rate limit detection and smart account switching.
+Knitz is a multi-account workspace for Claude, ChatGPT, Gemini, DeepSeek, Qwen and Grok with usage tracking and cooldown rotation. It allows users to manage and switch between multiple AI accounts seamlessly, with automatic rate limit detection and smart account switching.
 
 ## Tech Stack
 | Layer | Technology | Version |
@@ -77,7 +77,7 @@ AI Account Hub is a multi-account workspace for Claude, ChatGPT, Gemini, DeepSee
 ## Request Lifecycle
 
 1. **Startup**: `main.js` creates `AccountStore` and `ContextEngine`, initializes `mainWindow`
-2. **Account Switch**: IPC `hub:select-account` → `showActiveProviderAccount()` → `getOrCreateView()`
+2. **Account Switch**: IPC `knitz:select-account` → `showActiveProviderAccount()` → `getOrCreateView()`
 3. **View Creation**: `WebContentsView` with partitioned session, preload args, auth cookies
 4. **Message Tracking**: `webRequest.onCompleted` detects 2xx/429 responses → `store.recordMessageSent()` or rate limit handling
 5. **Handoff**: `injectAndContinueOnView()` → `contextEngine.compileHandoffForView()` → AI view prompt injection
@@ -104,7 +104,7 @@ AI Account Hub is a multi-account workspace for Claude, ChatGPT, Gemini, DeepSee
 - **Type checking**: Opt-in per file with `// @ts-check` and listed in `tsconfig.json`
 - **Error handling**: Use `try/catch` in async functions; never silently ignore errors
 - **Git workflow**: Branch naming `feat/description` or `fix/description`; Conventional Commits
-- **IPC naming**: `hub:*` for shell UI, `ai-view:*` for AI views (enforced by `ipc-guard.js`)
+- **IPC naming**: `knitz:*` for shell UI, `ai-view:*` for AI views (enforced by `ipc-guard.js`)
 
 ## Common Tasks
 

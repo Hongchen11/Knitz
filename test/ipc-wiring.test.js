@@ -52,7 +52,7 @@ test('no IPC handler skips the sender guard', () => {
 test('every handler has a known scope and is registered once', () => {
   const seen = new Set();
   for (const { kind, channel } of handlers) {
-    assert.notEqual(channelScope(channel), 'unknown', `${channel} has no scope (use hub:, agent: or ai-view:)`);
+    assert.notEqual(channelScope(channel), 'unknown', `${channel} has no scope (use knitz:, agent: or ai-view:)`);
     const key = `${kind} ${channel}`;
     assert.ok(!seen.has(key), `${key} is registered twice`);
     seen.add(key);

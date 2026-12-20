@@ -139,7 +139,7 @@ function buildWalBufferForUpdatedPage(dbBuffer, pageNumber, updatedPage) {
 }
 
 function createTempStore() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-test-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-test-'));
   const file = path.join(dir, 'state.json');
   return { store: new AccountStore(file), dir, file };
 }
@@ -188,7 +188,7 @@ test('the Chromium sign-in window runs with device-bound Google sessions turned 
 test('a device-bound Google session in an app sign-in profile is cleared, other cookies kept', async () => {
   const { clearDeviceBoundGoogleSession } = require('../src/chromium-cookies');
   const SQL = await initSqlJs();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-dbsc-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-dbsc-'));
   const net = path.join(dir, 'Default', 'Network');
   fs.mkdirSync(net, { recursive: true });
 
@@ -262,7 +262,7 @@ test('parseDetectedResetTime parses relative and clock reset banners', () => {
 });
 
 test('discoverFirefoxSessions extracts default profile and Multi-Account Container sessions', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-ffroot-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-ffroot-'));
   const profDir = path.join(root, 'abcd1234.default-release');
   fs.mkdirSync(profDir, { recursive: true });
 
@@ -351,7 +351,7 @@ test('UI contract: all Agent Undo actions require confirmation before reversing 
 });
 
 test('Firefox WAL cookie sync normalizes ms expiry, SameSite, skips cf_clearance, and detects email', async () => {
-  const profDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-wal-'));
+  const profDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-wal-'));
   const dbPath = path.join(profDir, 'cookies.sqlite');
   const webappsPath = path.join(profDir, 'webappsstore.sqlite');
   const futureMs = 2100000000000;
@@ -450,8 +450,8 @@ test('listFirefoxProfiles parses profiles.ini and resolves cross-platform Firefo
   const linuxRoots = getDefaultFirefoxRoots('linux');
   assert.ok(linuxRoots.some((r) => r.endsWith(path.join('.mozilla', 'firefox'))));
 
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-3prof-'));
-  const externalRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-extprof-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-3prof-'));
+  const externalRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-extprof-'));
 
   const p1Dir = path.join(root, '1111.default-release');
   const p2Dir = path.join(externalRoot, '2222.WorkProfile');
@@ -531,7 +531,7 @@ test('extractPartialToolJsonFields recovers truncated mid-stream Python script w
 });
 
 test('ContextEngine persists interrupted tool calls on rate-limit cutoff and resumes cleanly on next account or AI', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-ctx-int-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-ctx-int-'));
   const engine = new ContextEngine(tmpDir);
 
   engine.recordUserTurn({
@@ -585,7 +585,7 @@ test('ContextEngine persists interrupted tool calls on rate-limit cutoff and res
 });
 
 test('Smart Context Compiler deduplicates artifact revisions, skips already-synced views, sends deltas, and compacts unreferenced files', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-ctx-smart-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-ctx-smart-'));
   const engine = new ContextEngine(tmpDir);
 
   engine.createProject({
@@ -663,7 +663,7 @@ test('Smart Context Compiler deduplicates artifact revisions, skips already-sync
 });
 
 test('Unsaved ephemeral session warns on data presence, promotes cleanly to a Project, or resets on explicit discard', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-ctx-eph-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-ctx-eph-'));
   const engine = new ContextEngine(tmpDir);
 
   assert.equal(engine.hasUnsavedEphemeralData(), false);
@@ -701,7 +701,7 @@ test('Unsaved ephemeral session warns on data presence, promotes cleanly to a Pr
 });
 
 test('Signed-out accounts never show as out of messages and are skipped when switching', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-signedout-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-signedout-'));
   const store = new AccountStore(path.join(dir, 'state.json'));
   const a1 = store.state.accounts[0];
   const { account: a2 } = store.addAccount({ label: 'Second', activate: false });
@@ -768,20 +768,20 @@ test('Linux: finds normal, Snap and Flatpak browsers', () => {
 
 test('Linux: sandboxed browsers get a sign-in folder they are allowed to use', () => {
   const { sandboxProfileRoot } = require('../src/linux-browsers');
-  const dataDir = '/home/sam/.config/ai-account-hub';
+  const dataDir = '/home/sam/.config/knitz';
   assert.match(
     sandboxProfileRoot({ kind: 'snap', id: 'chromium' }, dataDir, '/home/sam'),
-    /^\/home\/sam\/snap\/chromium\/common\/ai-account-hub-signin\/[0-9a-f]{10}$/
+    /^\/home\/sam\/snap\/chromium\/common\/knitz-signin\/[0-9a-f]{10}$/
   );
   assert.match(
     sandboxProfileRoot({ kind: 'flatpak', id: 'com.google.Chrome' }, dataDir, '/home/sam'),
-    /^\/home\/sam\/\.var\/app\/com\.google\.Chrome\/ai-account-hub-signin\/[0-9a-f]{10}$/
+    /^\/home\/sam\/\.var\/app\/com\.google\.Chrome\/knitz-signin\/[0-9a-f]{10}$/
   );
 });
 
 test('Linux: closing targets the browser itself, not launchers, helpers or other accounts', () => {
   const { findProfilePids } = require('../src/linux-browsers');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-proc-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-proc-'));
   const dir = '/home/sam/.var/app/x/acct_1';
   const add = (pid, comm, args) => {
     fs.mkdirSync(path.join(root, String(pid)));
@@ -803,7 +803,7 @@ test('Linux: closing targets the browser itself, not launchers, helpers or other
 });
 
 test('findDefaultReleaseFirefoxProfile selects default-release over legacy default and custom profiles', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-defrel-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-defrel-'));
   const legacyDir = path.join(root, 'aaaa1111.default');
   const releaseDir = path.join(root, 'bbbb2222.default-release');
   const customDir = path.join(root, 'cccc3333.Work');
@@ -841,7 +841,7 @@ test('findDefaultReleaseFirefoxProfile selects default-release over legacy defau
   assert.equal(resolved.dir, fs.realpathSync(releaseDir));
 
   // Also verify refreshed default-release-1 folder detection without profiles.ini
-  const rootRefreshed = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-defrel1-'));
+  const rootRefreshed = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-defrel1-'));
   const refreshedDir = path.join(rootRefreshed, 'dddd4444.default-release-1');
   fs.mkdirSync(refreshedDir, { recursive: true });
   fs.writeFileSync(path.join(refreshedDir, 'prefs.js'), '');
@@ -1314,6 +1314,102 @@ test('UI contract: four-dot thinking indicator uses a neutral color', () => {
   assert.match(thinkingDots[1], /background:\s*var\(--text-secondary\)/);
 });
 
+test('UI contract: sidebar ready count is plain colored text, rest-and-switch is clickable text, and Connect more AIs uses standard button size', () => {
+  const styles = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'styles.css'), 'utf8');
+  const modern = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'modern.css'), 'utf8');
+
+  const readyBadge = styles.match(/\.provider-badge:not\(\.none\):not\(\.muted\):not\(\.warn\)\s*\{([^}]*)\}/);
+  assert.ok(readyBadge);
+  assert.match(readyBadge[1], /color:\s*var\(--provider-color\)/);
+  assert.doesNotMatch(readyBadge[1], /background\s*:/);
+
+  const restSwitchModern = modern.match(/\.btn-secondary-action\s*\{([^}]*)\}/);
+  assert.ok(restSwitchModern);
+  assert.match(restSwitchModern[1], /border:\s*0/);
+  assert.match(restSwitchModern[1], /background:\s*transparent/);
+
+  const connectBtn = styles.match(/\.provider-setup-actions \.banner-btn\s*\{([^}]*)\}/);
+  assert.ok(connectBtn);
+  assert.match(connectBtn[1], /flex:\s*none/);
+  assert.match(connectBtn[1], /height:\s*28px/);
+  assert.match(connectBtn[1], /padding:\s*0 12px/);
+  assert.match(connectBtn[1], /font-size:\s*12px/);
+});
+
+test('Project lifecycle contract: projects stay active across Accounts tab, unmount on Agent/exit, and capture SSE via postMessage', () => {
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
+  const rendererSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'renderer.js'), 'utf8');
+  const preloadAiSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload-ai.js'), 'utf8');
+
+  // 1. Switching to Accounts keeps the active project mounted; switching to Agent unmounts cleanly
+  const setTabStart = rendererSrc.indexOf('function setSidebarTab(tab) {');
+  const setTabEnd = rendererSrc.indexOf('\n  }', setTabStart);
+  assert.ok(setTabStart >= 0 && setTabEnd > setTabStart);
+  const setTabBody = rendererSrc.slice(setTabStart, setTabEnd);
+  assert.match(setTabBody, /activeSidebarTab === 'agent'/);
+  assert.match(setTabBody, /startEphemeralSession\(\{\s*resetEphemeral:\s*false,\s*startNewChat:\s*false\s*\}\)/);
+
+  // 2. Main-world SSE fetch tap must bridge via postMessage (CustomEvent.detail is null under contextIsolation)
+  assert.match(preloadAiSrc, /window\.postMessage\(\{\s*__knitzStreamToken:\s*__KNITZ_TOKEN/);
+  assert.match(preloadAiSrc, /window\.addEventListener\('message',\s*\(event\)\s*=>/);
+  assert.doesNotMatch(preloadAiSrc, /new CustomEvent\('__knitz_stream_event'/);
+
+  // 3. Main process gates handover paths behind isProjectActive()
+  assert.match(mainSrc, /function isProjectActive\(\)/);
+  assert.match(mainSrc, /const needsHandoff = projectActive &&/);
+  assert.match(mainSrc, /ipc\.handle\('ai-view:compile-handoff',[\s\S]*?if \(!isProjectActive\(\)\) return \{ needed: false/);
+  assert.match(mainSrc, /async function injectAndContinueOnView\([\s\S]*?if \(!isProjectActive\(\)/);
+  assert.match(mainSrc, /ipc\.handle\('knitz:resume-interrupted-turn',[\s\S]*?if \(!isProjectActive\(\)\)/);
+
+  // 4. Interrupted banner in UI only appears when on a project
+  const bannerStart = rendererSrc.indexOf('function renderInterruptedBanner() {');
+  const bannerEnd = rendererSrc.indexOf('\n  function ', bannerStart + 1);
+  assert.ok(bannerStart >= 0 && bannerEnd > bannerStart);
+  const bannerBody = rendererSrc.slice(bannerStart, bannerEnd);
+  assert.match(bannerBody, /activeMode === 'project'/);
+});
+
+test('Setup callout skip persists across restarts and Agent topbar only shows in the Agent tab', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-skip-setup-'));
+  try {
+    const store = new AccountStore(path.join(dir, 'state.json'));
+    assert.equal(store.state.preferences.hideSetupCallout, false);
+    store.updatePreferences({ hideSetupCallout: 'true' });
+    assert.equal(store.state.preferences.hideSetupCallout, false);
+    store.updatePreferences({ hideSetupCallout: true });
+    assert.equal(store.state.preferences.hideSetupCallout, true);
+
+    const reloaded = new AccountStore(path.join(dir, 'state.json'));
+    assert.equal(reloaded.state.preferences.hideSetupCallout, true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'index.html'), 'utf8');
+  const styles = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'styles.css'), 'utf8');
+  const renderer = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'renderer.js'), 'utf8');
+
+  assert.match(html, /class="provider-setup-row"[\s\S]*id="btn-connect-services"[\s\S]*id="btn-skip-setup-callout"[^>]*>Skip<\/button>/);
+  assert.match(styles, /\.provider-setup-row #btn-connect-services\s*\{[^}]*flex:\s*4 1 0/);
+  assert.match(styles, /\.provider-setup-row \.setup-skip-btn\s*\{[^}]*flex:\s*1 1 0/);
+  assert.match(renderer, /hideSetupCallout\s*=\s*Boolean\(snapshot\.preferences && snapshot\.preferences\.hideSetupCallout\)/);
+  assert.match(renderer, /ssoConnectCalloutEl\.classList\.toggle\('hidden',\s*hideSetupCallout \|\|/);
+  assert.match(renderer, /\$\('btn-skip-setup-callout'\)\.addEventListener\('click',[\s\S]*?updatePreferences\(\{\s*hideSetupCallout:\s*true\s*\}\)/);
+
+  assert.match(renderer, /const showTopBar = isAgentTab && isDirectMode && hasDir/);
+  assert.match(renderer, /const directArmed = isAgentTab && isDirectMode && hasDir && st\.directAgentEnabled !== false/);
+
+  assert.match(html, /<div class="topbar-center">\s*<button id="top-project-pill"/);
+  assert.match(styles, /#topbar\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s+minmax\(0,\s*1fr\)/);
+
+  const modern = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'modern.css'), 'utf8');
+  assert.match(modern, /\.agent-panel-footer\s*\{[^}]*padding:\s*10px 12px 12px/);
+  assert.match(modern, /\.agent-settings-btn\s*\{[^}]*justify-content:\s*center[^}]*height:\s*34px/);
+
+  assert.match(renderer, /if \(isSplitLayout && isAgentTab\)/);
+  assert.match(renderer, /if \(activeSidebarTab === 'agent' && prevTab !== 'agent'\)\s*\{\s*switchToAgentChat\(\);/);
+});
+
 test('UI renderer suppresses empty fenced code blocks', () => {
   const renderer = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'renderer.js'), 'utf8');
   const start = renderer.indexOf('function renderCodeBlock(');
@@ -1491,7 +1587,7 @@ test('connectivity-helper classifies offline, DNS, timeout, SSL, blank render, a
 });
 
 test('Rate-limit handoff packages all generated artifacts and assets without duplicates and validates file input accept rules', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-ctx-attach-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-ctx-attach-'));
   const engine = new ContextEngine(tmpDir);
 
   // Previous account generated multiple files (small, large, overflow, and generated image) before hitting rate limit
@@ -1576,7 +1672,7 @@ test('Rate-limit handoff packages all generated artifacts and assets without dup
 });
 
 test('ContextEngine extracts Claude antArtifact blocks, recovers incomplete flushed turns & pending prompts on limit, and resets view sync on new chat', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-ctx-ant-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-ctx-ant-'));
   const engine = new ContextEngine(tmpDir);
 
   engine.createProject({ name: 'Bakery Site', objective: 'Create bakery landing page' });
@@ -1647,7 +1743,7 @@ test('ContextEngine extracts Claude antArtifact blocks, recovers incomplete flus
 });
 
 test('Project handoff interrupted by closing the app recovers on reopen; ephemeral sessions do not', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-ctx-reopen-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-ctx-reopen-'));
 
   // 1. Project flow: limit hit -> handoff submitted -> app closes before target account replies
   let engine = new ContextEngine(tmpDir);
@@ -1685,9 +1781,16 @@ test('Project handoff interrupted by closing the app recovers on reopen; ephemer
   });
   engine.flushPendingHandoffsOnClose();
 
-  // Reopen app: project still active, interrupted handoff recovered & ready to continue
+  // Reopen app: project is unmounted on exit (never auto-selected), but its interrupted handoff is preserved
   engine = new ContextEngine(tmpDir);
   let snap = engine.getSnapshot();
+  assert.equal(snap.activeMode, 'ephemeral');
+  assert.equal(snap.activeProjectId, null);
+  assert.equal(snap.projects[0].hasPendingHandoff, true);
+
+  // Explicitly opening the project restores its interrupted handoff ready to continue
+  engine.selectProject(proj.id);
+  snap = engine.getSnapshot();
   assert.equal(snap.activeMode, 'project');
   assert.equal(snap.activeProjectId, proj.id);
   assert.ok(snap.activeContext.lastInterruptedTurn);
@@ -1712,6 +1815,9 @@ test('Project handoff interrupted by closing the app recovers on reopen; ephemer
   // Simulate unclean crash while handoff was in 'submitted' state + partial stream saved on close
   engine.markHandoffSubmitted({ providerId: 'claude', accountId: 'acct_2' });
   engine = new ContextEngine(tmpDir); // Reopen without flushPendingHandoffsOnClose
+  assert.equal(engine.state.activeMode, 'ephemeral');
+  assert.equal(engine.state.activeProjectId, null);
+  engine.selectProject(proj.id);
   snap = engine.getSnapshot();
   assert.equal(snap.activeContext.pendingHandoff.status, 'pending');
   assert.equal(snap.activeContext.pendingHandoff.interruptedByAppClose, true);
@@ -1727,6 +1833,9 @@ test('Project handoff interrupted by closing the app recovers on reopen; ephemer
   engine.flushPendingHandoffsOnClose();
 
   engine = new ContextEngine(tmpDir);
+  assert.equal(engine.state.activeMode, 'ephemeral');
+  assert.equal(engine.state.activeProjectId, null);
+  engine.selectProject(proj.id);
   snap = engine.getSnapshot();
   assert.ok(snap.activeContext.artifacts.some((a) => a.filename === 'menu.js' && /Croissant/.test(a.content)));
   assert.match(snap.activeContext.lastInterruptedTurn.partialText, /menu\.js/);
@@ -1780,7 +1889,7 @@ test('Project handoff interrupted by closing the app recovers on reopen; ephemer
 });
 
 test('Intelligent handoff tracks uploaded file intents, omits served uploads, and re-includes on explicit reference', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-ctx-intent-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-ctx-intent-'));
   const engine = new ContextEngine(tmpDir);
   engine.createProject({ name: 'Intelligent Handoff', objective: 'Build landing page from mockup' });
 
@@ -1941,7 +2050,7 @@ test('Intelligent handoff tracks uploaded file intents, omits served uploads, an
 });
 
 test('Intelligent handoff filters out unrelated older artifacts and prioritizes newly created attachments from previous account', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-ctx-prio-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-ctx-prio-'));
   const engine = new ContextEngine(tmpDir);
   engine.createProject({ name: 'Analytics Suite', objective: 'Build analytics dashboard' });
 
@@ -2035,9 +2144,9 @@ test('Intelligent handoff filters out unrelated older artifacts and prioritizes 
 });
 
 test('Partial files interrupted mid-creation are saved to disk, preserve prior complete versions, and resume from cutoff', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-ctx-partial-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-ctx-partial-'));
   let engine = new ContextEngine(tmpDir);
-  engine.createProject({ name: 'Partial Recovery', objective: 'Build app.js and report_builder.py' });
+  const proj = engine.createProject({ name: 'Partial Recovery', objective: 'Build app.js and report_builder.py' });
 
   // 1. Complete v1 of app.js exists
   engine.recordUserTurn({ providerId: 'claude', accountId: 'acct_1', text: 'Create app.js v1' });
@@ -2104,6 +2213,9 @@ test('Partial files interrupted mid-creation are saved to disk, preserve prior c
   engine.flushPendingHandoffsOnClose();
 
   engine = new ContextEngine(tmpDir);
+  assert.equal(engine.state.activeMode, 'ephemeral');
+  assert.equal(engine.state.activeProjectId, null);
+  engine.selectProject(proj.id);
   const reopenedCtx = engine.getActiveContext();
   assert.equal(reopenedCtx.artifacts['report_builder.py'].status, 'interrupted');
   assert.match(reopenedCtx.artifacts['report_builder.py'].content, /def build_report\(rows\):/);
@@ -2127,7 +2239,7 @@ test('Partial files interrupted mid-creation are saved to disk, preserve prior c
 });
 
 test('An old "out of messages" notice still on the page does not restart the timer after "Ready now"', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-notice-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-notice-'));
   const store = new AccountStore(path.join(dir, 'state.json'));
   const a1 = store.state.accounts[0];
   store.updateAccount(a1.id, { authStatus: { claude: true } });
@@ -2153,7 +2265,7 @@ test('An old "out of messages" notice still on the page does not restart the tim
 });
 
 test('A vague limit signal never moves a timer that is already running', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-keep-timer-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-keep-timer-'));
   const store = new AccountStore(path.join(dir, 'state.json'));
   const a1 = store.state.accounts[0];
   const t0 = 1_700_000_000_000;
@@ -2173,7 +2285,7 @@ test('A vague limit signal never moves a timer that is already running', () => {
 });
 
 test('A damaged save file is kept aside instead of being replaced by an empty one', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-corrupt-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-corrupt-'));
   const file = path.join(dir, 'state.json');
   fs.writeFileSync(file, '{"accounts": [ {"id": "abc", "label": "Wor', 'utf8');
   const store = new AccountStore(file);
@@ -2193,7 +2305,7 @@ test('A damaged save file is kept aside instead of being replaced by an empty on
 });
 
 test('Settings only keep known options, and two accounts cannot share one email', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-prefs-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-prefs-'));
   const store = new AccountStore(path.join(dir, 'state.json'));
   store.updatePreferences({ autoSwitchOnLimitDetected: 'false', madeUp: 1, autoFillLoginEmail: false });
   assert.equal(store.state.preferences.autoSwitchOnLimitDetected, false);
@@ -2209,7 +2321,7 @@ test('Settings only keep known options, and two accounts cannot share one email'
 });
 
 test('Deleting the open project goes back to the scratch session, not into another project', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-delproj-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-delproj-'));
   const engine = new ContextEngine(dir);
   const keep = engine.createProject({ name: 'Keep me' });
   const open = engine.createProject({ name: '   ' });
@@ -2255,7 +2367,7 @@ test('inferMimeTypeFromFilename and isFileInputAcceptCompatible resolve .docx ev
 });
 
 test('Binary .docx uploads stay active across Python-only or missing-file turns and survive unsynced recordAsset', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-docx-handoff-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-docx-handoff-'));
   const engine = new ContextEngine(tmpDir);
   const proj = engine.createProject({ name: 'Docx Handoff Project' });
 
@@ -2344,7 +2456,7 @@ test('Binary .docx uploads stay active across Python-only or missing-file turns 
 });
 
 test('Pending attachment retry tracking via recordViewAttachmentOutcome survives synced revision and clears on success', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-pending-att-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-pending-att-'));
   const engine = new ContextEngine(tmpDir);
   engine.createProject({ name: 'Retry Project' });
 
@@ -2399,7 +2511,7 @@ test('Pending attachment retry tracking via recordViewAttachmentOutcome survives
 });
 
 test('Handoff keeps unmodified generated or uploaded main file alongside newly generated images on mid-edit rate limit', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-parent-parts-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-parent-parts-'));
   const engine = new ContextEngine(tmpDir);
   engine.createProject({ name: 'Parent With Improved Images' });
 
@@ -2555,7 +2667,7 @@ test('A leftover Claude lastActiveOrg cookie is not a Claude login', () => {
 });
 
 test('getPreviousAccount remembers the last account so the shortcut can toggle back and forth', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-prev-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-prev-'));
   const store = new AccountStore(path.join(dir, 'state.json'));
   const a1 = store.state.accounts[0];
   const { account: a2 } = store.addAccount({ label: 'Second', activate: false });
@@ -2579,7 +2691,7 @@ test('getPreviousAccount remembers the last account so the shortcut can toggle b
 });
 
 test('AI sidebar collapses by default while the app sidebar stays open by default', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-sidebar-pref-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-sidebar-pref-'));
   try {
     const store = new AccountStore(path.join(dir, 'state.json'));
     assert.equal(store.state.preferences.sidebarCollapsed, false);
@@ -2600,7 +2712,7 @@ test('AI sidebar collapses by default while the app sidebar stays open by defaul
 test('Project workspace CRUD (Code & files, Scripts, Uploads & history), editable handoff prompt, and first-time no-memory mode', () => {
   const { FRESH_SESSION_PROMPT_PREFIX } = require('../src/context-engine');
   const { buildProviderAppUrl } = require('../src/browser-auth');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-proj-crud-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-proj-crud-'));
   try {
     // 1. Default no-memory preference & temporary/private URL builders
     const store = new AccountStore(path.join(dir, 'state.json'));
@@ -2743,7 +2855,7 @@ test('Project workspace CRUD (Code & files, Scripts, Uploads & history), editabl
 
 test('Projects remember the last active account/provider and conversation URL across app restarts', () => {
   const { classifyProjectViewUrl } = require('../src/context-engine');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-proj-restore-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-proj-restore-'));
   try {
     // 1. URL classification across providers: conversation vs blank chat vs ignored auth/data URLs
     assert.equal(classifyProjectViewUrl('claude', 'https://claude.ai/chat/12345678-abcd-ef01-2345-6789abcdef01').kind, 'conversation');
@@ -2793,7 +2905,15 @@ test('Projects remember the last active account/provider and conversation URL ac
 
     // Switch back to Project A and simulate closing & reopening the app
     engine.selectProject(projA.id);
+    engine.flushPendingHandoffsOnClose();
+    assert.equal(engine.state.activeMode, 'ephemeral');
+    assert.equal(engine.state.activeProjectId, null);
+
+    // Reopening starts unmounted (no auto-selected project); explicitly selecting Project A restores its views/URLs
     const reopened = new ContextEngine(dir);
+    assert.equal(reopened.state.activeMode, 'ephemeral');
+    assert.equal(reopened.state.activeProjectId, null);
+    reopened.selectProject(projA.id);
     assert.equal(reopened.state.activeMode, 'project');
     assert.equal(reopened.state.activeProjectId, projA.id);
     assert.deepEqual(reopened.getProjectLastView(), { providerId: 'claude', accountId: 'acct_2' });
@@ -2829,7 +2949,7 @@ test('Projects remember the last active account/provider and conversation URL ac
 });
 
 test('ContextEngine project edits, turn/artifact cleanup, interrupted recovery, and disk cleanup', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-ctx-crud-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-ctx-crud-'));
   try {
     const engine = new ContextEngine(dir);
     const proj = engine.createProject({ name: 'Initial Name', objective: 'Initial objective' });
@@ -2972,7 +3092,7 @@ test('ContextEngine project edits, turn/artifact cleanup, interrupted recovery, 
 });
 
 test('AccountStore bulk import, dedup, cooldown cleanup, and failover tiers', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-store-tiers-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-store-tiers-'));
   try {
     const store = new AccountStore(dir);
     assert.deepEqual(store.addBulkAccounts('   '), { added: [], skippedCount: 0 });
@@ -3083,7 +3203,7 @@ test('stream-parsing, safe-json, connectivity, and web-security helpers cover ed
   assert.equal(partialEscapes.inputScript, 'line1\nline2\r\t"quoted"\\/A');
 
   // keepDamagedFile renames unreadable save file
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-safe-json-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-safe-json-'));
   try {
     const filePath = path.join(dir, 'bad.json');
     fs.writeFileSync(filePath, '{"broken":', 'utf8');

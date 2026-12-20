@@ -53,7 +53,7 @@ function checkGolden(name, actual) {
 
 /** Runs a scenario with a frozen, step-by-step clock and a throwaway storage folder. */
 function withEngine(run) {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-golden-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-golden-'));
   const realNow = Date.now;
   let tick = 0;
   Date.now = () => START + (tick++) * 1000;

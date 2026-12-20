@@ -97,7 +97,12 @@ const {
 const { isSameOrInside } = require('./agent/workspace-tools');
 const { inferMimeTypeFromFilename } = require('./stream-parsing');
 const { matchProviderMessageRequest } = require('./providers/requests');
-const { checkSourceUpdate, updateSourceCheckout } = require('./update-service');
+const {
+  checkSourceUpdate,
+  updateSourceCheckout,
+  normalizeReleaseNotes,
+  fetchLatestGithubRelease
+} = require('./update-service');
 const { usesPageAuth, hasPageVerdict, isConversationPath } = require('./providers/selectors');
 const {
   resolvePreloadPath,
@@ -111,7 +116,7 @@ const IS_TEST_SMOKE = process.argv.includes('--smoke-test');
 const CLI_DATA_DIR_ARG = process.argv.find((a) => a.startsWith('--data-dir='));
 const DATA_DIR = CLI_DATA_DIR_ARG
   ? CLI_DATA_DIR_ARG.slice('--data-dir='.length)
-  : (process.env.AI_HUB_DATA_DIR || path.join(app.getPath('appData'), 'ai-account-hub'));
+  : (process.env.KNITZ_DATA_DIR || path.join(app.getPath('appData'), 'knitz'));
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 app.setPath('userData', path.join(DATA_DIR, 'chromium-data'));
@@ -145,11 +150,48 @@ const viewPool = new Map();
 // guard so only these pages may use ai-view:* channels, and only for their own account.
 const aiViewBindings = new Map();
 const SHELL_PAGE_PATH = path.join(__dirname, 'ui', 'index.html');
-const GITHUB_RELEASES_URL = 'https://github.com/hubforge-labs/ai-account-hub/releases/latest';
-let appUpdateStatus = { available: false, state: 'hidden' };
+const GITHUB_RELEASES_URL = 'https://github.com/hubforge-labs/Knitz/releases/latest';
+
+function isPortableBuild() {
+  return process.platform === 'win32'
+    && Boolean(process.env.PORTABLE_EXECUTABLE_DIR || process.env.PORTABLE_EXECUTABLE_FILE);
+}
+
+function supportsPackagedUpdates() {
+  if (process.platform === 'win32') {
+    return !isPortableBuild();
+  }
+  return process.platform === 'linux' && Boolean(process.env.APPIMAGE);
+}
+
+let appUpdateStatus = {
+  available: false,
+  state: 'hidden',
+  mode: app.isPackaged ? (supportsPackagedUpdates() ? 'packaged' : 'manual') : 'source',
+  currentVersion: app.getVersion(),
+  version: null,
+  releaseName: '',
+  releaseDate: '',
+  releaseNotes: '',
+  releaseUrl: GITHUB_RELEASES_URL,
+  downloadUrl: GITHUB_RELEASES_URL,
+  canInstallInPlace: !app.isPackaged || supportsPackagedUpdates(),
+  percent: 0,
+  skipped: false,
+  promptKey: null,
+  message: ''
+};
 let packagedUpdater = null;
 let packagedUpdateInfo = null;
 let appUpdateCheckInFlight = false;
+
+function getSkippedUpdateVersion() {
+  return (store && store.state && store.state.preferences && store.state.preferences.skippedUpdateVersion) || '';
+}
+
+function isUpdateKeySkipped(key) {
+  return Boolean(key && getSkippedUpdateVersion() === String(key));
+}
 
 function bindAiWebContents(webContents, accountId, providerId) {
   if (!webContents || webContents.isDestroyed()) return;
@@ -161,10 +203,31 @@ function bindAiWebContents(webContents, accountId, providerId) {
 }
 
 function publishAppUpdateStatus(status) {
-  appUpdateStatus = { ...appUpdateStatus, ...status };
+  appUpdateStatus = { ...appUpdateStatus, currentVersion: app.getVersion(), ...status };
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('hub:app-update-status', appUpdateStatus);
+    mainWindow.webContents.send('knitz:app-update-status', appUpdateStatus);
   }
+}
+
+async function enrichReleaseNotesFromGithub(expectedVersion) {
+  try {
+    const gh = await fetchLatestGithubRelease({
+      currentVersion: app.getVersion(),
+      platform: process.platform,
+      isPortable: isPortableBuild(),
+      isAppImage: Boolean(process.env.APPIMAGE)
+    });
+    if (!gh.ok || !gh.releaseNotes) return;
+    if (expectedVersion && gh.version && gh.version !== expectedVersion) return;
+    if (!appUpdateStatus.releaseNotes) {
+      publishAppUpdateStatus({
+        releaseNotes: gh.releaseNotes,
+        releaseName: appUpdateStatus.releaseName || gh.releaseName || '',
+        releaseDate: appUpdateStatus.releaseDate || gh.releaseDate || '',
+        releaseUrl: gh.releaseUrl || appUpdateStatus.releaseUrl
+      });
+    }
+  } catch (_) { /* best-effort release notes enrichment */ }
 }
 
 function getPackagedUpdater() {
@@ -172,37 +235,78 @@ function getPackagedUpdater() {
   const { autoUpdater } = require('electron-updater');
   packagedUpdater = autoUpdater;
   packagedUpdater.autoDownload = true;
-  packagedUpdater.autoInstallOnAppQuit = false;
+  packagedUpdater.autoInstallOnAppQuit = true;
   packagedUpdater.allowPrerelease = false;
+  packagedUpdater.fullChangelog = true;
   packagedUpdater.on('update-available', (info) => {
     packagedUpdateInfo = info;
-    publishAppUpdateStatus({
-      available: false,
-      mode: 'packaged',
-      state: 'downloading',
-      percent: 0,
-      version: info && info.version ? info.version : null
-    });
-  });
-  packagedUpdater.on('update-not-available', () => {
-    packagedUpdateInfo = null;
-    publishAppUpdateStatus({ available: false, mode: 'packaged', state: 'hidden' });
-  });
-  packagedUpdater.on('download-progress', (progress) => {
-    publishAppUpdateStatus({
-      available: false,
-      mode: 'packaged',
-      state: 'downloading',
-      percent: Math.round(Number(progress && progress.percent) || 0)
-    });
-  });
-  packagedUpdater.on('update-downloaded', (info) => {
+    const version = info && info.version ? String(info.version).replace(/^v/i, '') : null;
+    const notes = normalizeReleaseNotes(info && info.releaseNotes);
+    const releaseUrl = version
+      ? `https://github.com/hubforge-labs/Knitz/releases/tag/v${version}`
+      : GITHUB_RELEASES_URL;
+    const skipped = isUpdateKeySkipped(version);
+    packagedUpdater.autoInstallOnAppQuit = !skipped;
     publishAppUpdateStatus({
       available: true,
       mode: 'packaged',
-      state: 'downloaded',
-      version: info && info.version ? info.version : null
+      canInstallInPlace: true,
+      state: 'downloading',
+      percent: 0,
+      version,
+      releaseName: (info && typeof info.releaseName === 'string' && info.releaseName) || '',
+      releaseDate: (info && typeof info.releaseDate === 'string' && info.releaseDate) || '',
+      releaseNotes: notes,
+      releaseUrl,
+      downloadUrl: releaseUrl,
+      promptKey: version,
+      skipped,
+      message: ''
     });
+    if (!notes && version) {
+      enrichReleaseNotesFromGithub(version);
+    }
+  });
+  packagedUpdater.on('update-not-available', () => {
+    packagedUpdateInfo = null;
+    publishAppUpdateStatus({ available: false, mode: 'packaged', state: 'hidden', percent: 0, message: '' });
+  });
+  packagedUpdater.on('download-progress', (progress) => {
+    publishAppUpdateStatus({
+      available: true,
+      mode: 'packaged',
+      state: 'downloading',
+      percent: Math.max(0, Math.min(100, Math.round(Number(progress && progress.percent) || 0)))
+    });
+  });
+  packagedUpdater.on('update-downloaded', (info) => {
+    packagedUpdateInfo = info || packagedUpdateInfo;
+    const version = (info && info.version ? String(info.version).replace(/^v/i, '') : null) || appUpdateStatus.version;
+    const notes = normalizeReleaseNotes(info && info.releaseNotes) || appUpdateStatus.releaseNotes || '';
+    const releaseUrl = version
+      ? `https://github.com/hubforge-labs/Knitz/releases/tag/v${version}`
+      : appUpdateStatus.releaseUrl || GITHUB_RELEASES_URL;
+    const skipped = isUpdateKeySkipped(version);
+    packagedUpdater.autoInstallOnAppQuit = !skipped;
+    publishAppUpdateStatus({
+      available: true,
+      mode: 'packaged',
+      canInstallInPlace: true,
+      state: 'downloaded',
+      percent: 100,
+      version,
+      releaseName: (info && typeof info.releaseName === 'string' && info.releaseName) || appUpdateStatus.releaseName || '',
+      releaseDate: (info && typeof info.releaseDate === 'string' && info.releaseDate) || appUpdateStatus.releaseDate || '',
+      releaseNotes: notes,
+      releaseUrl,
+      downloadUrl: releaseUrl,
+      promptKey: version,
+      skipped,
+      message: ''
+    });
+    if (!notes && version) {
+      enrichReleaseNotesFromGithub(version);
+    }
   });
   packagedUpdater.on('error', (err) => {
     console.warn('[updates] Packaged update failed:', err && err.message ? err.message : err);
@@ -216,37 +320,104 @@ function getPackagedUpdater() {
   return packagedUpdater;
 }
 
-function supportsPackagedUpdates() {
-  if (process.platform === 'win32') {
-    return !process.env.PORTABLE_EXECUTABLE_DIR && !process.env.PORTABLE_EXECUTABLE_FILE;
+async function checkForAppUpdates({ manual = false } = {}) {
+  if (appUpdateCheckInFlight) return { ...appUpdateStatus, checkInFlight: true };
+  if (manual && store && getSkippedUpdateVersion()) {
+    store.updatePreferences({ skippedUpdateVersion: '' });
+    if (packagedUpdater) packagedUpdater.autoInstallOnAppQuit = true;
+    if (appUpdateStatus.skipped) publishAppUpdateStatus({ skipped: false });
+    broadcastSnapshot();
   }
-  return process.platform === 'linux' && Boolean(process.env.APPIMAGE);
-}
-
-async function checkForAppUpdates() {
-  if (appUpdateCheckInFlight) return;
+  if (manual && app.isPackaged && supportsPackagedUpdates() && appUpdateStatus.state === 'downloaded' && appUpdateStatus.available) {
+    publishAppUpdateStatus({ skipped: false });
+    return { ...appUpdateStatus };
+  }
   appUpdateCheckInFlight = true;
   try {
     if (!app.isPackaged) {
-      const result = await checkSourceUpdate(app.getAppPath());
+      const result = await checkSourceUpdate(app.getAppPath(), { includeDetails: true });
+      if (!result.ok) {
+        publishAppUpdateStatus({ available: false, mode: 'source', state: 'hidden' });
+        return { ...appUpdateStatus, checkError: result.error };
+      }
+      const promptKey = result.available ? (result.targetCommit || 'source-main') : null;
+      const skipped = !manual && isUpdateKeySkipped(promptKey);
       publishAppUpdateStatus({
-        available: Boolean(result.ok && result.available),
+        available: Boolean(result.available),
         mode: 'source',
-        state: result.ok && result.available ? 'available' : 'hidden'
+        canInstallInPlace: true,
+        state: result.available ? 'available' : 'hidden',
+        version: result.available
+          ? (result.targetCommit ? `main@${result.targetCommit.slice(0, 7)}` : 'latest main')
+          : null,
+        releaseName: result.available && result.commitCount
+          ? `${result.commitCount} new commit${result.commitCount === 1 ? '' : 's'} on main`
+          : '',
+        releaseDate: '',
+        releaseNotes: result.releaseNotes || '',
+        releaseUrl: 'https://github.com/hubforge-labs/Knitz/commits/main',
+        downloadUrl: GITHUB_RELEASES_URL,
+        promptKey,
+        skipped,
+        message: ''
       });
-      return;
+      return { ...appUpdateStatus };
     }
     if (!supportsPackagedUpdates()) {
-      publishAppUpdateStatus({ available: false, mode: 'packaged', state: 'hidden' });
-      return;
+      const gh = await fetchLatestGithubRelease({
+        currentVersion: app.getVersion(),
+        platform: process.platform,
+        isPortable: isPortableBuild(),
+        isAppImage: Boolean(process.env.APPIMAGE)
+      });
+      if (!gh.ok) {
+        publishAppUpdateStatus({ available: false, mode: 'manual', canInstallInPlace: false, state: 'hidden' });
+        return { ...appUpdateStatus, checkError: gh.error };
+      }
+      const skipped = !manual && isUpdateKeySkipped(gh.version);
+      publishAppUpdateStatus({
+        available: Boolean(gh.available),
+        mode: 'manual',
+        canInstallInPlace: false,
+        state: gh.available ? 'manual' : 'hidden',
+        percent: gh.available ? 100 : 0,
+        version: gh.available ? gh.version : null,
+        releaseName: gh.releaseName || '',
+        releaseDate: gh.releaseDate || '',
+        releaseNotes: gh.releaseNotes || '',
+        downloadUrl: gh.downloadUrl || GITHUB_RELEASES_URL,
+        releaseUrl: gh.releaseUrl || GITHUB_RELEASES_URL,
+        promptKey: gh.available ? gh.version : null,
+        skipped,
+        message: ''
+      });
+      return { ...appUpdateStatus };
     }
     await getPackagedUpdater().checkForUpdates();
+    return { ...appUpdateStatus };
   } catch (err) {
-    console.warn('[updates] Could not check for app updates:', err && err.message ? err.message : err);
-    publishAppUpdateStatus({ available: false, state: 'hidden' });
+    const errMsg = err && err.message ? err.message : String(err);
+    console.warn('[updates] Could not check for app updates:', errMsg);
+    if (!appUpdateStatus.available) {
+      publishAppUpdateStatus({ available: false, state: 'hidden' });
+    }
+    return { ...appUpdateStatus, checkError: errMsg };
   } finally {
     appUpdateCheckInFlight = false;
   }
+}
+
+function skipAppUpdateVersion(key) {
+  const targetKey = String(key || appUpdateStatus.promptKey || appUpdateStatus.version || '').trim();
+  if (store) {
+    store.updatePreferences({ skippedUpdateVersion: targetKey });
+    broadcastSnapshot();
+  }
+  if (packagedUpdater && targetKey && targetKey === appUpdateStatus.promptKey) {
+    packagedUpdater.autoInstallOnAppQuit = false;
+  }
+  publishAppUpdateStatus({ skipped: Boolean(targetKey) });
+  return { ok: true, skippedVersion: targetKey, status: { ...appUpdateStatus } };
 }
 
 async function runAppUpdate() {
@@ -270,13 +441,23 @@ async function runAppUpdate() {
   }
 
   if (!supportsPackagedUpdates()) {
-    return {
-      ok: false,
-      error: `This portable build cannot install updates in place. Download the latest installer from ${GITHUB_RELEASES_URL}.`
-    };
+    const targetUrl = appUpdateStatus.downloadUrl || appUpdateStatus.releaseUrl || GITHUB_RELEASES_URL;
+    if (!isSafeExternalUrl(targetUrl)) {
+      return { ok: false, error: 'Blocked unsafe update URL.' };
+    }
+    try {
+      await shell.openExternal(targetUrl);
+      return { ok: true, openedExternal: true, url: targetUrl };
+    } catch (err) {
+      return {
+        ok: false,
+        error: `Could not open browser for download (${err && err.message ? err.message : 'unknown error'}). Visit ${GITHUB_RELEASES_URL}.`
+      };
+    }
   }
 
   const updater = getPackagedUpdater();
+  updater.autoInstallOnAppQuit = true;
   if (appUpdateStatus.state === 'downloaded') {
     publishAppUpdateStatus({ state: 'installing' });
     updater.quitAndInstall(false, true);
@@ -286,7 +467,7 @@ async function runAppUpdate() {
     return { ok: true, state: appUpdateStatus.state };
   }
   if (packagedUpdateInfo) {
-    publishAppUpdateStatus({ available: true, mode: 'packaged', state: 'downloading', percent: 0 });
+    publishAppUpdateStatus({ available: true, mode: 'packaged', state: 'downloading', percent: 0, message: '' });
     await updater.downloadUpdate();
     return { ok: true, downloading: true };
   }
@@ -320,7 +501,7 @@ function getPageHealthSnapshot() {
 }
 
 function broadcastPageHealth() {
-  broadcast('hub:page-health', getPageHealthSnapshot());
+  broadcast('knitz:page-health', getPageHealthSnapshot());
 }
 let activeViewKey = null;
 
@@ -352,12 +533,12 @@ let ssoBatchRunner = {
 
 function broadcastSsoBatchState() {
   if (!ssoBatchRunner.active) {
-    broadcast('hub:sso-batch-state', { active: false });
+    broadcast('knitz:sso-batch-state', { active: false });
     return;
   }
   const step = ssoBatchRunner.steps[ssoBatchRunner.index] || null;
   const acct = step && store ? store.getAccountById(step.accountId) : null;
-  broadcast('hub:sso-batch-state', {
+  broadcast('knitz:sso-batch-state', {
     active: true,
     stepNumber: Math.min(ssoBatchRunner.steps.length, ssoBatchRunner.index + 1),
     totalSteps: ssoBatchRunner.steps.length,
@@ -540,8 +721,13 @@ function broadcast(channel, payload) {
   }
 }
 
+function isProjectActive() {
+  return Boolean(contextEngine && contextEngine.state.activeMode === 'project' && contextEngine.state.activeProjectId);
+}
+
 function syncViewContextMeta(webContents, providerId, accountId) {
   if (!contextEngine || !webContents || webContents.isDestroyed() || !providerId || !accountId) return;
+  const projectActive = isProjectActive();
   const ctx = contextEngine.getActiveContext();
   const viewKey = `${providerId}::${accountId}`;
   const hasBeenSynced = Boolean(ctx.syncedViews && Object.prototype.hasOwnProperty.call(ctx.syncedViews, viewKey));
@@ -552,18 +738,18 @@ function syncViewContextMeta(webContents, providerId, accountId) {
       (String(ctx.objective || '').trim() ||
         (Array.isArray(ctx.pinnedConstraints) && ctx.pinnedConstraints.length > 0)))
   );
-  const needsHandoff =
+  const needsHandoff = projectActive && (
     (ctx.revision > 0 && (!hasBeenSynced || syncedRevision < ctx.revision)) ||
-    (ctx.revision === 0 && hasSeedMeta && !hasBeenSynced);
-  const interceptInPageNewChat =
-    contextEngine.state.activeMode === 'ephemeral' && contextEngine.hasUnsavedEphemeralData();
+    (ctx.revision === 0 && hasSeedMeta && !hasBeenSynced)
+  );
+  const interceptInPageNewChat = false;
 
   webContents.send('ai-view:context-sync', {
     contextId: ctx.id,
     contextName: ctx.name,
     contextType: ctx.type,
-    revision: ctx.revision,
-    syncedRevision,
+    revision: projectActive ? ctx.revision : 0,
+    syncedRevision: projectActive ? syncedRevision : 0,
     needsHandoff,
     interceptInPageNewChat
   });
@@ -578,11 +764,11 @@ function syncAllViewsContextMeta() {
 function broadcastSnapshot() {
   if (!store) return;
   syncAllViewsContextMeta();
-  broadcast('hub:snapshot', store.getSnapshot());
+  broadcast('knitz:snapshot', store.getSnapshot());
 }
 
 function sendToast(message, type = 'info') {
-  broadcast('hub:toast', { message, type, timestamp: Date.now() });
+  broadcast('knitz:toast', { message, type, timestamp: Date.now() });
 }
 
 function broadcastHandoffState(state) {
@@ -603,7 +789,7 @@ function broadcastHandoffState(state) {
         accountId: null,
         hideWebView: false
       };
-  broadcast('hub:handoff-state', payload);
+  broadcast('knitz:handoff-state', payload);
 }
 
 function isSystemOnline() {
@@ -628,7 +814,7 @@ function getConnectivitySnapshot() {
 }
 
 function broadcastConnectivityState() {
-  broadcast('hub:connectivity-state', getConnectivitySnapshot());
+  broadcast('knitz:connectivity-state', getConnectivitySnapshot());
 }
 
 function pauseSsoBatchForConnectivity(accountId, providerId, reason) {
@@ -771,7 +957,7 @@ async function refreshAccountAuthStatus(accountId) {
           sendAccountConfigToView(entry.view.webContents, store.getAccountById(accountId), entry.providerId);
         }
       }
-      broadcast('hub:auth-changed', {
+      broadcast('knitz:auth-changed', {
         accountId,
         previous: prev,
         current: next
@@ -821,7 +1007,7 @@ async function startBrowserSignIn({ accountId, targetProvider = null, mode = 'al
       : (acct.firefoxProfile || findDefaultReleaseFirefoxProfile() || null))
     : null;
 
-  // Exit fullscreen temporarily so the Firefox window opens visibly above the hub
+  // Exit fullscreen temporarily so the Firefox window opens visibly above Knitz
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (!browserAuth.isRunning()) {
       restoreFullscreenAfterAuth = mainWindow.isFullScreen();
@@ -973,7 +1159,7 @@ function ensurePartitionConfigured(account) {
 
     const MAX_DOWNLOAD_CAPTURE_BYTES = 10 * 1024 * 1024;
     item.once('done', (_doneEvent, state) => {
-      if (state !== 'completed' || !contextEngine) return;
+      if (state !== 'completed' || !isProjectActive()) return;
       const totalBytes = item.getTotalBytes() || item.getReceivedBytes() || 0;
       if (totalBytes > MAX_DOWNLOAD_CAPTURE_BYTES) return;
       const filePath = item.getSavePath();
@@ -1217,7 +1403,7 @@ function attachLoadFailurePage(webContents, providerId, { viewKey = null, accoun
     });
 
     if (!isPopup && activeViewKey === viewKey) {
-      broadcast('hub:view-loading', {
+      broadcast('knitz:view-loading', {
         loading: false,
         url: targetUrl,
         error: payload
@@ -1332,13 +1518,13 @@ function getOrCreateView(providerId, account, initialUrl = null) {
 
   const liveInitialAcct = store.getAccountById(account.id) || account;
   const buildPreloadArgs = (acctSnap) => [
-    `--ai-hub-account-id=${acctSnap.id}`,
-    `--ai-hub-provider-id=${providerId}`,
-    `--ai-hub-account-email=${acctSnap.email || ''}`,
-    `--ai-hub-has-google-sso=${acctSnap.authStatus && acctSnap.authStatus.google ? '1' : '0'}`,
-    `--ai-hub-autoconnect-sso=${store.state.preferences.autoConnectSso !== false ? '1' : '0'}`,
-    `--ai-hub-collapse-ai-sidebar=${store.state.preferences.collapseAiSidebarByDefault !== false ? '1' : '0'}`,
-    `--ai-hub-disable-ai-memory=${isMemoryIsolationEnabled() ? '1' : '0'}`
+    `--knitz-account-id=${acctSnap.id}`,
+    `--knitz-provider-id=${providerId}`,
+    `--knitz-account-email=${acctSnap.email || ''}`,
+    `--knitz-has-google-sso=${acctSnap.authStatus && acctSnap.authStatus.google ? '1' : '0'}`,
+    `--knitz-autoconnect-sso=${store.state.preferences.autoConnectSso !== false ? '1' : '0'}`,
+    `--knitz-collapse-ai-sidebar=${store.state.preferences.collapseAiSidebarByDefault !== false ? '1' : '0'}`,
+    `--knitz-disable-ai-memory=${isMemoryIsolationEnabled() ? '1' : '0'}`
   ];
 
   const view = new WebContentsView({
@@ -1534,7 +1720,7 @@ function getOrCreateView(providerId, account, initialUrl = null) {
   view.webContents.on('did-start-loading', () => {
     readyWebContentsIds.delete(view.webContents.id);
     if (activeViewKey === key) {
-      broadcast('hub:view-loading', { loading: true, url: view.webContents.getURL() });
+      broadcast('knitz:view-loading', { loading: true, url: view.webContents.getURL() });
     }
   });
 
@@ -1566,7 +1752,7 @@ function getOrCreateView(providerId, account, initialUrl = null) {
     syncViewContextMeta(view.webContents, providerId, account.id);
     refreshAccountAuthStatus(account.id);
     if (activeViewKey === key) {
-      broadcast('hub:view-loading', {
+      broadcast('knitz:view-loading', {
         loading: false,
         url: curUrl,
         canGoBack: view.webContents.navigationHistory
@@ -1734,14 +1920,14 @@ function showActiveProviderAccount({ initialUrl = null } = {}) {
     }
   }
 
-  // When Fresh/No-Memory mode is active and we switch into a warm view that has not participated in
-  // the current session/project yet, never leave it sitting inside an old unrelated conversation.
+  // When Fresh/No-Memory mode is active inside a Project and we switch into a warm view that has not
+  // participated in the current project yet, never leave it sitting inside an old unrelated conversation.
   if (
     wasAlreadyWarm &&
     !initialUrl &&
     !rawSavedProjectUrl &&
     isMemoryIsolationEnabled() &&
-    contextEngine &&
+    isProjectActive() &&
     !autoContinueInFlightKeys.has(nextKey) &&
     isSignedIn(account, providerId)
   ) {
@@ -1782,7 +1968,7 @@ function showActiveProviderAccount({ initialUrl = null } = {}) {
     ensureActiveSurfaceFocused();
   });
 
-  broadcast('hub:view-loading', {
+  broadcast('knitz:view-loading', {
     loading: entry.view.webContents.isLoading(),
     url: entry.view.webContents.getURL() || initialUrl || getProviderUrlForAccount(providerId, account),
     error: viewConnectivityErrors.get(nextKey) || null
@@ -1844,7 +2030,7 @@ function performSmartSwitch({ providerId = null, markCurrentLimitHit = false, re
     return { tier: 'not_signed_in', account: null, snapshot: store.getSnapshot() };
   }
 
-  if (markCurrentLimitHit && prevAccount && contextEngine) {
+  if (markCurrentLimitHit && prevAccount && isProjectActive()) {
     contextEngine.markInFlightInterrupted({
       providerId: pid,
       accountId: prevAccount.id,
@@ -1858,7 +2044,7 @@ function performSmartSwitch({ providerId = null, markCurrentLimitHit = false, re
   });
 
   if (result.account && (!prevAccount || result.account.id !== prevAccount.id)) {
-    if (markCurrentLimitHit && prevAccount && contextEngine) {
+    if (markCurrentLimitHit && prevAccount && isProjectActive()) {
       contextEngine.beginPendingHandoff({
         sourceProviderId: pid,
         sourceAccountId: prevAccount.id,
@@ -1966,11 +2152,11 @@ async function injectAndContinueOnView({
   accountId,
   userPrompt = '',
   resumeInterrupted = true,
-  badgeLabel = 'AI Hub: continuing from previous account',
+  badgeLabel = 'Knitz: continuing from previous account',
   settleDelayMs = 0
 } = {}) {
-  if (!contextEngine || !providerId || !accountId) {
-    return { ok: false, error: 'Missing context or target account' };
+  if (!isProjectActive() || !providerId || !accountId) {
+    return { ok: false, error: 'Missing active project or target account' };
   }
   const viewKey = `${providerId}::${accountId}`;
   if (autoContinueInFlightKeys.has(viewKey)) {
@@ -2141,7 +2327,7 @@ function handleDetectedRateLimit({ accountId, providerId, bannerText, pendingCom
     }
   }
 
-  if (contextEngine) {
+  if (isProjectActive()) {
     contextEngine.markInFlightInterrupted({
       accountId,
       providerId,
@@ -2177,7 +2363,7 @@ function handleDetectedRateLimit({ accountId, providerId, bannerText, pendingCom
     if (store.getActiveProvider() === providerId && store.getActiveAccount(providerId)?.id === accountId) {
       const switchRes = performSmartSwitch({ providerId, markCurrentLimitHit: false });
       const nextAcct = switchRes && switchRes.account;
-      if (nextAcct && nextAcct.id !== accountId && contextEngine) {
+      if (nextAcct && nextAcct.id !== accountId && isProjectActive()) {
         const ctx = contextEngine.getActiveContext();
         const shouldAutoContinue = Boolean(ctx && ctx.lastInterruptedTurn);
         if (shouldAutoContinue) {
@@ -2185,7 +2371,7 @@ function handleDetectedRateLimit({ accountId, providerId, bannerText, pendingCom
             providerId,
             accountId: nextAcct.id,
             resumeInterrupted: true,
-            badgeLabel: `AI Hub: continuing from ${acct.label}`,
+            badgeLabel: `Knitz: continuing from ${acct.label}`,
             settleDelayMs: 450
           }).then((res) => {
             if (res && res.ok) {
@@ -2207,7 +2393,7 @@ function handleDetectedRateLimit({ accountId, providerId, bannerText, pendingCom
       broadcastSnapshot();
     }
   } else {
-    broadcast('hub:limit-alert', {
+    broadcast('knitz:limit-alert', {
       accountId,
       accountLabel: acct.label,
       providerId,
@@ -2250,7 +2436,7 @@ function initBrowserAuthManager() {
       broadcastSnapshot();
     },
     onStateChange: (status) => {
-      broadcast('hub:browser-auth-state', status);
+      broadcast('knitz:browser-auth-state', status);
       if (!status.active && mainWindow && !mainWindow.isDestroyed()) {
         if (restoreFullscreenAfterAuth) {
           restoreFullscreenAfterAuth = false;
@@ -2272,13 +2458,13 @@ async function confirmFirefoxGoogleImport(accountCount) {
     noLink: true,
     title: 'Use your Firefox Google sign-in?',
     message: 'Copy your Google sign-in from Firefox?',
-    detail: `Firefox is signed in to Google. AI Account Hub can copy the google.com sign-in cookies from your default Firefox profile into ${accountCount === 1 ? '1 account' : `${accountCount} accounts`} that are not signed in to Google yet. Only google.com cookies are copied, and nothing is sent anywhere.`
+    detail: `Firefox is signed in to Google. Knitz can copy the google.com sign-in cookies from your default Firefox profile into ${accountCount === 1 ? '1 account' : `${accountCount} accounts`} that are not signed in to Google yet. Only google.com cookies are copied, and nothing is sent anywhere.`
   });
   return response === 0;
 }
 
 function registerIpcHandlers() {
-  // Every channel below goes through the sender guard: hub:* and agent:* only from the shell UI,
+  // Every channel below goes through the sender guard: knitz:* and agent:* only from the shell UI,
   // ai-view:* only from a known AI view, for its own account. See src/ipc-guard.js.
   const ipc = createGuardedIpc(ipcMain, {
     getShellWebContentsId: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.id : null),
@@ -2286,18 +2472,20 @@ function registerIpcHandlers() {
     getAiViewBinding: (webContentsId) => aiViewBindings.get(webContentsId) || null
   });
 
-  ipc.handle('hub:get-snapshot', () => store.getSnapshot());
-  ipc.handle('hub:get-app-update-status', () => appUpdateStatus);
-  ipc.handle('hub:run-app-update', () => runAppUpdate());
+  ipc.handle('knitz:get-snapshot', () => store.getSnapshot());
+  ipc.handle('knitz:get-app-update-status', () => appUpdateStatus);
+  ipc.handle('knitz:check-app-updates', () => checkForAppUpdates({ manual: true }));
+  ipc.handle('knitz:run-app-update', () => runAppUpdate());
+  ipc.handle('knitz:skip-app-update', (_e, key) => skipAppUpdateVersion(key));
 
-  ipc.handle('hub:get-page-health', () => getPageHealthSnapshot());
+  ipc.handle('knitz:get-page-health', () => getPageHealthSnapshot());
 
-  ipc.handle('hub:select-provider', (_e, providerId) => {
+  ipc.handle('knitz:select-provider', (_e, providerId) => {
     switchProviderAndShow(providerId);
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:select-account', (_e, { accountId, providerId }) => {
+  ipc.handle('knitz:select-account', (_e, { accountId, providerId }) => {
     const pid = providerId || store.getActiveProvider();
     store.setActiveAccount(accountId, pid);
     if (pid === store.getActiveProvider()) {
@@ -2307,11 +2495,11 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:switch-next-available', (_e, options = {}) => {
+  ipc.handle('knitz:switch-next-available', (_e, options = {}) => {
     return performSmartSwitch(options);
   });
 
-  ipc.handle('hub:mark-cooldown', (_e, { accountId, providerId, durationHours, resetText, reason }) => {
+  ipc.handle('knitz:mark-cooldown', (_e, { accountId, providerId, durationHours, resetText, reason }) => {
     const pid = providerId || store.getActiveProvider();
     const aid = accountId || store.getActiveAccount(pid)?.id;
     const acct = aid ? store.getAccountById(aid) : null;
@@ -2322,7 +2510,7 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:clear-cooldown', (_e, { accountId, providerId, resetWindowUsage = false }) => {
+  ipc.handle('knitz:clear-cooldown', (_e, { accountId, providerId, resetWindowUsage = false }) => {
     const pid = providerId || store.getActiveProvider();
     if (accountId) {
       store.clearCooldown(accountId, pid, { resetWindowUsage, byUser: true });
@@ -2331,7 +2519,7 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:add-account', async (_e, { label, email, source = 'manual', openGoogleSso = false, browserId = null, reuseUntouchedFirst = false } = {}) => {
+  ipc.handle('knitz:add-account', async (_e, { label, email, source = 'manual', openGoogleSso = false, browserId = null, reuseUntouchedFirst = false } = {}) => {
     let account = null;
     let created = false;
     // A brand-new install starts with an empty "Account 1": use it instead of adding "Account 2"
@@ -2356,7 +2544,7 @@ function registerIpcHandlers() {
     return { account, created, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:add-bulk-accounts', (_e, rawText) => {
+  ipc.handle('knitz:add-bulk-accounts', (_e, rawText) => {
     const idsBefore = store.getAccounts().map((a) => a.id);
     const { added, skippedCount } = store.addBulkAccounts(rawText, { source: 'bulk' });
     // The empty starter "Account 1" is dropped when real accounts come in: close its page too
@@ -2374,7 +2562,7 @@ function registerIpcHandlers() {
     return { addedCount: added.length, skippedCount, added, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:update-account', (_e, { accountId, patch }) => {
+  ipc.handle('knitz:update-account', (_e, { accountId, patch }) => {
     const acct = store.updateAccount(accountId, patch);
     if (acct) {
       for (const entry of viewPool.values()) {
@@ -2388,7 +2576,7 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:remove-account', async (_e, accountId) => {
+  ipc.handle('knitz:remove-account', async (_e, accountId) => {
     const acct = store.getAccountById(accountId);
     if (!acct) return store.getSnapshot();
     if (browserAuth && browserAuth.getActiveStatus().accountId === accountId) {
@@ -2410,7 +2598,7 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:open-google-signin', async (_e, payload) => {
+  ipc.handle('knitz:open-google-signin', async (_e, payload) => {
     const accountId = typeof payload === 'string' ? payload : payload?.accountId;
     const mode = (typeof payload === 'object' && payload?.mode) ? payload.mode : 'all';
     const browserId = (typeof payload === 'object' && payload?.browserId) ? payload.browserId : null;
@@ -2431,7 +2619,7 @@ function registerIpcHandlers() {
   });
 
   // Email sign-in happens right inside the app: just open the AI's own login page
-  ipc.handle('hub:open-login-page', (_e, { accountId } = {}) => {
+  ipc.handle('knitz:open-login-page', (_e, { accountId } = {}) => {
     const pid = store.getActiveProvider();
     const acct = store.getAccountById(accountId) || store.getActiveAccount(pid);
     if (!acct) return store.getSnapshot();
@@ -2441,7 +2629,7 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:list-browsers', () => {
+  ipc.handle('knitz:list-browsers', () => {
     const browsers = detectInstalledBrowsers({ force: true }).map((b) => ({
       id: b.id,
       name: b.name,
@@ -2460,7 +2648,7 @@ function registerIpcHandlers() {
     };
   });
 
-  ipc.handle('hub:new-chat', () => {
+  ipc.handle('knitz:new-chat', () => {
     // In a saved project, keep the project. Otherwise start with a clean memory.
     if (contextEngine && contextEngine.state.activeMode !== 'project') {
       contextEngine.activateEphemeralSession({ resetEphemeral: true });
@@ -2478,18 +2666,18 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:finish-browser-signin', async () => {
+  ipc.handle('knitz:finish-browser-signin', async () => {
     if (browserAuth) {
       await browserAuth.finishActiveSignIn({ closeBrowser: true });
     }
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:get-browser-auth-status', () => {
+  ipc.handle('knitz:get-browser-auth-status', () => {
     return browserAuth ? browserAuth.getActiveStatus() : { active: false };
   });
 
-  ipc.handle('hub:list-firefox-profiles', async () => {
+  ipc.handle('knitz:list-firefox-profiles', async () => {
     lastFirefoxProfilesCache = await listFirefoxProfiles();
     return lastFirefoxProfilesCache.map((p) => ({
       key: p.key,
@@ -2513,7 +2701,7 @@ function registerIpcHandlers() {
     }));
   });
 
-  ipc.handle('hub:use-firefox-profile', async (_e, { accountId, profileKey, action = 'open', targetProvider = null, mode = 'all' } = {}) => {
+  ipc.handle('knitz:use-firefox-profile', async (_e, { accountId, profileKey, action = 'open', targetProvider = null, mode = 'all' } = {}) => {
     const pid = targetProvider || store.getActiveProvider();
     const acct = store.getAccountById(accountId) || store.getActiveAccount(pid);
     if (!acct) return { ok: false, snapshot: store.getSnapshot() };
@@ -2613,7 +2801,7 @@ function registerIpcHandlers() {
     };
   });
 
-  ipc.handle('hub:import-firefox-profiles', async (_e, selectedKeys = null) => {
+  ipc.handle('knitz:import-firefox-profiles', async (_e, selectedKeys = null) => {
     if (lastFirefoxProfilesCache.length === 0) {
       lastFirefoxProfilesCache = await listFirefoxProfiles();
     }
@@ -2674,7 +2862,7 @@ function registerIpcHandlers() {
     };
   });
 
-  ipc.handle('hub:update-preferences', (_e, patch) => {
+  ipc.handle('knitz:update-preferences', (_e, patch) => {
     const prevDisableMemory = isMemoryIsolationEnabled();
     store.updatePreferences(patch);
     const nextDisableMemory = isMemoryIsolationEnabled();
@@ -2699,13 +2887,13 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:update-provider-settings', (_e, { providerId, patch }) => {
+  ipc.handle('knitz:update-provider-settings', (_e, { providerId, patch }) => {
     store.updateProviderSettings(providerId, patch);
     broadcastSnapshot();
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:navigate-view', (_e, action) => {
+  ipc.handle('knitz:navigate-view', (_e, action) => {
     if (!activeViewKey || !viewPool.has(activeViewKey)) return;
     const { view, providerId, accountId } = viewPool.get(activeViewKey);
     const wc = view.webContents;
@@ -2731,11 +2919,11 @@ function registerIpcHandlers() {
     }
   });
 
-  ipc.handle('hub:get-connectivity-state', () => {
+  ipc.handle('knitz:get-connectivity-state', () => {
     return getConnectivitySnapshot();
   });
 
-  ipc.handle('hub:retry-active-view', () => {
+  ipc.handle('knitz:retry-active-view', () => {
     if (ssoBatchRunner.active && ssoBatchRunner.pausedReason) {
       runCurrentSsoBatchStep();
       return { ok: true, retriedSso: true };
@@ -2756,14 +2944,14 @@ function registerIpcHandlers() {
     return { ok: true };
   });
 
-  ipc.handle('hub:dismiss-connectivity-error', () => {
+  ipc.handle('knitz:dismiss-connectivity-error', () => {
     if (activeViewKey) viewConnectivityErrors.delete(activeViewKey);
     popupConnectivityError = null;
     broadcastConnectivityState();
     return getConnectivitySnapshot();
   });
 
-  ipc.on('hub:network-status-changed', (_e, { online } = {}) => {
+  ipc.on('knitz:network-status-changed', (_e, { online } = {}) => {
     if (typeof online !== 'boolean') return;
     const prev = getEffectiveOnline();
     rendererOnline = online;
@@ -2821,7 +3009,7 @@ function registerIpcHandlers() {
     });
   });
 
-  ipc.handle('hub:set-layout-metrics', (_e, metrics) => {
+  ipc.handle('knitz:set-layout-metrics', (_e, metrics) => {
     if (metrics && typeof metrics === 'object') {
       layoutMetrics = { ...layoutMetrics, ...sanitizeLayoutMetrics(metrics) };
       applyActiveViewBounds();
@@ -2829,7 +3017,7 @@ function registerIpcHandlers() {
     return true;
   });
 
-  ipc.handle('hub:window-control', (_e, action) => {
+  ipc.handle('knitz:window-control', (_e, action) => {
     if (!mainWindow || mainWindow.isDestroyed()) return false;
     if (action === 'toggle-fullscreen') {
       const next = !mainWindow.isFullScreen();
@@ -2893,7 +3081,7 @@ function registerIpcHandlers() {
         sendAccountConfigToView(entry.view.webContents, store.getAccountById(accountId), entry.providerId);
       }
     }
-    broadcast('hub:auth-changed', { accountId, previous: prev, current });
+    broadcast('knitz:auth-changed', { accountId, previous: prev, current });
     broadcastSnapshot();
   });
 
@@ -2913,7 +3101,7 @@ function registerIpcHandlers() {
   });
 
   ipc.on('ai-view:user-turn', (_e, { accountId, providerId, text }) => {
-    if (!contextEngine || !accountId || !PROVIDER_IDS.includes(providerId)) return;
+    if (!isProjectActive() || !accountId || !PROVIDER_IDS.includes(providerId)) return;
     const recorded = contextEngine.recordUserTurn({ providerId, accountId, text });
     if (recorded) {
       broadcastSnapshot();
@@ -2921,7 +3109,7 @@ function registerIpcHandlers() {
   });
 
   ipc.on('ai-view:stream-progress', (_e, { accountId, providerId, partialText, toolCalls, artifacts }) => {
-    if (!contextEngine || !accountId || !PROVIDER_IDS.includes(providerId)) return;
+    if (!isProjectActive() || !accountId || !PROVIDER_IDS.includes(providerId)) return;
     contextEngine.updateInFlightStream({
       providerId,
       accountId,
@@ -2949,7 +3137,7 @@ function registerIpcHandlers() {
         artifacts: artifacts || []
       });
     }
-    if (!contextEngine || !accountId || !PROVIDER_IDS.includes(providerId)) return;
+    if (!isProjectActive() || !accountId || !PROVIDER_IDS.includes(providerId)) return;
     const recorded = contextEngine.recordAssistantTurn({
       providerId,
       accountId,
@@ -3012,7 +3200,7 @@ function registerIpcHandlers() {
   });
 
   ipc.on('ai-view:asset-captured', (_e, payload) => {
-    if (!contextEngine || !payload || !payload.filename) return;
+    if (!isProjectActive() || !payload || !payload.filename) return;
     contextEngine.recordAsset(payload);
     broadcastSnapshot();
   });
@@ -3035,7 +3223,7 @@ function registerIpcHandlers() {
   });
 
   ipc.handle('ai-view:compile-handoff', (_e, { accountId, providerId, userPrompt }) => {
-    if (!contextEngine) return { needed: false, combinedPrompt: userPrompt, attachments: [] };
+    if (!isProjectActive()) return { needed: false, combinedPrompt: userPrompt, attachments: [] };
     const pid = providerId || store.getActiveProvider();
     const aid = accountId || store.getActiveAccount(pid)?.id;
     return contextEngine.compileHandoffForView({
@@ -3047,7 +3235,7 @@ function registerIpcHandlers() {
   });
 
   ipc.on('ai-view:handoff-applied', (_e, payload = {}) => {
-    if (!contextEngine) return;
+    if (!isProjectActive()) return;
     const pid = payload.providerId || store.getActiveProvider();
     const aid = payload.accountId || store.getActiveAccount(pid)?.id;
     if (!pid || !aid) return;
@@ -3101,7 +3289,7 @@ function registerIpcHandlers() {
     }
   });
 
-  ipc.handle('hub:create-project', (_e, { name, objective = '', color = null, adoptCurrentEphemeral = false, startNewChat = false } = {}) => {
+  ipc.handle('knitz:create-project', (_e, { name, objective = '', color = null, adoptCurrentEphemeral = false, startNewChat = false } = {}) => {
     const project = contextEngine.createProject({
       name,
       objective,
@@ -3126,7 +3314,7 @@ function registerIpcHandlers() {
     return { project, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:select-project', (_e, { projectId, startNewChat = false } = {}) => {
+  ipc.handle('knitz:select-project', (_e, { projectId, startNewChat = false } = {}) => {
     const prevMode = contextEngine.state.activeMode;
     const prevProjectId = contextEngine.state.activeProjectId;
     if (prevMode === 'project' && prevProjectId && prevProjectId !== projectId) {
@@ -3163,7 +3351,7 @@ function registerIpcHandlers() {
     return { project, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:start-ephemeral-session', (_e, { resetEphemeral = false, startNewChat = true } = {}) => {
+  ipc.handle('knitz:start-ephemeral-session', (_e, { resetEphemeral = false, startNewChat = true } = {}) => {
     if (contextEngine.state.activeMode === 'project') {
       recordActiveProjectStateFromViews({ includeAllPoolViews: false });
     }
@@ -3176,43 +3364,43 @@ function registerIpcHandlers() {
     return { snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:update-project', (_e, { projectId, patch }) => {
+  ipc.handle('knitz:update-project', (_e, { projectId, patch }) => {
     const updated = contextEngine.updateProject(projectId, patch);
     broadcastSnapshot();
     return { project: updated, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:delete-project', (_e, projectId) => {
+  ipc.handle('knitz:delete-project', (_e, projectId) => {
     const deleted = contextEngine.deleteProject(projectId);
     broadcastSnapshot();
     return { deleted, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:save-context-artifact', (_e, { contextId, originalKey = null, filename = '', language = '', content = '' } = {}) => {
+  ipc.handle('knitz:save-context-artifact', (_e, { contextId, originalKey = null, filename = '', language = '', content = '' } = {}) => {
     const saved = contextEngine.upsertManualArtifact(contextId, { originalKey, filename, language, content });
     broadcastSnapshot();
     return { artifact: saved, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:remove-context-artifact', (_e, { contextId, artifactKey }) => {
+  ipc.handle('knitz:remove-context-artifact', (_e, { contextId, artifactKey }) => {
     contextEngine.removeArtifact(contextId, artifactKey);
     broadcastSnapshot();
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:save-context-script', (_e, payload = {}) => {
+  ipc.handle('knitz:save-context-script', (_e, payload = {}) => {
     const saved = contextEngine.upsertManualScript(payload.contextId, payload);
     broadcastSnapshot();
     return { script: saved, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:remove-context-script', (_e, { contextId, toolCallId } = {}) => {
+  ipc.handle('knitz:remove-context-script', (_e, { contextId, toolCallId } = {}) => {
     contextEngine.removeToolCall(contextId, toolCallId);
     broadcastSnapshot();
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:upload-context-asset', (_e, { contextId = null, filename, mimeType = '', base64Data = '' } = {}) => {
+  ipc.handle('knitz:upload-context-asset', (_e, { contextId = null, filename, mimeType = '', base64Data = '' } = {}) => {
     if (!filename || !base64Data) return { ok: false, snapshot: store.getSnapshot() };
     const asset = contextEngine.recordAsset({
       contextId,
@@ -3230,19 +3418,19 @@ function registerIpcHandlers() {
     return { ok: true, asset, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:update-context-asset-status', (_e, { contextId, assetId, purposeStatus } = {}) => {
+  ipc.handle('knitz:update-context-asset-status', (_e, { contextId, assetId, purposeStatus } = {}) => {
     contextEngine.updateAssetStatus(contextId, assetId, { purposeStatus });
     broadcastSnapshot();
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:remove-context-asset', (_e, { contextId, assetId } = {}) => {
+  ipc.handle('knitz:remove-context-asset', (_e, { contextId, assetId } = {}) => {
     contextEngine.removeAsset(contextId, assetId);
     broadcastSnapshot();
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:download-context-item', async (_e, { contextId, assetId = null, artifactKey = null } = {}) => {
+  ipc.handle('knitz:download-context-item', async (_e, { contextId, assetId = null, artifactKey = null } = {}) => {
     if (!contextEngine || !mainWindow || mainWindow.isDestroyed()) return { saved: false };
     let filename = '';
     let buf = null;
@@ -3269,7 +3457,7 @@ function registerIpcHandlers() {
     return { saved: true, filename: path.basename(filePath), filePath };
   });
 
-  ipc.handle('hub:remove-context-turn', (_e, { contextId, turnId } = {}) => {
+  ipc.handle('knitz:remove-context-turn', (_e, { contextId, turnId } = {}) => {
     if (turnId === '__all__') {
       contextEngine.clearTurns(contextId);
     } else if (turnId) {
@@ -3279,14 +3467,14 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:save-context-handoff-prompt', (_e, { contextId, customText = null } = {}) => {
+  ipc.handle('knitz:save-context-handoff-prompt', (_e, { contextId, customText = null } = {}) => {
     contextEngine.setCustomHandoffPrompt(contextId, customText);
     broadcastSnapshot();
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:send-project-handoff-now', async (_e, { contextId = null } = {}) => {
-    if (!contextEngine) return { ok: false, error: 'Project context is not ready' };
+  ipc.handle('knitz:send-project-handoff-now', async (_e, { contextId = null } = {}) => {
+    if (!isProjectActive()) return { ok: false, error: 'Open a project first to send a handoff' };
     const providerId = store.getActiveProvider();
     const acct = store.getActiveAccount(providerId);
     if (!acct) return { ok: false, error: 'Select an account first' };
@@ -3305,7 +3493,7 @@ function registerIpcHandlers() {
       accountId: acct.id,
       userPrompt: 'Review the project context and attached files above and confirm you are ready for my next instruction.',
       resumeInterrupted: false,
-      badgeLabel: 'AI Hub: sent project handoff'
+      badgeLabel: 'Knitz: sent project handoff'
     });
     return {
       ok: Boolean(res && res.ok),
@@ -3314,7 +3502,7 @@ function registerIpcHandlers() {
     };
   });
 
-  ipc.handle('hub:preview-context-handoff', (_e, { userPrompt = '', providerId = null, accountId = null, contextId = null, fullPreview = false } = {}) => {
+  ipc.handle('knitz:preview-context-handoff', (_e, { userPrompt = '', providerId = null, accountId = null, contextId = null, fullPreview = false } = {}) => {
     const pid = fullPreview ? 'preview' : (providerId || store.getActiveProvider());
     const aid = fullPreview ? 'preview' : (accountId || store.getActiveAccount(pid)?.id || '');
     return contextEngine.compileHandoffForView({
@@ -3327,8 +3515,8 @@ function registerIpcHandlers() {
     });
   });
 
-  ipc.handle('hub:resume-interrupted-turn', async () => {
-    if (!contextEngine) {
+  ipc.handle('knitz:resume-interrupted-turn', async () => {
+    if (!isProjectActive()) {
       return { ok: false, error: 'Nothing to continue right now', snapshot: store.getSnapshot() };
     }
     const ctx = contextEngine.getActiveContext();
@@ -3408,7 +3596,7 @@ function registerIpcHandlers() {
       providerId,
       accountId: acct.id,
       resumeInterrupted: true,
-      badgeLabel: 'AI Hub: resuming interrupted turn with context'
+      badgeLabel: 'Knitz: resuming interrupted turn with context'
     });
     if (res && res.unattachedFiles && res.unattachedFiles.length > 0) {
       sendToast(
@@ -3426,7 +3614,7 @@ function registerIpcHandlers() {
     };
   });
 
-  ipc.handle('hub:dismiss-interrupted-turn', () => {
+  ipc.handle('knitz:dismiss-interrupted-turn', () => {
     if (contextEngine) {
       contextEngine.clearInterruptedBanner();
       broadcastSnapshot();
@@ -3434,7 +3622,7 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:export-project-bundle', (_e, contextId) => {
+  ipc.handle('knitz:export-project-bundle', (_e, contextId) => {
     if (!contextEngine) return null;
     const ctx = contextId === 'ephemeral_active'
       ? contextEngine.state.ephemeralSession
@@ -3569,7 +3757,7 @@ function registerIpcHandlers() {
     }
   );
 
-  ipc.handle('hub:start-sso-batch', async () => {
+  ipc.handle('knitz:start-sso-batch', async () => {
     // First, if default-release Firefox profile has Google cookies, seed any un-synced accounts automatically
     const defaultProf = findDefaultReleaseFirefoxProfile();
     if (defaultProf && defaultProf.dir) {
@@ -3632,20 +3820,20 @@ function registerIpcHandlers() {
     return { started: true, totalSteps: steps.length, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:retry-sso-batch-step', () => {
+  ipc.handle('knitz:retry-sso-batch-step', () => {
     if (!ssoBatchRunner.active) return { active: false };
     runCurrentSsoBatchStep();
     return { active: ssoBatchRunner.active };
   });
 
-  ipc.handle('hub:skip-sso-batch-step', () => {
+  ipc.handle('knitz:skip-sso-batch-step', () => {
     if (!ssoBatchRunner.active) return { active: false };
     ssoBatchRunner.index++;
     runCurrentSsoBatchStep();
     return { active: ssoBatchRunner.active };
   });
 
-  ipc.handle('hub:stop-sso-batch', () => {
+  ipc.handle('knitz:stop-sso-batch', () => {
     stopSsoBatchRunner('Stopped SSO auto-connect queue');
     return { active: false };
   });
@@ -3937,7 +4125,7 @@ function createWindowIcon() {
 function createMainWindow() {
   isMainWindowClosing = false;
   mainWindow = new BrowserWindow({
-    title: 'AI Account Hub',
+    title: 'Knitz',
     width: 1440,
     height: 900,
     minWidth: 900,
@@ -4023,7 +4211,7 @@ function createMainWindow() {
     const fullscreen = mainWindow.isFullScreen();
     if (fullscreen === lastSentFullscreen) return;
     lastSentFullscreen = fullscreen;
-    mainWindow.webContents.send('hub:window-state', { fullscreen });
+    mainWindow.webContents.send('knitz:window-state', { fullscreen });
   };
 
   mainWindow.on('focus', () => {
@@ -4206,7 +4394,7 @@ function initAgentController() {
           prompt,
           attachments,
           expectImage,
-          badgeLabel: expectImage ? `AI Hub Agent: generating image in ${PROVIDERS[pid].name}` : `AI Hub Agent: step in ${PROVIDERS[pid].name}`
+          badgeLabel: expectImage ? `Knitz Agent: generating image in ${PROVIDERS[pid].name}` : `Knitz Agent: step in ${PROVIDERS[pid].name}`
         });
       });
     },
@@ -4223,7 +4411,7 @@ function initAgentController() {
       }
       broadcastSnapshot();
     },
-    injectDirectFollowUp: async ({ viewKey = null, providerId = null, accountId = null, prompt, attachments = [], markSeeded = false, badgeLabel = 'AI Hub Agent: continuing' }) => {
+    injectDirectFollowUp: async ({ viewKey = null, providerId = null, accountId = null, prompt, attachments = [], markSeeded = false, badgeLabel = 'Knitz Agent: continuing' }) => {
       let targetEntry = viewKey && viewPool.has(viewKey) ? viewPool.get(viewKey) : null;
       if (!targetEntry && providerId && accountId) {
         const key = `${providerId}::${accountId}`;
@@ -4292,7 +4480,7 @@ function initAgentController() {
       }
     },
     compileContextHandoff: ({ providerId, accountId, userPrompt = '', resumeInterrupted = true } = {}) => {
-      if (!contextEngine || !providerId || !accountId) return null;
+      if (!isProjectActive() || !providerId || !accountId) return null;
       return contextEngine.compileHandoffForView({
         providerId,
         accountId,
@@ -4302,7 +4490,7 @@ function initAgentController() {
       });
     },
     markContextSynced: ({ providerId, accountId } = {}) => {
-      if (!contextEngine || !providerId || !accountId) return;
+      if (!isProjectActive() || !providerId || !accountId) return;
       contextEngine.markHandoffSubmitted({ providerId, accountId });
       broadcastSnapshot();
     },
@@ -4345,7 +4533,7 @@ function initAgentController() {
         ) {
           const curStatus = curAcct ? store.computeProviderStatus(curAcct, curPid) : null;
           if (curAcct && isSignedIn(curAcct, curPid) && curStatus && curStatus.status !== 'cooldown') {
-            if (contextEngine) {
+            if (isProjectActive()) {
               contextEngine.beginPendingHandoff({
                 sourceProviderId: failedProviderId,
                 sourceAccountId: failedAccountId,
@@ -4365,7 +4553,7 @@ function initAgentController() {
           res && res.account && res.tier !== 'already_on_only_available' && res.tier !== 'all_cooldown' && res.tier !== 'not_signed_in'
         );
         if (sameProviderSwitched) {
-          if (contextEngine) {
+          if (isProjectActive()) {
             contextEngine.beginPendingHandoff({
               sourceProviderId: failedProviderId || curPid,
               sourceAccountId: failedAccountId || (curAcct && curAcct.id) || null,
@@ -4384,7 +4572,7 @@ function initAgentController() {
           if (readyAcct) {
             store.setActiveProvider(fallbackPid);
             store.setActiveAccount(readyAcct.id, fallbackPid);
-            if (contextEngine) {
+            if (isProjectActive()) {
               contextEngine.beginPendingHandoff({
                 sourceProviderId: failedProviderId || curPid,
                 sourceAccountId: failedAccountId || (curAcct && curAcct.id) || null,
@@ -4431,14 +4619,16 @@ app.whenReady().then(() => {
   registerIpcHandlers();
   createMainWindow();
 
-  const initialUpdateCheck = setTimeout(() => {
-    checkForAppUpdates();
-  }, 8_000);
-  initialUpdateCheck.unref();
-  const updateCheckTicker = setInterval(() => {
-    checkForAppUpdates();
-  }, 6 * 60 * 60 * 1000);
-  updateCheckTicker.unref();
+  if (!IS_TEST_SMOKE) {
+    const initialUpdateCheck = setTimeout(() => {
+      checkForAppUpdates();
+    }, 8_000);
+    initialUpdateCheck.unref();
+    const updateCheckTicker = setInterval(() => {
+      checkForAppUpdates();
+    }, 6 * 60 * 60 * 1000);
+    updateCheckTicker.unref();
+  }
 
   const ticker = setInterval(() => {
     broadcastSnapshot();

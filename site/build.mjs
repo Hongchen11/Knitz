@@ -1,20 +1,24 @@
 // Builds the download site into _site/.
 // Reads the latest GitHub release (version, date, files, sizes, checksums, notes)
 // and writes it into site/index.html. Run: node site/build.mjs
+// With --offline it makes no network calls and previews with the
+// package.json version and placeholder release metadata instead.
 import { readFile, writeFile, mkdir, cp, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, '_site');
 const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
-const repo = process.env.GITHUB_REPOSITORY || 'hubforge-labs/ai-account-hub';
+const repo = process.env.GITHUB_REPOSITORY || 'hubforge-labs/Knitz';
 const repoUrl = `https://github.com/${repo}`;
 const docsUrl = `${repoUrl}/blob/main/docs`;
+// Public address of the site. Social previews need absolute URLs. Change it here if the site moves.
+const siteUrl = (process.env.SITE_URL || 'https://hubforge.tech').replace(/\/+$/, '');
 
 
 async function fetchLatestRelease() {
-  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'ai-account-hub-site-build' };
+  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'knitz-site-build' };
   if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers });
   if (!res.ok) throw new Error(`GitHub API answered ${res.status} ${res.statusText}`);
@@ -103,31 +107,44 @@ function renderNotes(markdown) {
   return html.join('\n');
 }
 
-function fileRow({ platform, note, asset, fallbackName }) {
+export function fileRow({ platform, note, asset, fallbackName }) {
   if (!asset && !fallbackName) return '';
   const name = asset ? asset.name : fallbackName;
   const url = asset ? asset.browser_download_url : `${repoUrl}/releases/latest`;
+  const checksum = asset?.sha256
+    ? `<span class="hash"><code>${escapeHtml(asset.sha256)}</code>`
+      + `<button type="button" class="copy-hash" data-copy="${escapeHtml(asset.sha256)}"`
+      + ` aria-label="Copy SHA-256 checksum for ${escapeHtml(name)}">Copy</button></span>`
+    : '';
   return `
             <tr>
               <td class="file-platform">${platform}<span>(64-bit)</span></td>
               <td class="file-package"><a href="${url}">${escapeHtml(name)}</a><span>${note}</span></td>
               <td class="file-size">${asset ? formatSize(asset.size) : ''}</td>
-              <td class="file-hash">${asset?.sha256 ? `<code>${asset.sha256}</code>` : ''}</td>
+              <td class="file-hash">${checksum}</td>
             </tr>`;
 }
 
-async function main() {
+async function main(argv = process.argv.slice(2)) {
+  const unknown = argv.filter((arg) => arg !== '--offline');
+  if (unknown.length) {
+    throw new Error(`Unknown option ${unknown.join(', ')}. Usage: node site/build.mjs [--offline]`);
+  }
+  const offline = argv.includes('--offline');
+
   let release = null;
-  try {
-    release = await fetchLatestRelease();
-  } catch (err) {
-    if (process.env.CI) throw err;
-    console.warn(`Could not read the latest release (${err.message}). Building with package.json only.`);
+  if (!offline) {
+    try {
+      release = await fetchLatestRelease();
+    } catch (err) {
+      if (process.env.CI) throw err;
+      console.warn(`Could not read the latest release (${err.message}). Building with package.json only.`);
+    }
   }
 
   const assets = release?.assets || [];
   const files = classify(assets);
-  const sums = await fetchChecksums(files.sums);
+  const sums = offline ? {} : await fetchChecksums(files.sums);
   for (const a of assets) {
     const digest = typeof a.digest === 'string' && a.digest.startsWith('sha256:') ? a.digest.slice(7) : null;
     a.sha256 = digest || sums[a.name] || null;
@@ -148,6 +165,7 @@ async function main() {
     version: escapeHtml(version),
     date: escapeHtml(date),
     version_line: date ? `Version ${escapeHtml(version)}, released ${escapeHtml(date)}` : `Version ${escapeHtml(version)}`,
+    site_url: siteUrl,
     repo_url: repoUrl,
     docs_url: docsUrl,
     latest_url: latest,
@@ -197,7 +215,7 @@ async function main() {
     ),
   );
   await writeFile(join(out, '.nojekyll'), '');
-  console.log(`Built _site for version ${version}${release ? '' : ' (no release data)'}.`);
+  console.log(`Built _site for version ${version}${release ? '' : offline ? ' (offline, no release data)' : ' (no release data)'}.`);
 }
 
-await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

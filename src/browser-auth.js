@@ -19,7 +19,7 @@ const {
 } = require('./firefox-importer');
 
 const FIREFOX_PREFS = `
-// AI Account Hub: isolated sign-in helper profile (app-managed)
+// Knitz: isolated sign-in helper profile (app-managed)
 user_pref("browser.shell.checkDefaultBrowser", false);
 user_pref("browser.startup.homepage_override.mstone", "ignore");
 user_pref("browser.startup.firstrunSkipsHomepage", true);
@@ -343,7 +343,7 @@ class BrowserAuthManager {
   /**
    * Launch Firefox for sign-in using either:
    * - customFirefoxProfile: { name, dir } (one of the user's real Firefox profiles!), OR
-   * - null (a dedicated isolated blank profile managed by AI Account Hub).
+   * - null (a dedicated isolated blank profile managed by Knitz).
    */
   async launchSignIn({ account, targetProvider = 'gemini', mode = 'all', customFirefoxProfile = null, browser = null }) {
     if (browser && browser.engine === 'chromium') {

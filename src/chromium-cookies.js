@@ -112,11 +112,11 @@ function getWindowsKey(userDataDir) {
   const b64 = encKey.slice(5).toString('base64');
   // The key travels in an environment variable, never inside the script text
   const script = 'Add-Type -AssemblyName System.Security;' +
-    '[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($env:AIHUB_DPAPI_BLOB),$null,\'CurrentUser\'))';
+    '[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($env:KNITZ_DPAPI_BLOB),$null,\'CurrentUser\'))';
   const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
     encoding: 'utf8',
     windowsHide: true,
-    env: { ...process.env, AIHUB_DPAPI_BLOB: b64 }
+    env: { ...process.env, KNITZ_DPAPI_BLOB: b64 }
   });
   return { kind: 'gcm', key: Buffer.from(out.trim(), 'base64') };
 }

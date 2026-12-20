@@ -1,10 +1,26 @@
-# How to use AI Account Hub
+# How to use Knitz
+
+> **Use at your own risk.** Knitz is provided as is, without warranty. Read the [disclaimer](../DISCLAIMER.md).
 
 Five short steps. Follow the pictures. When you see a **red box**, that is where you click.
 
 The accounts in these pictures are examples. Yours will have your own names.
 
 Don't have the app yet? [Install it first, step by step with pictures](INSTALL-ON-WINDOWS.md).
+
+## Quick reference
+
+| Shortcut or status | What it means |
+| :--- | :--- |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Go to the next available account or back to the previous one. |
+| `Alt+L` | Mark the current account as out of messages and move to the next one. |
+| `Alt+1` / `Alt+2` / `Alt+3` | Open Claude, ChatGPT or Gemini, respectively. |
+| `Alt+4` / `Alt+5` / `Alt+6` | Open DeepSeek, Qwen or Grok, respectively. |
+| `Alt+B` / `F11` | Show or hide the sidebar, or toggle full screen. |
+| `Ready` | You can use this account now. |
+| `12 messages sent` | This counts messages sent, not messages left. |
+| `Back in 2h 14m` | Wait for the time shown before using this account again. |
+| `Not signed in` | Select **Sign in** to connect this account. |
 
 ## Step 1: Click "Add account"
 
@@ -88,4 +104,4 @@ You don't need these. They are just faster.
 - **The app fills my whole screen.** Press `F11`.
 - **An account says "Not signed in".** Click **Sign in** next to its name.
 - **Google won't let me sign in.** Choose **Use my Google account**, so it opens in your web browser.
-- **It still doesn't work.** [Tell us what happened](https://github.com/hubforge-labs/ai-account-hub/issues/new?template=bug_report.yml). A screenshot helps.
+- **It still doesn't work.** [Tell us what happened](https://github.com/hubforge-labs/Knitz/issues/new?template=bug_report.yml). A screenshot helps.

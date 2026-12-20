@@ -23,6 +23,7 @@
     "src/store.js",
     "src/ipc-guard.js",
     "src/web-security.js",
+    "src/update-service.js",
     "src/view-focus.js",
     "src/stream-parsing.js",
     "src/providers/selectors.js",
@@ -32,6 +33,8 @@
     "src/handoff/compiler.js",
     "src/agent/command-safety.js",
     "src/agent/workspace-tools.js",
-    "src/agent/multi-ai-router.js"
+    "src/agent/multi-ai-router.js",
+    "src/safe-json.js",
+    "src/connectivity-helper.js"
   ]
 }

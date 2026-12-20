@@ -3,7 +3,7 @@
 (function (root, factory) {
   const api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  if (root) root.AIHubActivityGroups = api;
+  if (root) root.KnitzActivityGroups = api;
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   function groupForActivity(text) {
     const value = String(text || '');

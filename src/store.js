@@ -293,7 +293,9 @@ class AccountStore {
         autoFillLoginEmail: true,
         autoConnectSso: true,
         syncAccountSwitchAcrossProviders: false,
-        signInBrowser: 'auto'
+        hideSetupCallout: false,
+        signInBrowser: 'auto',
+        skippedUpdateVersion: ''
       },
       providerSettings,
       accounts: [firstAccount]

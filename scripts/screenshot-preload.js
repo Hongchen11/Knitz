@@ -1,6 +1,6 @@
 'use strict';
 
-// Preload for scripts/capture-screenshots.js. Gives the UI the same window.aiHub methods as
+// Preload for scripts/capture-screenshots.js. Gives the UI the same window.knitz methods as
 // src/preload-shell.js, read from that file so the two never drift apart, but every call goes to
 // the sample data in the screenshot script instead of the real app.
 
@@ -26,4 +26,4 @@ for (const name of names) {
   }
 }
 
-contextBridge.exposeInMainWorld('aiHub', api);
+contextBridge.exposeInMainWorld('knitz', api);

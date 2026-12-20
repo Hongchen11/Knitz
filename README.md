@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="icon.png" width="56" height="56" align="absmiddle" alt=""> AI Account Hub
+  <img src="icon.png" width="56" height="56" align="absmiddle" alt=""> Knitz
 </h1>
 
 <p align="center">
@@ -8,29 +8,31 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hubforge-labs/ai-account-hub/releases/latest"><img src="https://img.shields.io/github/v/release/hubforge-labs/ai-account-hub?label=release&color=2563EB" alt="Release"></a>
-  <a href="https://github.com/hubforge-labs/ai-account-hub/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/hubforge-labs/ai-account-hub/ci.yml?label=tests" alt="Tests"></a>
+  <a href="https://github.com/hubforge-labs/Knitz/releases/latest"><img src="https://img.shields.io/github/v/release/hubforge-labs/Knitz?label=release&color=2563EB" alt="Release"></a>
+  <a href="https://github.com/hubforge-labs/Knitz/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/hubforge-labs/Knitz/ci.yml?label=tests" alt="Tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-2563EB" alt="License: GPL-3.0"></a>
 </p>
 
 <p align="center">
-  <img src="site/images/app-window.png" width="900" alt="AI Account Hub with Claude, ChatGPT and Gemini on the left, the Switch account button, and four accounts: Work with 12 messages sent, School ready, Personal back in 2h 14m, Small business ready">
+  <img src="site/images/app-window.png" width="900" alt="Knitz with Claude, ChatGPT and Gemini on the left, the Switch account button, and four accounts: Work with 12 messages sent, School ready, Personal back in 2h 14m, Small business ready">
 </p>
 
 <p align="center">
-  <a href="https://hubforge-labs.github.io/ai-account-hub/"><b>Download</b></a>
+  <a href="https://hubforge-labs.github.io/Knitz/"><b>Download</b></a>
   &nbsp;·&nbsp;
   <a href="docs/HOW-TO-USE.md">How to use it</a>
   &nbsp;·&nbsp;
   <a href="docs/AGENT-MODE.md">Agent Mode</a>
   &nbsp;·&nbsp;
+  <a href="docs/CODE-ASSIST.md">Code Assist</a>
+  &nbsp;·&nbsp;
   <a href="docs/FREELLMAPI-INSTALL.md">FreeLLMAPI install</a>
   &nbsp;·&nbsp;
   <a href="docs/FREELLMAPI-SETUP.md">FreeLLMAPI use</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/hubforge-labs/ai-account-hub/issues/new?template=bug_report.yml">Report a problem</a>
+  <a href="https://github.com/hubforge-labs/Knitz/issues/new?template=bug_report.yml">Report a problem</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/hubforge-labs/ai-account-hub/issues/new?template=feature_request.yml">Suggest an idea</a>
+  <a href="https://github.com/hubforge-labs/Knitz/issues/new?template=feature_request.yml">Suggest an idea</a>
 </p>
 
 ## Never explain your work twice
@@ -53,22 +55,40 @@ Save your work as a **Project** to come back to it any day, on any account. [See
 
 ## Get started
 
-1. [Download the app](https://hubforge-labs.github.io/ai-account-hub/) for Windows or Linux. New to installing apps? [Follow every step with pictures](docs/INSTALL-ON-WINDOWS.md).
+1. [Download the app](https://hubforge-labs.github.io/Knitz/) for Windows or Linux. New to installing apps? [Follow every step with pictures](docs/INSTALL-ON-WINDOWS.md).
 2. Click **Add account**, sign in, and pick an AI. [See where to click](docs/HOW-TO-USE.md).
 3. Out of messages? Click **Switch account**.
 
 On Linux, or want to run it from the source code? Read the [advanced setup](docs/ADVANCED-SETUP.md).
 
+## Contributors
+
+Thanks to everyone who has contributed to Knitz.
+
+<!-- CONTRIBUTORS:START -->
+<p align="center">
+<a href="https://github.com/Huerte" title="Huerte"><img src="https://avatars.githubusercontent.com/u/155604992?v=4&s=64" width="64" height="64" alt="Huerte" style="border-radius:50%;margin:2px"></a><a href="https://github.com/Venomous-pie" title="Venomous-pie"><img src="https://avatars.githubusercontent.com/u/107486731?v=4&s=64" width="64" height="64" alt="Venomous-pie" style="border-radius:50%;margin:2px"></a><a href="https://github.com/SaltGardenia" title="SaltGardenia"><img src="https://avatars.githubusercontent.com/u/177207606?v=4&s=64" width="64" height="64" alt="SaltGardenia" style="border-radius:50%;margin:2px"></a><a href="https://github.com/vncwr" title="vncwr"><img src="https://avatars.githubusercontent.com/u/186989039?v=4&s=64" width="64" height="64" alt="vncwr" style="border-radius:50%;margin:2px"></a><a href="https://github.com/LabialDaryl" title="LabialDaryl"><img src="https://avatars.githubusercontent.com/u/190080711?v=4&s=64" width="64" height="64" alt="LabialDaryl" style="border-radius:50%;margin:2px"></a><a href="https://github.com/GotUrBack-Public" title="GotUrBack-Public"><img src="https://avatars.githubusercontent.com/u/286309484?v=4&s=64" width="64" height="64" alt="GotUrBack-Public" style="border-radius:50%;margin:2px"></a><a href="https://github.com/pawanshrivas7" title="pawanshrivas7"><img src="https://avatars.githubusercontent.com/u/267099274?v=4&s=64" width="64" height="64" alt="pawanshrivas7" style="border-radius:50%;margin:2px"></a><a href="https://github.com/sapeya-dev" title="sapeya-dev"><img src="https://avatars.githubusercontent.com/u/371130022?v=4&s=64" width="64" height="64" alt="sapeya-dev" style="border-radius:50%;margin:2px"></a><a href="https://github.com/Divyanshgupta2580" title="Divyanshgupta2580"><img src="https://avatars.githubusercontent.com/u/223312605?v=4&s=64" width="64" height="64" alt="Divyanshgupta2580" style="border-radius:50%;margin:2px"></a><a href="https://github.com/Lost-sudo" title="Lost-sudo"><img src="https://avatars.githubusercontent.com/u/141109409?v=4&s=64" width="64" height="64" alt="Lost-sudo" style="border-radius:50%;margin:2px"></a>
+</p>
+<!-- CONTRIBUTORS:END -->
+
+For contribution guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Disclaimer
+
+Knitz is free, open source software provided **as is, without warranty, and used at your own risk**. It is an independent project and is **not affiliated with any AI service** it works with. Using third-party services through the app is subject to their own terms, and you are responsible for following them. **We do not collect your data.** Everything stays on your computer, and the developers never have access to your accounts, chats or files. Read the full [disclaimer and privacy notes](DISCLAIMER.md).
+
 ## Problems and ideas
 
-Something not working? [Report a problem](https://github.com/hubforge-labs/ai-account-hub/issues/new?template=bug_report.yml). A screenshot helps a lot.
+Something not working? [Report a problem](https://github.com/hubforge-labs/Knitz/issues/new?template=bug_report.yml). A screenshot helps a lot.
 
-Want the app to do something new? [Suggest an idea](https://github.com/hubforge-labs/ai-account-hub/issues/new?template=feature_request.yml).
+Want the app to do something new? [Suggest an idea](https://github.com/hubforge-labs/Knitz/issues/new?template=feature_request.yml).
+
+Need to reach us privately (support, security, or conduct)? Email [support@hubforge.tech](mailto:support@hubforge.tech) or see [SECURITY.md](SECURITY.md).
 
 ---
 
 <p align="center">
   Free and open source under <a href="LICENSE">GPL-3.0</a>.
-  Made by Claire Jem Dedicatoria and Jerald Huerte.<br>
+  Built and maintained by Claire Jem Dedicatoria and Jerald Huerte.<br>
   Want to help build it? Read <a href="CONTRIBUTING.md">CONTRIBUTING.md</a>.
 </p>

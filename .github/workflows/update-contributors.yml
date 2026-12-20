@@ -1,0 +1,122 @@
+name: Update Contributors
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch: {}
+
+# Queue concurrent runs so two runs never push at the same time;
+# cancel-in-progress: false ensures every push is processed.
+concurrency:
+  group: update-contributors
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update-contributors:
+    # Ignore bot commits alongside [skip ci] to prevent infinite loops.
+    if: >
+      github.actor != 'github-actions[bot]' &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        github.event_name == 'push'
+      )
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          # Full history is required for git rebase.
+          fetch-depth: 0
+          ref: main
+          persist-credentials: true
+
+      - name: Configure git and validate state
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          BRANCH=$(git rev-parse --abbrev-ref HEAD)
+          if [ "$BRANCH" != "main" ]; then
+            echo "ERROR: Expected branch 'main', got '$BRANCH'. Aborting."
+            exit 1
+          fi
+
+          if ! git ls-remote --exit-code origin > /dev/null 2>&1; then
+            echo "ERROR: Remote 'origin' is unreachable. Aborting."
+            exit 1
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Update contributors in README
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          README_PATH: README.md
+        run: |
+          set -euo pipefail
+          python .github/scripts/update_contributors.py
+
+      - name: Check for changes
+        id: changes
+        run: |
+          git add README.md
+
+          if git diff --cached --quiet; then
+            echo "README.md already up to date; nothing to commit."
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Changes detected in README.md."
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit changes
+        if: steps.changes.outputs.has_changes == 'true'
+        run: |
+          git checkout -B chore/update-contributors
+          git commit -m "chore: update contributors list [skip ci]"
+
+      - name: Push branch and open pull request
+        if: steps.changes.outputs.has_changes == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          git push --force origin chore/update-contributors
+
+          EXISTING_PR=$(gh pr list --head chore/update-contributors --base main --state open --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING_PR" ]; then
+            echo "Updated existing pull request #$EXISTING_PR."
+          else
+            gh pr create \
+              --base main \
+              --head chore/update-contributors \
+              --title "chore: update contributors list" \
+              --body "Automated update of the Contributors section in \`README.md\`."
+          fi
+
+      - name: Write job summary
+        if: always()
+        run: |
+          if [ "${{ steps.changes.outputs.has_changes }}" = "true" ]; then
+            echo "### ✅ Contributors PR Ready" >> "$GITHUB_STEP_SUMMARY"
+            echo "Opened or updated a pull request from \`chore/update-contributors\` to \`main\`." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### ℹ️ No Update Needed" >> "$GITHUB_STEP_SUMMARY"
+            echo "README.md is already up to date." >> "$GITHUB_STEP_SUMMARY"
+          fi

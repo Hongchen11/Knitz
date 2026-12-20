@@ -131,7 +131,7 @@ test('selector health ignores features that do not apply, and a miss streak rest
 /* ---------- usage estimates ---------- */
 
 function makeStore() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-cooldown-source-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-cooldown-source-'));
   const store = new AccountStore(path.join(dir, 'state.json'));
   const { account } = store.addAccount({ label: 'Work', email: 'work@example.com' });
   account.authStatus = { ...(account.authStatus || {}), claude: true, gpt: true, gemini: true, google: true };

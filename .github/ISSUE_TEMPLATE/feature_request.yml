@@ -1,5 +1,5 @@
 name: Feature Request
-description: Suggest a new feature or improvement for AI Account Hub (want to build it? See CONTRIBUTING.md)
+description: Suggest a new feature or improvement for Knitz (want to build it? See CONTRIBUTING.md)
 title: "[FEATURE] "
 labels: ["enhancement"]
 body:
@@ -15,7 +15,7 @@ body:
   - type: textarea
     id: solution
     attributes:
-      label: What would you like AI Account Hub to do?
+      label: What would you like Knitz to do?
       description: Describe the feature or behavior you want.
     validations:
       required: true

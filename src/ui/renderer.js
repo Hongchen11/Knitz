@@ -34,7 +34,7 @@
   let modalReturnFocusEl = null;
   let activeSidebarTab = (() => {
     try {
-      const saved = sessionStorage.getItem('aihub.activeSidebarTab');
+      const saved = sessionStorage.getItem('knitz.activeSidebarTab');
       return (saved === 'projects' || saved === 'agent') ? saved : 'accounts';
     } catch (_) {
       return 'accounts';
@@ -54,7 +54,7 @@
   let agentRecentEditsOpen = false;
   let agentSidebarSearch = '';
   let agentPinnedSort = (() => {
-    try { return localStorage.getItem('aihub.agentPinnedSort') === 'alpha' ? 'alpha' : 'recent'; } catch (_) { return 'recent'; }
+    try { return localStorage.getItem('knitz.agentPinnedSort') === 'alpha' ? 'alpha' : 'recent'; } catch (_) { return 'recent'; }
   })();
   let agentSplitWebView = false;
   let agentDurationTimer = null;
@@ -143,7 +143,7 @@ const cmdCardKey = (m) => `${m.command || ''}|${m.exitCode}|${(m.output || '').l
       ev.stopPropagation();
       stopBtn.disabled = true;
       try {
-        agentState = await window.aiHub.agentStopRun();
+        agentState = await window.knitz.agentStopRun();
         agentStreamingText = '';
         renderAgentUi();
       } catch (err) {
@@ -618,7 +618,7 @@ function escapeHtml(str) {
       );
       if (!confirmedHighRisk) return;
     }
-    await window.aiHub.agentRespondCommand(cmd.cmdId, true, { confirmedHighRisk });
+    await window.knitz.agentRespondCommand(cmd.cmdId, true, { confirmedHighRisk });
   }
 
   function setHtml(el, html) {
@@ -648,7 +648,7 @@ function escapeHtml(str) {
       return { showWorkspace, showWebView, splitMode: showWorkspace && showWebView, isDirectMode: false };
     }
     const isSplitLayout = agentState.layoutMode === 'split';
-    if (isSplitLayout && (isAgentTab || Boolean(agentState.workspaceDir))) {
+    if (isSplitLayout && isAgentTab) {
       const showWebView = agentSplitWebView;
       return { showWorkspace: true, showWebView, splitMode: showWebView, isDirectMode: false };
     }
@@ -692,7 +692,7 @@ function escapeHtml(str) {
 
   function syncStageBounds() {
     const vis = getAgentWorkspaceVisibility();
-    const waitForAgent = Boolean(window.aiHub.agentGetState) && !agentStateLoaded;
+    const waitForAgent = Boolean(window.knitz.agentGetState) && !agentStateLoaded;
     const hideWebView = Boolean(activeModalId) || waitForAgent || !vis.showWebView ||
       Boolean(handoffState && handoffState.active && handoffState.hideWebView);
     const rect = stageEl.getBoundingClientRect();
@@ -701,7 +701,7 @@ function escapeHtml(str) {
       const splitLimit = agentSplitResizerEl.getBoundingClientRect().left;
       if (splitLimit > rect.left) stageWidth = Math.min(stageWidth, splitLimit - rect.left);
     }
-    window.aiHub.setLayoutMetrics({
+    window.knitz.setLayoutMetrics({
       x: rect.left,
       y: rect.top,
       width: stageWidth,
@@ -736,6 +736,10 @@ function escapeHtml(str) {
     const returnFocus = modalReturnFocusEl;
     modalReturnFocusEl = null;
     if (returnFocus && returnFocus.isConnected && typeof returnFocus.focus === 'function') returnFocus.focus();
+    if (pendingAutoUpdatePrompt) {
+      pendingAutoUpdatePrompt = false;
+      requestAnimationFrame(() => maybeAutoOpenUpdateModal(latestAppUpdateStatus));
+    }
   }
 
   function getActiveAccount(snap = snapshot) {
@@ -832,7 +836,7 @@ function escapeHtml(str) {
           <div class="provider-left">
             <div class="provider-icon">${PROVIDER_SVGS[pid]}</div>
             <div class="provider-meta">
-              <span class="provider-name">${escapeHtml(p.name)}${p.beta ? ' <span class="provider-beta" title="New in AI Account Hub: some automatic features may not work yet">beta</span>' : ''}</span>
+              <span class="provider-name">${escapeHtml(p.name)}${p.beta ? ' <span class="provider-beta" title="New in Knitz: some automatic features may not work yet">beta</span>' : ''}</span>
               <span class="provider-window">${escapeHtml(p.maker || '')}</span>
             </div>
           </div>
@@ -931,7 +935,8 @@ function escapeHtml(str) {
       : 0;
     const showConnectServices = connectedProviderCount > 0 && connectedProviderCount < enabledProviders.length;
     const showSsoCallout = ssoPendingLogins > 0 && !ssoBatchState.active;
-    ssoConnectCalloutEl.classList.toggle('hidden', !showConnectServices && !showSsoCallout);
+    const hideSetupCallout = Boolean(snapshot.preferences && snapshot.preferences.hideSetupCallout);
+    ssoConnectCalloutEl.classList.toggle('hidden', hideSetupCallout || (!showConnectServices && !showSsoCallout));
     $('sso-connect-title').textContent = showConnectServices
       ? `Finish setting up ${activeAcct.label}`
       : 'Google SSO Ready';
@@ -1049,7 +1054,9 @@ function escapeHtml(str) {
   }
 
   function renderInterruptedBanner() {
-    const activeCtx = snapshot.context && snapshot.context.activeContext;
+    const ctxSnap = snapshot.context;
+    const isProject = Boolean(ctxSnap && ctxSnap.activeMode === 'project');
+    const activeCtx = isProject ? ctxSnap.activeContext : null;
     const interrupted = activeCtx && activeCtx.lastInterruptedTurn;
     const pending = activeCtx && activeCtx.pendingHandoff;
     if (!interrupted && !pending) {
@@ -1173,21 +1180,27 @@ function escapeHtml(str) {
       plural(activeCtx.turnCount || 0, 'message')
     ].filter(Boolean).join(' · ');
 
-    setHtml(activeContextCardEl, `
-      <div class="active-ctx-top">
-        <div class="active-ctx-title">
-          <span>${escapeHtml(isProject ? activeCtx.name : 'Current chat')}</span>
+    const showActiveCard = isProject || hasUnsaved;
+    activeContextCardEl.classList.toggle('hidden', !showActiveCard);
+    if (showActiveCard) {
+      setHtml(activeContextCardEl, `
+        <div class="active-ctx-top">
+          <div class="active-ctx-title">
+            <span>${escapeHtml(isProject ? activeCtx.name : 'Current chat')}</span>
+          </div>
+          ${isProject ? '' : '<span class="sso-pill">Not saved</span>'}
         </div>
-        ${isProject ? '' : '<span class="sso-pill">Not saved</span>'}
-      </div>
-      <div class="active-ctx-metrics">${escapeHtml(metrics)}</div>
-      <div class="active-ctx-actions">
-        ${isProject
-          ? '<button class="banner-btn" data-ctx-card-action="leave" type="button">Close project</button>'
-          : (hasUnsaved ? '<button class="banner-btn primary" data-ctx-card-action="promote" type="button">Save as project</button>' : '')}
-        <button class="banner-btn" data-ctx-card-action="inspect" type="button">See saved work</button>
-      </div>
-    `);
+        <div class="active-ctx-metrics">${escapeHtml(metrics)}</div>
+        <div class="active-ctx-actions">
+          ${isProject
+            ? '<button class="banner-btn" data-ctx-card-action="leave" type="button">Close project</button>'
+            : (hasUnsaved ? '<button class="banner-btn primary" data-ctx-card-action="promote" type="button">Save as project</button>' : '')}
+          <button class="banner-btn" data-ctx-card-action="inspect" type="button">See saved work</button>
+        </div>
+      `);
+    } else {
+      setHtml(activeContextCardEl, '');
+    }
 
     const otherProjects = projects.filter((proj) => !(isProject && ctxSnap.activeProjectId === proj.id));
     if (otherProjects.length === 0) {
@@ -1328,7 +1341,7 @@ function escapeHtml(str) {
 
   $('btn-collapse-sidebar').addEventListener('click', () => {
     if (!snapshot) return;
-    window.aiHub.updatePreferences({ sidebarCollapsed: !snapshot.preferences.sidebarCollapsed });
+    window.knitz.updatePreferences({ sidebarCollapsed: !snapshot.preferences.sidebarCollapsed });
   });
 
   providerListEl.addEventListener('click', (e) => {
@@ -1338,7 +1351,7 @@ function escapeHtml(str) {
     snapshot.activeProvider = card.dataset.providerId;
     providerPickerEl.open = false;
     renderAll();
-    window.aiHub.selectProvider(card.dataset.providerId);
+    window.knitz.selectProvider(card.dataset.providerId);
   });
 
   function startSignIn(accountId) {
@@ -1357,7 +1370,7 @@ function escapeHtml(str) {
       if (action === 'sign-in') {
         await startSignIn(acct.id);
       } else if (action === 'clear-cooldown') {
-        await window.aiHub.clearCooldown({ accountId, providerId: snapshot.activeProvider });
+        await window.knitz.clearCooldown({ accountId, providerId: snapshot.activeProvider });
         // An "out of messages" banner for this same account would now be out of date
         if (pendingLimitAlert && pendingLimitAlert.accountId === accountId && pendingLimitAlert.providerId === snapshot.activeProvider) {
           limitBannerEl.classList.add('hidden');
@@ -1374,7 +1387,7 @@ function escapeHtml(str) {
       } else if (action === 'delete') {
         // Native dialog sits above the page view, so no need to hide it
         if (window.confirm(`Remove "${acct.label}"?\n\nIt will be signed out here. You can add it again later.`)) {
-          await window.aiHub.removeAccount(accountId);
+          await window.knitz.removeAccount(accountId);
         }
       }
       return;
@@ -1389,7 +1402,7 @@ function escapeHtml(str) {
       snapshot.activeAccountByProvider[snapshot.activeProvider] = id;
     }
     renderAll();
-    window.aiHub.selectAccount(id, snapshot.activeProvider);
+    window.knitz.selectAccount(id, snapshot.activeProvider);
   });
 
   searchInputEl.addEventListener('input', () => {
@@ -1397,18 +1410,18 @@ function escapeHtml(str) {
     renderAccounts();
   });
 
-  $('btn-smart-next').addEventListener('click', () => window.aiHub.switchNextAvailable({ markCurrentLimitHit: false }));
+  $('btn-smart-next').addEventListener('click', () => window.knitz.switchNextAvailable({ markCurrentLimitHit: false }));
   limitHitBtn.addEventListener('click', () => {
-    window.aiHub.switchNextAvailable({ markCurrentLimitHit: true, reason: 'Out of messages (marked by you)' });
+    window.knitz.switchNextAvailable({ markCurrentLimitHit: true, reason: 'Out of messages (marked by you)' });
   });
 
   /* ---------- top bar ---------- */
 
-  $('nav-back').addEventListener('click', () => window.aiHub.navigateView('back'));
-  $('nav-forward').addEventListener('click', () => window.aiHub.navigateView('forward'));
-  $('nav-reload').addEventListener('click', () => window.aiHub.navigateView('reload'));
+  $('nav-back').addEventListener('click', () => window.knitz.navigateView('back'));
+  $('nav-forward').addEventListener('click', () => window.knitz.navigateView('forward'));
+  $('nav-reload').addEventListener('click', () => window.knitz.navigateView('reload'));
   $('nav-new-chat').addEventListener('click', async () => {
-    await window.aiHub.newChat();
+    await window.knitz.newChat();
   });
   topProjectPillBtn.addEventListener('click', () => {
     const ctxSnap = snapshot && snapshot.context;
@@ -1425,49 +1438,254 @@ function escapeHtml(str) {
     const acct = getActiveAccount();
     if (acct) startSignIn(acct.id);
   });
+  let latestAppUpdateStatus = { available: false, state: 'hidden' };
+  const promptedUpdateKeysThisSession = new Set();
+  let pendingAutoUpdatePrompt = false;
+
+  function formatVersionLabel(ver, fallback = '') {
+    const raw = String(ver || '').trim();
+    if (!raw) return fallback;
+    if (/^\d+\.\d+\.\d+/.test(raw)) return `v${raw}`;
+    return raw;
+  }
+
+  function formatUpdateReleaseDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return `Released ${d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}`;
+  }
+
+  function updateSettingsSummaryText(status = latestAppUpdateStatus) {
+    const summaryEl = $('settings-update-summary');
+    if (!summaryEl) return;
+    const cur = formatVersionLabel(status.currentVersion, 'current');
+    if (status.available && status.state !== 'hidden') {
+      const target = formatVersionLabel(status.version, 'a newer release');
+      summaryEl.textContent = status.state === 'downloading'
+        ? `Current version: ${cur} — Downloading ${target} (${Number(status.percent) || 0}%)…`
+        : `Current version: ${cur} — ${target} is ready to view and install.`;
+    } else {
+      summaryEl.textContent = `Current version: ${cur} — Automatically checks for updates and shows what changed.`;
+    }
+  }
+
+  function renderAppUpdateModal(status = latestAppUpdateStatus) {
+    const titleEl = $('modal-app-update-title');
+    const subtitleEl = $('modal-app-update-subtitle');
+    const currentVerEl = $('app-update-current-ver');
+    const targetVerEl = $('app-update-target-ver');
+    const dateEl = $('app-update-date');
+    const progressWrapEl = $('app-update-progress-wrap');
+    const progressLabelEl = $('app-update-progress-label');
+    const progressPctEl = $('app-update-progress-pct');
+    const progressFillEl = $('app-update-progress-fill');
+    const errorEl = $('app-update-error');
+    const notesEl = $('app-update-notes');
+    const releaseLinkEl = $('app-update-release-link');
+    const modeHintEl = $('app-update-mode-hint');
+    const confirmBtn = $('btn-app-update-confirm');
+    const skipBtn = $('btn-app-update-skip');
+    if (!titleEl || !confirmBtn || !notesEl) return;
+
+    const targetLabel = formatVersionLabel(status.version, 'New version');
+    const currentLabel = formatVersionLabel(status.currentVersion, 'Current');
+    currentVerEl.textContent = currentLabel;
+    targetVerEl.textContent = targetLabel;
+
+    const formattedDate = formatUpdateReleaseDate(status.releaseDate);
+    dateEl.textContent = formattedDate || (status.releaseName && status.mode === 'source' ? status.releaseName : '');
+    dateEl.classList.toggle('hidden', !dateEl.textContent);
+
+    if (status.state === 'downloaded') {
+      titleEl.textContent = `Update Ready — ${targetLabel}`;
+      subtitleEl.textContent = 'Downloaded in the background. Review the fixes and improvements below, then restart whenever you are ready.';
+    } else if (status.state === 'downloading') {
+      titleEl.textContent = `Downloading Update — ${targetLabel}`;
+      subtitleEl.textContent = 'You can keep working while the update downloads in the background.';
+    } else if (status.mode === 'manual') {
+      titleEl.textContent = `New Version Available — ${targetLabel}`;
+      subtitleEl.textContent = 'A newer release of Knitz is ready with the updates below.';
+    } else {
+      titleEl.textContent = `New Update Available — ${targetLabel}`;
+      subtitleEl.textContent = 'Review the latest fixes, improvements, and patches before updating.';
+    }
+
+    const isDownloading = status.state === 'downloading';
+    const pct = Math.max(0, Math.min(100, Number(status.percent) || 0));
+    progressWrapEl.classList.toggle('hidden', !isDownloading);
+    if (isDownloading) {
+      progressLabelEl.textContent = 'Downloading update in the background…';
+      progressPctEl.textContent = `${pct}%`;
+      progressFillEl.style.width = `${pct}%`;
+    }
+
+    const hasError = status.state === 'error' && Boolean(status.message);
+    errorEl.classList.toggle('hidden', !hasError);
+    errorEl.textContent = hasError ? `Update download encountered an issue: ${status.message}` : '';
+
+    const releaseUrl = typeof status.releaseUrl === 'string' && /^https:\/\//i.test(status.releaseUrl)
+      ? status.releaseUrl
+      : 'https://github.com/hubforge-labs/Knitz/releases/latest';
+    releaseLinkEl.href = releaseUrl;
+
+    const notesMd = String(status.releaseNotes || '').trim();
+    if (notesMd) {
+      notesEl.innerHTML = renderRichText(notesMd);
+    } else {
+      notesEl.innerHTML = '<p class="update-notes-empty">Includes bug fixes, stability improvements, and patches. Click "Full release notes" above for the complete GitHub changelog.</p>';
+    }
+
+    if (status.mode === 'source') {
+      modeHintEl.textContent = 'Fast-forwards your local main branch and restarts Knitz. Your accounts and projects stay intact.';
+    } else if (status.canInstallInPlace === false || status.mode === 'manual') {
+      modeHintEl.textContent = 'This portable or archive build opens the direct package download. Install the Windows Setup (.exe) or Linux AppImage once to get one-click automatic updates inside the app.';
+    } else {
+      modeHintEl.textContent = 'Updates install directly in place — no need to re-download from GitHub or the website. If you click Later, the update will automatically apply next time you close Knitz.';
+    }
+
+    const busy = ['checking', 'downloading', 'installing', 'restarting', 'updating'].includes(status.state);
+    confirmBtn.disabled = busy;
+    if (status.state === 'downloading') {
+      confirmBtn.textContent = `Downloading (${pct}%)…`;
+    } else if (['installing', 'restarting', 'updating'].includes(status.state)) {
+      confirmBtn.textContent = 'Restarting…';
+    } else if (status.state === 'error') {
+      confirmBtn.textContent = 'Retry Update';
+    } else if (status.canInstallInPlace === false || status.mode === 'manual') {
+      confirmBtn.textContent = 'Download Update';
+    } else if (status.mode === 'source') {
+      confirmBtn.textContent = 'Update & Restart';
+    } else {
+      confirmBtn.textContent = 'Restart & Update';
+    }
+
+    if (skipBtn) {
+      skipBtn.classList.toggle('hidden', Boolean(status.skipped) || busy);
+    }
+  }
+
+  function openAppUpdateModal() {
+    renderAppUpdateModal(latestAppUpdateStatus);
+    openModal('modal-app-update');
+  }
+
+  function shouldAutoPromptForUpdate(status) {
+    if (!status || !status.available || status.skipped) return false;
+    return ['downloaded', 'available', 'manual'].includes(status.state);
+  }
+
+  function maybeAutoOpenUpdateModal(status) {
+    if (!shouldAutoPromptForUpdate(status)) return;
+    const key = String(status.promptKey || status.version || 'available');
+    if (promptedUpdateKeysThisSession.has(key)) return;
+    if (activeModalId && activeModalId !== 'modal-app-update') {
+      pendingAutoUpdatePrompt = true;
+      return;
+    }
+    promptedUpdateKeysThisSession.add(key);
+    openAppUpdateModal();
+  }
+
   function renderAppUpdateStatus(status = {}) {
-    const show = Boolean(status.available) && status.state !== 'hidden' && status.state !== 'downloading';
+    latestAppUpdateStatus = status || { available: false, state: 'hidden' };
+    const show = Boolean(status.available) && status.state !== 'hidden';
     appUpdateBtn.classList.toggle('hidden', !show);
-    appUpdateBtn.disabled = ['checking', 'downloading', 'installing', 'restarting', 'updating'].includes(status.state);
+    const busyRestarting = ['installing', 'restarting', 'updating'].includes(status.state);
+    appUpdateBtn.disabled = busyRestarting;
+    const targetVer = formatVersionLabel(status.version);
+    const verSuffix = targetVer ? ` · ${targetVer}` : '';
+    const pct = Math.max(0, Math.min(100, Number(status.percent) || 0));
     const labels = {
-      available: 'Restart to update',
-      downloaded: 'Restart to update',
+      downloading: `Updating${verSuffix} (${pct}%)`,
+      available: `Update available${verSuffix}`,
+      downloaded: `Update ready${verSuffix}`,
+      manual: `Update available${verSuffix}`,
       installing: 'Restarting…',
       restarting: 'Restarting…',
       updating: 'Restarting…',
-      error: 'Retry update'
+      error: `Update retry${verSuffix}`
     };
-    const label = labels[status.state] || 'Restart to update';
-    const version = status.version ? ` to v${status.version}` : '';
+    const label = labels[status.state] || `Update ready${verSuffix}`;
     const span = appUpdateBtn.querySelector('span');
     if (span) span.textContent = label;
     appUpdateBtn.setAttribute('aria-label', label);
     appUpdateBtn.title = status.state === 'error'
-      ? `Update failed${version}. Click to retry.`
-      : `Restart AI Account Hub to update${version}`;
+      ? 'Update encountered an issue. Click to view details and retry.'
+      : `See what's new${targetVer ? ` in ${targetVer}` : ''} and update Knitz`;
+
+    updateSettingsSummaryText(latestAppUpdateStatus);
+    if (activeModalId === 'modal-app-update') {
+      renderAppUpdateModal(latestAppUpdateStatus);
+    }
+    maybeAutoOpenUpdateModal(latestAppUpdateStatus);
   }
-  appUpdateBtn.addEventListener('click', async () => {
-    appUpdateBtn.disabled = true;
+
+  async function executeAppUpdateAction() {
+    const confirmBtn = $('btn-app-update-confirm');
+    if (confirmBtn) confirmBtn.disabled = true;
     try {
-      const result = await window.aiHub.runAppUpdate();
+      const result = await window.knitz.runAppUpdate();
       if (!result || !result.ok) {
-        showToast((result && result.error) || 'Could not update AI Account Hub.', 'warning');
+        showToast((result && result.error) || 'Could not update Knitz.', 'warning');
         return;
       }
-      if (result.updated) showToast('Update applied. Restarting AI Account Hub…', 'success');
-      else if (!result.downloading && !result.installing && !result.checking && result.updated === false) {
-        showToast('AI Account Hub is already up to date.', 'info');
+      if (result.openedExternal) {
+        closeModal();
+        showToast('Opened the update download in your browser.', 'info');
+      } else if (result.updated || result.installing) {
+        showToast('Applying update and restarting Knitz…', 'success');
+      } else if (!result.downloading && !result.checking && result.updated === false) {
+        closeModal();
+        showToast('Knitz is already up to date.', 'info');
       }
     } catch (err) {
-      showToast(`Could not update AI Account Hub: ${err instanceof Error ? err.message : String(err)}`, 'warning');
+      showToast(`Could not update Knitz: ${err instanceof Error ? err.message : String(err)}`, 'warning');
     } finally {
-      const status = await window.aiHub.getAppUpdateStatus().catch(() => null);
+      const status = await window.knitz.getAppUpdateStatus().catch(() => null);
       if (status) renderAppUpdateStatus(status);
-      else appUpdateBtn.disabled = false;
+      else if (confirmBtn) confirmBtn.disabled = false;
+    }
+  }
+
+  appUpdateBtn.addEventListener('click', () => {
+    openAppUpdateModal();
+  });
+  $('btn-app-update-confirm').addEventListener('click', executeAppUpdateAction);
+  $('btn-app-update-skip').addEventListener('click', async () => {
+    const key = latestAppUpdateStatus.promptKey || latestAppUpdateStatus.version || '';
+    if (window.knitz.skipAppUpdateVersion) {
+      await window.knitz.skipAppUpdateVersion(key).catch(() => {});
+    }
+    closeModal();
+    showToast('Skipped this version. You can still check for updates anytime in Settings.', 'info');
+  });
+  $('btn-settings-check-updates').addEventListener('click', async () => {
+    const btn = $('btn-settings-check-updates');
+    if (!window.knitz.checkAppUpdates) return;
+    btn.disabled = true;
+    const prevText = btn.textContent;
+    btn.textContent = 'Checking…';
+    try {
+      const status = await window.knitz.checkAppUpdates();
+      if (status) renderAppUpdateStatus(status);
+      if (status && status.available && status.state !== 'hidden') {
+        openAppUpdateModal();
+      } else if (status && status.checkError) {
+        showToast(status.checkError, 'warning');
+      } else {
+        const ver = formatVersionLabel(status && status.currentVersion, 'the latest version');
+        showToast(`Knitz is up to date (${ver}).`, 'success');
+      }
+    } catch (err) {
+      showToast(`Could not check for updates: ${err instanceof Error ? err.message : String(err)}`, 'warning');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = prevText;
     }
   });
-  window.aiHub.onAppUpdateStatus(renderAppUpdateStatus);
-  window.aiHub.getAppUpdateStatus().then(renderAppUpdateStatus).catch((err) => {
+  window.knitz.onAppUpdateStatus(renderAppUpdateStatus);
+  window.knitz.getAppUpdateStatus().then(renderAppUpdateStatus).catch((err) => {
     console.warn('Could not read app update status:', err);
   });
 
@@ -1481,22 +1699,22 @@ function escapeHtml(str) {
     btn.title = label;
     btn.setAttribute('aria-label', label);
   }
-  if (window.aiHub.onWindowState) window.aiHub.onWindowState(applyWindowState);
-  window.aiHub.windowControl('state').then((isFull) => applyWindowState({ fullscreen: isFull })).catch(() => {});
+  if (window.knitz.onWindowState) window.knitz.onWindowState(applyWindowState);
+  window.knitz.windowControl('state').then((isFull) => applyWindowState({ fullscreen: isFull })).catch(() => {});
 
   $('win-fullscreen').addEventListener('click', async () => {
-    const isFull = await window.aiHub.windowControl('toggle-fullscreen');
+    const isFull = await window.knitz.windowControl('toggle-fullscreen');
     applyWindowState({ fullscreen: isFull });
   });
-  $('win-minimize').addEventListener('click', () => window.aiHub.windowControl('minimize'));
-  $('win-close').addEventListener('click', () => window.aiHub.windowControl('close'));
+  $('win-minimize').addEventListener('click', () => window.knitz.windowControl('minimize'));
+  $('win-close').addEventListener('click', () => window.knitz.windowControl('close'));
 
   $('btn-finish-browser-auth').addEventListener('click', async () => {
     const btn = $('btn-finish-browser-auth');
     btn.disabled = true;
     btn.textContent = 'Finishing...';
     try {
-      await window.aiHub.finishBrowserSignIn();
+      await window.knitz.finishBrowserSignIn();
     } finally {
       btn.disabled = false;
       btn.textContent = 'Done';
@@ -1511,7 +1729,7 @@ function escapeHtml(str) {
 
   async function loadBrowsers() {
     try {
-      browsersInfo = await window.aiHub.listBrowsers();
+      browsersInfo = await window.knitz.listBrowsers();
     } catch (_) {
       browsersInfo = { browsers: [], preference: 'auto', selectedId: null };
     }
@@ -1623,7 +1841,7 @@ function escapeHtml(str) {
     // Offer the Firefox shortcut only if Firefox actually has saved AI logins
     if (!acct && browsersInfo.browsers.some((b) => b.id === 'firefox')) {
       try {
-        const profiles = await window.aiHub.listFirefoxProfiles();
+        const profiles = await window.knitz.listFirefoxProfiles();
         const hasLogins = (profiles || []).some((p) => p.auth.any || (p.containers || []).length > 0);
         $('btn-open-firefox-import').classList.toggle('hidden', !hasLogins);
       } catch (_) {}
@@ -1656,17 +1874,17 @@ function escapeHtml(str) {
     let accountId = signInTarget.accountId;
     if (signInTarget.mode === 'add') {
       rapidMode = { active: true, mode: 'stream', queueIds: [], queueIndex: 0, currentAccountId: null };
-      const res = await window.aiHub.addAccount({ label, source: 'rapid', openGoogleSso: false, reuseUntouchedFirst: true });
+      const res = await window.knitz.addAccount({ label, source: 'rapid', openGoogleSso: false, reuseUntouchedFirst: true });
       accountId = res && res.account ? res.account.id : null;
       rapidMode.currentAccountId = accountId;
     }
     if (!accountId) return;
 
     if (method === 'email') {
-      await window.aiHub.openLoginPage(accountId);
+      await window.knitz.openLoginPage(accountId);
       showToast('Type your email on the page. Check your inbox for the code.', 'info');
     } else {
-      await window.aiHub.openGoogleSignIn(accountId, { browserId, mode: 'single' });
+      await window.knitz.openGoogleSignIn(accountId, { browserId, mode: 'single' });
     }
     renderAll();
   }
@@ -1674,6 +1892,9 @@ function escapeHtml(str) {
   $('btn-add-account').addEventListener('click', () => openSignInModal());
   $('btn-confirm-add-account').addEventListener('click', confirmSignIn);
   $('btn-connect-services').addEventListener('click', openConnectServicesModal);
+  $('btn-skip-setup-callout').addEventListener('click', () => {
+    window.knitz.updatePreferences({ hideSetupCallout: true });
+  });
   $('connect-services-list').addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-connect-provider]');
     if (!btn) return;
@@ -1684,11 +1905,11 @@ function escapeHtml(str) {
 
     closeModal();
     try {
-      await window.aiHub.selectProvider(providerId);
+      await window.knitz.selectProvider(providerId);
       if (providerId === 'gemini') {
-        await window.aiHub.openGoogleSignIn(accountId, { mode: 'single' });
+        await window.knitz.openGoogleSignIn(accountId, { mode: 'single' });
       } else {
-        await window.aiHub.openLoginPage(accountId);
+        await window.knitz.openLoginPage(accountId);
         showToast(`Opened ${providerName(providerId)} sign-in for "${acct.label}".`, 'info');
       }
     } catch (err) {
@@ -1742,7 +1963,7 @@ function escapeHtml(str) {
     const raw = bulkTextarea.value.trim();
     if (!raw) return;
     const startWalkthrough = $('chk-bulk-walkthrough').checked;
-    const res = await window.aiHub.addBulkAccounts(raw);
+    const res = await window.knitz.addBulkAccounts(raw);
     closeModal();
 
     if (res.addedCount > 0) {
@@ -1780,7 +2001,7 @@ function escapeHtml(str) {
     confirmBtn.disabled = true;
     openModal('modal-firefox');
 
-    const profiles = await window.aiHub.listFirefoxProfiles();
+    const profiles = await window.knitz.listFirefoxProfiles();
     const rows = [];
     for (const p of profiles || []) {
       rows.push({ key: p.key, title: p.email || p.iniName, sub: p.email ? `Firefox profile "${p.iniName}"` : 'Firefox profile', auth: p.auth });
@@ -1817,7 +2038,7 @@ function escapeHtml(str) {
     btn.textContent = 'Adding...';
     btn.disabled = true;
     try {
-      const res = await window.aiHub.importFirefoxProfilesAsAccounts(keys);
+      const res = await window.knitz.importFirefoxProfilesAsAccounts(keys);
       closeModal();
       showToast(`Added ${plural(res.importedCount, 'account')} from Firefox`, 'success');
     } finally {
@@ -1852,6 +2073,7 @@ function escapeHtml(str) {
     $('pref-collapse-ai-sidebar').checked = Boolean(snapshot.preferences.collapseAiSidebarByDefault !== false);
     $('pref-collapse-no-memory').checked = Boolean(snapshot.preferences.disableAiMemory !== false);
     $('pref-collapse-app-sidebar').checked = Boolean(snapshot.preferences.sidebarCollapsed);
+    updateSettingsSummaryText(latestAppUpdateStatus);
 
     const select = $('pref-signin-browser');
     select.innerHTML = '<option value="auto">Loading...</option>';
@@ -1910,9 +2132,9 @@ function escapeHtml(str) {
     for (const pid of PROVIDER_IDS) {
       const limitHours = Number(document.querySelector(`[data-setting-hours="${pid}"]`).value);
       const messageBudget = Number(document.querySelector(`[data-setting-budget="${pid}"]`).value);
-      await window.aiHub.updateProviderSettings(pid, { limitHours, messageBudget });
+      await window.knitz.updateProviderSettings(pid, { limitHours, messageBudget });
     }
-    await window.aiHub.updatePreferences({
+    await window.knitz.updatePreferences({
       autoFillLoginEmail: $('pref-autofill-email').checked,
       autoConnectSso: $('pref-autoconnect-sso').checked,
       autoSwitchOnLimitDetected: $('pref-autoswitch-limit').checked,
@@ -1946,7 +2168,7 @@ function escapeHtml(str) {
         $('edit-account-email').focus();
         return;
       }
-      await window.aiHub.updateAccount(accountId, { label, email });
+      await window.knitz.updateAccount(accountId, { label, email });
       closeModal();
       showToast('Saved', 'success');
     }
@@ -1965,7 +2187,7 @@ function escapeHtml(str) {
     const activeId = snapshot && alert ? snapshot.activeAccountByProvider[alert.providerId] : null;
     const alertIsForOpenAccount = !alert || (alert.providerId === snapshot.activeProvider && alert.accountId === activeId);
     if (alertIsForOpenAccount) {
-      window.aiHub.switchNextAvailable({
+      window.knitz.switchNextAvailable({
         providerId: alert ? alert.providerId : undefined,
         markCurrentLimitHit: true,
         resetText,
@@ -1973,7 +2195,7 @@ function escapeHtml(str) {
       });
     } else {
       // The alert came from an account that isn't open now: rest that one, and stay where you are
-      window.aiHub.markCooldown({
+      window.knitz.markCooldown({
         accountId: alert.accountId,
         providerId: alert.providerId,
         resetText,
@@ -2004,7 +2226,7 @@ function escapeHtml(str) {
       hideWebView: true
     });
     try {
-      const res = await window.aiHub.resumeInterruptedTurn();
+      const res = await window.knitz.resumeInterruptedTurn();
       if (res && res.ok) {
         showToast('Continuing where you left off', 'success');
       } else {
@@ -2018,7 +2240,7 @@ function escapeHtml(str) {
     }
   });
 
-  $('btn-dismiss-interrupted').addEventListener('click', () => window.aiHub.dismissInterruptedTurn());
+  $('btn-dismiss-interrupted').addEventListener('click', () => window.knitz.dismissInterruptedTurn());
 
   /* ---------- modals: shared close ---------- */
 
@@ -2071,24 +2293,24 @@ function escapeHtml(str) {
   });
 
   $('btn-auto-connect-sso').addEventListener('click', async () => {
-    await window.aiHub.startSsoBatchConnect();
+    await window.knitz.startSsoBatchConnect();
   });
   ssoBatchRetryBtn.addEventListener('click', async () => {
-    if (window.aiHub.retrySsoBatchStep) {
-      await window.aiHub.retrySsoBatchStep();
+    if (window.knitz.retrySsoBatchStep) {
+      await window.knitz.retrySsoBatchStep();
     }
   });
   $('btn-sso-batch-skip').addEventListener('click', async () => {
-    await window.aiHub.skipSsoBatchStep();
+    await window.knitz.skipSsoBatchStep();
   });
   $('btn-sso-batch-stop').addEventListener('click', async () => {
-    await window.aiHub.stopSsoBatchConnect();
+    await window.knitz.stopSsoBatchConnect();
   });
 
   $('btn-connectivity-retry').addEventListener('click', async () => {
     dismissedConnectivityKey = '';
-    if (window.aiHub.retryActiveView) {
-      await window.aiHub.retryActiveView();
+    if (window.knitz.retryActiveView) {
+      await window.knitz.retryActiveView();
     }
   });
   connectivityDismissBtn.addEventListener('click', async () => {
@@ -2096,8 +2318,8 @@ function escapeHtml(str) {
     if (data) dismissedConnectivityKey = data.key;
     connectivityBannerEl.classList.add('hidden');
     requestAnimationFrame(syncStageBounds);
-    if (window.aiHub.dismissConnectivityError) {
-      await window.aiHub.dismissConnectivityError();
+    if (window.knitz.dismissConnectivityError) {
+      await window.knitz.dismissConnectivityError();
     }
   });
 
@@ -2107,7 +2329,7 @@ function escapeHtml(str) {
     const name = providerName(data.providerId);
     const title = `${name} page changed: can't find ${data.missing.join(', ')}`;
     const summary = `The app showed "${name} changed its page". Missing: ${data.missing.join(', ')}.`;
-    const url = 'https://github.com/hubforge-labs/ai-account-hub/issues/new'
+    const url = 'https://github.com/hubforge-labs/Knitz/issues/new'
       + `?template=bug_report.yml&title=${encodeURIComponent(title)}&summary=${encodeURIComponent(summary)}`;
     window.open(url, '_blank');
   });
@@ -2117,13 +2339,13 @@ function escapeHtml(str) {
     pageHealthBannerEl.classList.add('hidden');
     requestAnimationFrame(syncStageBounds);
   });
-  if (window.aiHub.onPageHealth) {
-    window.aiHub.onPageHealth((entries) => {
+  if (window.knitz.onPageHealth) {
+    window.knitz.onPageHealth((entries) => {
       pageHealthEntries = Array.isArray(entries) ? entries : [];
       renderPageHealthBanner();
       requestAnimationFrame(syncStageBounds);
     });
-    window.aiHub.getPageHealth().then((entries) => {
+    window.knitz.getPageHealth().then((entries) => {
       pageHealthEntries = Array.isArray(entries) ? entries : [];
       renderPageHealthBanner();
     }).catch(() => {});
@@ -2131,10 +2353,37 @@ function escapeHtml(str) {
 
   /* ---------- projects ---------- */
 
+  function switchToAgentChat() {
+    agentSplitWebView = false;
+    if (!agentState || agentState.transport === 'api') return;
+    if (agentState.layoutMode !== 'split') {
+      agentState = { ...agentState, layoutMode: 'split' };
+      window.knitz.agentUpdateConfig({ layoutMode: 'split' }).then((st) => {
+        if (st) {
+          agentState = st;
+          renderAgentUi();
+          requestAnimationFrame(syncStageBounds);
+        }
+      }).catch(() => {});
+    }
+  }
+
   function setSidebarTab(tab) {
+    const prevTab = activeSidebarTab;
     if (tab === 'projects' || tab === 'agent') activeSidebarTab = tab;
     else activeSidebarTab = 'accounts';
-    try { sessionStorage.setItem('aihub.activeSidebarTab', activeSidebarTab); } catch (_) {}
+    try { sessionStorage.setItem('knitz.activeSidebarTab', activeSidebarTab); } catch (_) {}
+    if (
+      activeSidebarTab === 'agent' &&
+      snapshot &&
+      snapshot.context &&
+      snapshot.context.activeMode === 'project'
+    ) {
+      window.knitz.startEphemeralSession({ resetEphemeral: false, startNewChat: false }).catch(() => {});
+    }
+    if (activeSidebarTab === 'agent' && prevTab !== 'agent') {
+      switchToAgentChat();
+    }
     renderProjectsTab();
     renderAgentUi();
     requestAnimationFrame(syncStageBounds);
@@ -2246,7 +2495,7 @@ function escapeHtml(str) {
       const eventSeconds = (Math.max(0, Number(entry.t) - startedAt) / 1000).toFixed(1);
       return `<div class="agent-log-row ${entry.level || 'info'}${live ? ' live' : ''}"><span class="agent-log-glyph" aria-hidden="true">${entry.level === 'error' ? '!' : ''}</span><span class="agent-log-text">${escapeHtml(text)}</span><span class="agent-log-time">${eventSeconds}s</span></div>`;
     };
-    const groups = window.AIHubActivityGroups.groupActivityEntries(visibleLog);
+    const groups = window.KnitzActivityGroups.groupActivityEntries(visibleLog);
     let rowOffset = 0;
     const rows = groups.map((group) => {
       const start = rowOffset;
@@ -2458,7 +2707,7 @@ function escapeHtml(str) {
 
   async function requestAgentUndo(txId) {
     if (!txId || !confirmAgentUndo(txId)) return null;
-    const res = await window.aiHub.agentUndoTransaction(txId);
+    const res = await window.knitz.agentUndoTransaction(txId);
     if (res && res.state) agentState = res.state;
     renderAgentUi();
     showToast(res && res.ok ? 'Changes undone' : ((res && res.error) || 'Could not undo'), res && res.ok ? 'success' : 'warning');
@@ -2466,7 +2715,7 @@ function escapeHtml(str) {
   }
 
   async function openAgentDiffPanel(txId, focusFile = null) {
-    if (!txId || !window.aiHub.agentGetTxDiff) return;
+    if (!txId || !window.knitz.agentGetTxDiff) return;
     agentDiffState = {
       txId,
       summary: 'Changes',
@@ -2481,7 +2730,7 @@ function escapeHtml(str) {
     renderAgentDiffPanel();
     requestAnimationFrame(syncStageBounds);
     try {
-      const res = await window.aiHub.agentGetTxDiff(txId);
+      const res = await window.knitz.agentGetTxDiff(txId);
       if (!agentDiffState || agentDiffState.txId !== txId) return;
       if (!res || !res.ok) {
         agentDiffState = { ...agentDiffState, loading: false, error: (res && res.error) || 'Could not load diff.' };
@@ -2507,7 +2756,7 @@ function escapeHtml(str) {
       if (!agentDiffState || agentDiffState.txId !== txId) return;
       const rawMsg = err instanceof Error ? err.message : String(err);
       const errorMsg = /No handler registered for 'agent:get-tx-diff'/i.test(rawMsg)
-        ? 'Diff preview needs a full app restart to load the new backend handler. Close AI Account Hub and run npm start again.'
+        ? 'Diff preview needs a full app restart to load the new backend handler. Close Knitz and run npm start again.'
         : rawMsg;
       agentDiffState = { ...agentDiffState, loading: false, error: errorMsg };
       renderAgentDiffPanel();
@@ -2536,6 +2785,7 @@ function escapeHtml(str) {
       && activeSidebarTab === 'agent'
       && agentState.transport !== 'api'
       && !vis.showWorkspace;
+    const isAgentTab = activeSidebarTab === 'agent';
     agentChatModeToggleBtn.classList.toggle('hidden', !showDirectModeControls);
     btnAgentTopToggle.classList.toggle('hidden', !showDirectModeControls);
     const isDirectAgentEnabled = Boolean(agentState && agentState.directAgentEnabled !== false);
@@ -2565,8 +2815,8 @@ function escapeHtml(str) {
     const hasDir = Boolean(st.workspaceDir);
     const isDirectMode = vis.isDirectMode;
 
-    // 0. Direct-Chat Slim Top Bar + Drop-down Approval Dock (shown right above native Claude/ChatGPT/Gemini)
-    const showTopBar = isDirectMode && hasDir;
+    // 0. Direct-Chat Slim Top Bar + Drop-down Approval Dock (shown only in the Agent tab above native AI chats)
+    const showTopBar = isAgentTab && isDirectMode && hasDir;
     const prevTopBarHidden = agentTopBarEl.classList.contains('hidden');
     agentTopBarEl.classList.toggle('hidden', !showTopBar);
     if (prevTopBarHidden !== !showTopBar) {
@@ -2600,7 +2850,7 @@ function escapeHtml(str) {
       });
     }
 
-    const directArmed = isDirectMode && hasDir && st.directAgentEnabled !== false;
+    const directArmed = isAgentTab && isDirectMode && hasDir && st.directAgentEnabled !== false;
     const showTopPlan = directArmed && Boolean(st.pendingPlan);
     const showTopCmd = directArmed && Boolean(st.pendingCommand);
     const showTopDraft = directArmed && Boolean(st.detectedDirectDraft && !st.pendingPlan && !st.busy);
@@ -3124,11 +3374,11 @@ function escapeHtml(str) {
   }
 
   function getCollapsedProjects() {
-    try { return new Set(JSON.parse(localStorage.getItem('aihub.collapsedProjects') || '[]')); } catch (_) { return new Set(); }
+    try { return new Set(JSON.parse(localStorage.getItem('knitz.collapsedProjects') || '[]')); } catch (_) { return new Set(); }
   }
 
   function saveCollapsedProjects(set) {
-    try { localStorage.setItem('aihub.collapsedProjects', JSON.stringify([...set])); } catch (_) {}
+    try { localStorage.setItem('knitz.collapsedProjects', JSON.stringify([...set])); } catch (_) {}
   }
 
   let agentFolderDialogOpen = false;
@@ -3228,21 +3478,21 @@ function escapeHtml(str) {
   function promptDialog(title, initialValue = '') {
     return new Promise((resolve) => {
       const backdrop = document.createElement('div');
-      backdrop.className = 'hub-dialog-backdrop';
+      backdrop.className = 'knitz-dialog-backdrop';
       const box = document.createElement('div');
-      box.className = 'hub-dialog';
+      box.className = 'knitz-dialog';
       box.setAttribute('role', 'dialog');
       box.setAttribute('aria-modal', 'true');
       const heading = document.createElement('div');
-      heading.className = 'hub-dialog-title';
+      heading.className = 'knitz-dialog-title';
       heading.textContent = title;
       const input = document.createElement('input');
       input.type = 'text';
-      input.className = 'hub-dialog-input';
+      input.className = 'knitz-dialog-input';
       input.value = initialValue;
       input.maxLength = 120;
       const actions = document.createElement('div');
-      actions.className = 'hub-dialog-actions';
+      actions.className = 'knitz-dialog-actions';
       const cancelBtn = document.createElement('button');
       cancelBtn.type = 'button';
       cancelBtn.textContent = 'Cancel';
@@ -3293,7 +3543,7 @@ function escapeHtml(str) {
       e.stopPropagation();
       closeAgentRowMenus();
       const nextPinned = pinEl.dataset.agentPinNext === '1';
-      const res = await window.aiHub.agentPinConversation(
+      const res = await window.knitz.agentPinConversation(
         pinEl.dataset.agentPinConversation,
         pinEl.dataset.agentConversationDir,
         nextPinned
@@ -3316,7 +3566,7 @@ function escapeHtml(str) {
       const currentTitle = renameEl.dataset.agentConversationTitle || '';
       const title = await promptDialog('Rename conversation', currentTitle);
       if (title === null) return true;
-      const res = await window.aiHub.agentRenameConversation(
+      const res = await window.knitz.agentRenameConversation(
         renameEl.dataset.agentRenameConversation,
         renameEl.dataset.agentConversationDir,
         title
@@ -3335,7 +3585,7 @@ function escapeHtml(str) {
       if (deleteEl.disabled) return true;
       const title = deleteEl.dataset.agentConversationTitle || 'this conversation';
       if (!window.confirm(`Delete "${title}"? This cannot be undone.`)) return true;
-      const res = await window.aiHub.agentDeleteConversation(
+      const res = await window.knitz.agentDeleteConversation(
         deleteEl.dataset.agentDeleteConversation,
         deleteEl.dataset.agentConversationDir
       );
@@ -3359,8 +3609,8 @@ function escapeHtml(str) {
     }
     try {
       const res = newEl
-        ? await window.aiHub.agentNewConversation(dir)
-        : await window.aiHub.agentSelectConversation(openEl.dataset.agentOpenConversation, dir);
+        ? await window.knitz.agentNewConversation(dir)
+        : await window.knitz.agentSelectConversation(openEl.dataset.agentOpenConversation, dir);
       if (res && res.state) agentState = res.state;
       agentStreamingText = '';
       renderAgentUi();
@@ -3383,7 +3633,7 @@ function escapeHtml(str) {
     const importButton = $('btn-agent-pick-dir');
     if (importButton) importButton.disabled = true;
     try {
-      const res = await window.aiHub.agentPickDirectory();
+      const res = await window.knitz.agentPickDirectory();
       if (!res || res.canceled) return;
       if (res.ok && res.state) {
         agentState = res.state;
@@ -3475,7 +3725,7 @@ function escapeHtml(str) {
     }
     agentStickToBottom = true;
     agentStreamingText = '';
-    const res = await window.aiHub.agentSendPrompt(text);
+    const res = await window.knitz.agentSendPrompt(text);
     if (res && res.state) agentState = res.state;
     agentStreamingText = '';
     renderAgentUi();
@@ -3515,7 +3765,7 @@ function escapeHtml(str) {
     btn.disabled = true;
     btn.textContent = 'Fetching...';
     try {
-      const res = await window.aiHub.agentListModels({
+      const res = await window.knitz.agentListModels({
         baseUrl: $('agent-api-baseurl').value.trim(),
         apiKey: $('agent-api-key').value.trim()
       });
@@ -3544,7 +3794,7 @@ function escapeHtml(str) {
     btn.disabled = true;
     btn.textContent = 'Testing...';
     try {
-      const res = await window.aiHub.agentListModels({
+      const res = await window.knitz.agentListModels({
         baseUrl: $('agent-api-baseurl').value.trim(),
         apiKey: $('agent-api-key').value.trim()
       });
@@ -3564,7 +3814,7 @@ function escapeHtml(str) {
   });
 
   $('btn-agent-clear-key').addEventListener('click', async () => {
-    agentState = await window.aiHub.agentUpdateConfig({ api: { clearApiKey: true } });
+    agentState = await window.knitz.agentUpdateConfig({ api: { clearApiKey: true } });
     $('agent-api-key-status').textContent = 'Saved key cleared.';
     $('btn-agent-clear-key').classList.add('hidden');
     renderAgentUi();
@@ -3581,7 +3831,7 @@ function escapeHtml(str) {
     };
     const keyVal = $('agent-api-key').value.trim();
     if (keyVal) patch.api.apiKey = keyVal;
-    agentState = await window.aiHub.agentUpdateConfig(patch);
+    agentState = await window.knitz.agentUpdateConfig(patch);
     agentSplitWebView = false;
     closeModal();
     renderAgentUi();
@@ -3595,13 +3845,13 @@ function escapeHtml(str) {
   // The Settings modal can be opened without ever visiting the Agent tab, so make sure the
   // agent state (with the presets and the saved API config) is loaded before opening the API modal
   $('btn-settings-configure-api').addEventListener('click', async () => {
-    if (window.aiHub.agentGetState && !agentState) {
-      agentState = await window.aiHub.agentGetState();
+    if (window.knitz.agentGetState && !agentState) {
+      agentState = await window.knitz.agentGetState();
     }
     openAgentApiModal();
   });
   btnAgentUseWebAi.addEventListener('click', async () => {
-    agentState = await window.aiHub.agentUpdateConfig({ transport: 'webview' });
+    agentState = await window.knitz.agentUpdateConfig({ transport: 'webview' });
     agentSplitWebView = true;
     renderAgentUi();
     requestAnimationFrame(syncStageBounds);
@@ -3623,7 +3873,7 @@ function escapeHtml(str) {
     collapsed.delete(target.dir);
     saveCollapsedProjects(collapsed);
     try {
-      const res = await window.aiHub.agentNewConversation(target.dir);
+      const res = await window.knitz.agentNewConversation(target.dir);
       if (res && res.state) agentState = res.state;
       agentStreamingText = '';
       renderAgentUi();
@@ -3674,7 +3924,7 @@ function escapeHtml(str) {
 
   $('btn-agent-pinned-sort').addEventListener('click', () => {
     agentPinnedSort = agentPinnedSort === 'recent' ? 'alpha' : 'recent';
-    try { localStorage.setItem('aihub.agentPinnedSort', agentPinnedSort); } catch (_) {}
+    try { localStorage.setItem('knitz.agentPinnedSort', agentPinnedSort); } catch (_) {}
     if (agentState) renderAgentSidebarProjects(agentState);
   });
 
@@ -3706,7 +3956,7 @@ function escapeHtml(str) {
       const action = actionBtn.dataset.contextAction;
       agentContextMenuEl.open = false;
       if (action === 'files') {
-        const res = await window.aiHub.agentPickAttachments();
+        const res = await window.knitz.agentPickAttachments();
         if (res && res.state) agentState = res.state;
         renderAgentUi();
         if (res && !res.canceled && !res.ok && res.error) showToast(res.error, 'warning');
@@ -3744,14 +3994,14 @@ function escapeHtml(str) {
     }
     const removeBtn = event.target.closest('[data-agent-remove-attachment]');
     if (!removeBtn) return;
-    const res = await window.aiHub.agentRemoveAttachment(removeBtn.dataset.agentRemoveAttachment);
+    const res = await window.knitz.agentRemoveAttachment(removeBtn.dataset.agentRemoveAttachment);
     if (res && res.state) agentState = res.state;
     renderAgentUi();
   });
   agentAttachmentPreviewRemoveBtn.addEventListener('click', async () => {
     const id = agentAttachmentPreviewRemoveBtn.dataset.attachmentId;
     closeModal();
-    const res = await window.aiHub.agentRemoveAttachment(id);
+    const res = await window.knitz.agentRemoveAttachment(id);
     if (res && res.state) agentState = res.state;
     renderAgentUi();
   });
@@ -3781,7 +4031,7 @@ function escapeHtml(str) {
           previewDataUrl: await createPastedImagePreview(dataUrl)
         };
       }));
-      const res = await window.aiHub.agentQueuePastedImages(imagePayloads);
+      const res = await window.knitz.agentQueuePastedImages(imagePayloads);
       if (res && res.state) agentState = res.state;
       renderAgentUi();
       if (res && !res.ok && res.error) showToast(res.error, 'warning');
@@ -3847,7 +4097,7 @@ function escapeHtml(str) {
   }
   agentSendBtn.addEventListener('click', () => sendAgentPrompt());
   agentStopBtn.addEventListener('click', async () => {
-    agentState = await window.aiHub.agentStopRun();
+    agentState = await window.knitz.agentStopRun();
     agentStreamingText = '';
     renderAgentUi();
   });
@@ -3893,7 +4143,7 @@ function escapeHtml(str) {
   }
   async function submitEditedUserPrompt() {
     if (!editingUserMsg || editingUserMsg.saving) return;
-    if (!window.aiHub.agentEditMessage) return;
+    if (!window.knitz.agentEditMessage) return;
     const text = String(editingUserMsg.draft || '').trim();
     if (!text) {
       showToast('Prompt cannot be empty', 'warning');
@@ -3909,7 +4159,7 @@ function escapeHtml(str) {
     agentStickToBottom = true;
     agentStreamingText = '';
     try {
-      const res = await window.aiHub.agentEditMessage(target);
+      const res = await window.knitz.agentEditMessage(target);
       if (res && res.state) agentState = res.state;
       if (res && res.ok) {
         editingUserMsg = null;
@@ -4031,14 +4281,14 @@ function escapeHtml(str) {
     requestAnimationFrame(syncStageBounds);
   });
   agentSwitchDirectBtn.addEventListener('click', async () => {
-    agentState = await window.aiHub.agentUpdateConfig({ layoutMode: 'direct' });
+    agentState = await window.knitz.agentUpdateConfig({ layoutMode: 'direct' });
     renderAgentUi();
     requestAnimationFrame(syncStageBounds);
   });
   agentChatModeToggleBtn.addEventListener('click', async () => {
     try {
       agentSplitWebView = false;
-      agentState = await window.aiHub.agentUpdateConfig({ layoutMode: 'split' });
+      agentState = await window.knitz.agentUpdateConfig({ layoutMode: 'split' });
       renderAgentUi();
       requestAnimationFrame(syncStageBounds);
     } catch (err) {
@@ -4052,41 +4302,41 @@ function escapeHtml(str) {
   });
   $('btn-agent-plan-approve').addEventListener('click', async () => {
     if (agentState && agentState.pendingPlan) {
-      await window.aiHub.agentRespondPlan(agentState.pendingPlan.planId, true);
+      await window.knitz.agentRespondPlan(agentState.pendingPlan.planId, true);
     }
   });
   $('btn-agent-plan-reject').addEventListener('click', async () => {
     if (agentState && agentState.pendingPlan) {
-      await window.aiHub.agentRespondPlan(agentState.pendingPlan.planId, false);
+      await window.knitz.agentRespondPlan(agentState.pendingPlan.planId, false);
     }
   });
   $('btn-agent-cmd-approve').addEventListener('click', approvePendingCommand);
   $('btn-agent-cmd-reject').addEventListener('click', async () => {
     if (agentState && agentState.pendingCommand) {
-      await window.aiHub.agentRespondCommand(agentState.pendingCommand.cmdId, false);
+      await window.knitz.agentRespondCommand(agentState.pendingCommand.cmdId, false);
     }
   });
   $('btn-agent-apply-draft').addEventListener('click', async () => {
-    const res = await window.aiHub.agentApplyDirectDraft();
+    const res = await window.knitz.agentApplyDirectDraft();
     if (res && res.state) {
       agentState = res.state;
       renderAgentUi();
     }
   });
   $('btn-agent-dismiss-draft').addEventListener('click', async () => {
-    agentState = await window.aiHub.agentDismissDirectDraft();
+    agentState = await window.knitz.agentDismissDirectDraft();
     renderAgentUi();
   });
   chkAgentTokenSaver.addEventListener('change', async () => {
-    agentState = await window.aiHub.agentUpdateConfig({ tokenSaver: chkAgentTokenSaver.checked });
+    agentState = await window.knitz.agentUpdateConfig({ tokenSaver: chkAgentTokenSaver.checked });
     renderAgentUi();
   });
   chkAgentWatchDirect.addEventListener('change', async () => {
-    agentState = await window.aiHub.agentUpdateConfig({ watchDirectChat: chkAgentWatchDirect.checked });
+    agentState = await window.knitz.agentUpdateConfig({ watchDirectChat: chkAgentWatchDirect.checked });
     renderAgentUi();
   });
   agentComposerPermissionSelect.addEventListener('change', async () => {
-    agentState = await window.aiHub.agentUpdateConfig({ permissionMode: agentComposerPermissionSelect.value });
+    agentState = await window.knitz.agentUpdateConfig({ permissionMode: agentComposerPermissionSelect.value });
     renderAgentUi();
   });
   if (agentComposerPermMenuEl) {
@@ -4099,7 +4349,7 @@ function escapeHtml(str) {
       const nextMode = opt.dataset.composerPerm;
       agentComposerPermMenuEl.open = false;
       agentComposerPermissionSelect.value = nextMode;
-      agentState = await window.aiHub.agentUpdateConfig({ permissionMode: nextMode });
+      agentState = await window.knitz.agentUpdateConfig({ permissionMode: nextMode });
       renderAgentUi();
     });
     document.addEventListener('click', (e) => {
@@ -4115,20 +4365,20 @@ function escapeHtml(str) {
   }
 
   // Slim Direct-Chat Top Bar & Drop-down Dock Controls
-  agentTopFolderBtn.addEventListener('click', () => window.aiHub.agentOpenInExplorer());
+  agentTopFolderBtn.addEventListener('click', () => window.knitz.agentOpenInExplorer());
   chkAgentTopTokenSaver.addEventListener('change', async () => {
-    agentState = await window.aiHub.agentUpdateConfig({ tokenSaver: chkAgentTopTokenSaver.checked });
+    agentState = await window.knitz.agentUpdateConfig({ tokenSaver: chkAgentTopTokenSaver.checked });
     renderAgentUi();
   });
   selAgentTopPermission.addEventListener('change', async () => {
-    agentState = await window.aiHub.agentUpdateConfig({ permissionMode: selAgentTopPermission.value });
+    agentState = await window.knitz.agentUpdateConfig({ permissionMode: selAgentTopPermission.value });
     renderAgentUi();
   });
   const agentTopSettingsMenuEl = document.querySelector('.agent-top-settings-menu');
   const openNativeTopMenu = async (kind, anchorEl) => {
-    if (!window.aiHub.agentShowTopMenu || !anchorEl) return false;
+    if (!window.knitz.agentShowTopMenu || !anchorEl) return false;
     const rect = anchorEl.getBoundingClientRect();
-    const res = await window.aiHub.agentShowTopMenu({
+    const res = await window.knitz.agentShowTopMenu({
       kind,
       x: Math.round(rect.left),
       y: Math.round(rect.bottom + 4)
@@ -4141,7 +4391,7 @@ function escapeHtml(str) {
   };
   if (agentTopPermTriggerEl) {
     agentTopPermTriggerEl.addEventListener('click', (e) => {
-      if (!window.aiHub.agentShowTopMenu) return;
+      if (!window.knitz.agentShowTopMenu) return;
       e.preventDefault();
       if (agentTopPermMenuEl) agentTopPermMenuEl.open = false;
       if (agentTopSettingsMenuEl) agentTopSettingsMenuEl.open = false;
@@ -4152,7 +4402,7 @@ function escapeHtml(str) {
     const gearSummary = agentTopSettingsMenuEl.querySelector('summary');
     if (gearSummary) {
       gearSummary.addEventListener('click', (e) => {
-        if (!window.aiHub.agentShowTopMenu) return;
+        if (!window.knitz.agentShowTopMenu) return;
         e.preventDefault();
         if (agentTopPermMenuEl) agentTopPermMenuEl.open = false;
         agentTopSettingsMenuEl.open = false;
@@ -4163,7 +4413,7 @@ function escapeHtml(str) {
   btnAgentTopToggle.addEventListener('click', async () => {
     const nextEnabled = !(agentState && agentState.directAgentEnabled !== false);
     try {
-      agentState = await window.aiHub.agentUpdateConfig({ directAgentEnabled: nextEnabled });
+      agentState = await window.knitz.agentUpdateConfig({ directAgentEnabled: nextEnabled });
       renderAgentUi();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -4171,7 +4421,7 @@ function escapeHtml(str) {
     }
   });
   btnAgentTopStop.addEventListener('click', async () => {
-    agentState = await window.aiHub.agentStopRun();
+    agentState = await window.knitz.agentStopRun();
     agentStreamingText = '';
     renderAgentUi();
   });
@@ -4182,33 +4432,33 @@ function escapeHtml(str) {
   });
   $('btn-agent-top-plan-approve').addEventListener('click', async () => {
     if (agentState && agentState.pendingPlan) {
-      await window.aiHub.agentRespondPlan(agentState.pendingPlan.planId, true);
+      await window.knitz.agentRespondPlan(agentState.pendingPlan.planId, true);
     }
   });
   $('btn-agent-top-plan-reject').addEventListener('click', async () => {
     if (agentState && agentState.pendingPlan) {
-      await window.aiHub.agentRespondPlan(agentState.pendingPlan.planId, false);
+      await window.knitz.agentRespondPlan(agentState.pendingPlan.planId, false);
     }
   });
   $('btn-agent-top-cmd-approve').addEventListener('click', approvePendingCommand);
   $('btn-agent-top-cmd-reject').addEventListener('click', async () => {
     if (agentState && agentState.pendingCommand) {
-      await window.aiHub.agentRespondCommand(agentState.pendingCommand.cmdId, false);
+      await window.knitz.agentRespondCommand(agentState.pendingCommand.cmdId, false);
     }
   });
   $('btn-agent-top-draft-apply').addEventListener('click', async () => {
-    const res = await window.aiHub.agentApplyDirectDraft();
+    const res = await window.knitz.agentApplyDirectDraft();
     if (res && res.state) {
       agentState = res.state;
       renderAgentUi();
     }
   });
   $('btn-agent-top-draft-dismiss').addEventListener('click', async () => {
-    agentState = await window.aiHub.agentDismissDirectDraft();
+    agentState = await window.knitz.agentDismissDirectDraft();
     renderAgentUi();
   });
   $('btn-agent-top-result-dismiss').addEventListener('click', async () => {
-    agentState = await window.aiHub.agentDismissActivityCards();
+    agentState = await window.knitz.agentDismissActivityCards();
     renderAgentUi();
   });
   agentQueueListEl.addEventListener('click', async (e) => {
@@ -4219,7 +4469,7 @@ function escapeHtml(str) {
         ? agentState.queuedMessages.find((q) => q.id === id)
         : null;
       if (!item) return;
-      const next = await window.aiHub.agentRemoveQueued(id);
+      const next = await window.knitz.agentRemoveQueued(id);
       if (next) agentState = next;
       const existing = agentPromptInputEl.value.trim();
       agentPromptInputEl.value = existing ? `${item.text}\n${existing}` : item.text;
@@ -4229,7 +4479,7 @@ function escapeHtml(str) {
     }
     const btn = e.target.closest('[data-agent-remove-queued]');
     if (!btn) return;
-    const next = await window.aiHub.agentRemoveQueued(btn.dataset.agentRemoveQueued);
+    const next = await window.knitz.agentRemoveQueued(btn.dataset.agentRemoveQueued);
     if (next) agentState = next;
     renderAgentUi();
   });
@@ -4291,9 +4541,9 @@ function escapeHtml(str) {
     if (actionEl) {
       const act = actionEl.dataset.agentAction;
       if (act === 'pick-dir') await pickAgentDirectory();
-      else if (act === 'open-explorer') { closeAgentRowMenus(); await window.aiHub.agentOpenInExplorer(); }
+      else if (act === 'open-explorer') { closeAgentRowMenus(); await window.knitz.agentOpenInExplorer(); }
       else if (act === 'close-dir') {
-        const res = await window.aiHub.agentCloseDirectory();
+        const res = await window.knitz.agentCloseDirectory();
         if (res && res.ok === false) {
           showToast(res.error || 'Could not close the folder.', 'warning');
           return;
@@ -4302,15 +4552,15 @@ function escapeHtml(str) {
         agentStreamingText = '';
         renderAgentUi();
       } else if (act === 'refresh') {
-        agentState = await window.aiHub.agentRefreshWorkspace();
+        agentState = await window.knitz.agentRefreshWorkspace();
         renderAgentUi();
       } else if (act === 'stop-run') {
-        agentState = await window.aiHub.agentStopRun();
+        agentState = await window.knitz.agentStopRun();
         agentStreamingText = '';
         renderAgentUi();
       } else if (act === 'toggle-direct') {
         const nextEnabled = !(agentState && agentState.directAgentEnabled !== false);
-        agentState = await window.aiHub.agentUpdateConfig({ directAgentEnabled: nextEnabled });
+        agentState = await window.knitz.agentUpdateConfig({ directAgentEnabled: nextEnabled });
         renderAgentUi();
         }
       return;
@@ -4328,14 +4578,14 @@ function escapeHtml(str) {
     if (rmDirEl) {
       e.stopPropagation();
       closeAgentRowMenus();
-      agentState = await window.aiHub.agentRemoveRecentDir(rmDirEl.dataset.agentRemoveDir);
+      agentState = await window.knitz.agentRemoveRecentDir(rmDirEl.dataset.agentRemoveDir);
       renderAgentUi();
       return;
     }
 
     const selDirEl = e.target.closest('[data-agent-select-dir]');
     if (selDirEl) {
-      const res = await window.aiHub.agentSelectDirectory(selDirEl.dataset.agentSelectDir);
+      const res = await window.knitz.agentSelectDirectory(selDirEl.dataset.agentSelectDir);
       if (res && res.ok && res.state) {
         agentState = res.state;
         agentStreamingText = '';
@@ -4359,7 +4609,7 @@ function escapeHtml(str) {
     if (!toggleEl) return;
     const key = toggleEl.dataset.agentToggle;
     if (key === 'tokenSaver' || key === 'autoApplySafeEdits') {
-      agentState = await window.aiHub.agentUpdateConfig({ [key]: Boolean(toggleEl.checked) });
+      agentState = await window.knitz.agentUpdateConfig({ [key]: Boolean(toggleEl.checked) });
       renderAgentUi();
     }
   });
@@ -4372,7 +4622,7 @@ function escapeHtml(str) {
     if (act === 'promote') openNewProjectModal({ adopt: true });
     else if (act === 'inspect') openProjectInspectorModal();
     else if (act === 'leave') {
-      await window.aiHub.startEphemeralSession({ resetEphemeral: true, startNewChat: true });
+      await window.knitz.startEphemeralSession({ resetEphemeral: true, startNewChat: true });
     }
   });
 
@@ -4383,11 +4633,11 @@ function escapeHtml(str) {
       const projectId = actionBtn.dataset.id;
       const proj = (snapshot.context.projects || []).find((p) => p.id === projectId);
       if (actionBtn.dataset.projAction === 'inspect') {
-        await window.aiHub.selectProject({ projectId, startNewChat: false });
+        await window.knitz.selectProject({ projectId, startNewChat: false });
         openProjectInspectorModal();
       } else if (actionBtn.dataset.projAction === 'delete') {
         if (window.confirm(`Delete the project "${proj ? proj.name : ''}"?\n\nIts saved work will be removed. This can't be undone.`)) {
-          await window.aiHub.deleteProject(projectId);
+          await window.knitz.deleteProject(projectId);
           showToast('Project deleted', 'info');
         }
       }
@@ -4396,7 +4646,7 @@ function escapeHtml(str) {
 
     const card = e.target.closest('[data-select-project-id]');
     if (!card) return;
-    const res = await window.aiHub.selectProject({ projectId: card.dataset.selectProjectId, startNewChat: true });
+    const res = await window.knitz.selectProject({ projectId: card.dataset.selectProjectId, startNewChat: true });
     if (res && res.project) {
       showToast(`Opened "${res.project.name}". Every AI and account can see its saved work.`, 'success');
     }
@@ -4421,7 +4671,7 @@ function escapeHtml(str) {
     const adoptWrapVisible = !$('wrap-adopt-ephemeral').classList.contains('hidden');
     const adoptCurrentEphemeral = adoptWrapVisible && $('chk-adopt-current-session').checked;
 
-    const res = await window.aiHub.createProject({
+    const res = await window.knitz.createProject({
       name,
       objective,
       adoptCurrentEphemeral,
@@ -4465,7 +4715,7 @@ function escapeHtml(str) {
     }
     lastHandoffPreviewContextKey = contextKey;
 
-    const preview = await window.aiHub.previewContextHandoff({
+    const preview = await window.knitz.previewContextHandoff({
       contextId: activeCtx.id,
       fullPreview: true
     });
@@ -4783,16 +5033,17 @@ function escapeHtml(str) {
     scriptEditorState = null;
     handoffTextareaDirty = false;
     if (chosenId === 'ephemeral_active') {
-      await window.aiHub.startEphemeralSession({ resetEphemeral: false, startNewChat: false });
+      await window.knitz.startEphemeralSession({ resetEphemeral: false, startNewChat: false });
     } else {
-      await window.aiHub.selectProject({ projectId: chosenId, startNewChat: false });
+      await window.knitz.selectProject({ projectId: chosenId, startNewChat: false });
+      setSidebarTab('projects');
     }
     renderProjectInspectorContent({ populateInputs: true, forceHandoffRefresh: true });
   });
 
   $('btn-inspector-new-project').addEventListener('click', () => openNewProjectModal({ adopt: false }));
   $('btn-inspector-close-project').addEventListener('click', async () => {
-    await window.aiHub.startEphemeralSession({ resetEphemeral: false, startNewChat: true });
+    await window.knitz.startEphemeralSession({ resetEphemeral: false, startNewChat: true });
     closeModal();
   });
 
@@ -4821,7 +5072,7 @@ function escapeHtml(str) {
         }
         const originalKey = artifactEditorState ? artifactEditorState.originalKey : null;
         artifactEditorState = null;
-        await window.aiHub.saveContextArtifact({
+        await window.knitz.saveContextArtifact({
           contextId: $('inspect-context-id').value,
           originalKey,
           filename,
@@ -4859,7 +5110,7 @@ function escapeHtml(str) {
 
     const dlBtn = e.target.closest('[data-download-artifact]');
     if (dlBtn) {
-      const res = await window.aiHub.downloadContextItem({
+      const res = await window.knitz.downloadContextItem({
         contextId: $('inspect-context-id').value,
         artifactKey: dlBtn.dataset.downloadArtifact
       });
@@ -4869,7 +5120,7 @@ function escapeHtml(str) {
 
     const rmBtn = e.target.closest('[data-remove-artifact]');
     if (rmBtn) {
-      await window.aiHub.removeContextArtifact($('inspect-context-id').value, rmBtn.dataset.removeArtifact);
+      await window.knitz.removeContextArtifact($('inspect-context-id').value, rmBtn.dataset.removeArtifact);
       await refreshInspectorHandoffPreview({ forceOverwrite: !handoffTextareaDirty });
       showToast('Removed file', 'info');
     }
@@ -4883,7 +5134,7 @@ function escapeHtml(str) {
       if (file.size > 5 * 1024 * 1024) continue;
       const content = await file.text();
       if (!content.trim()) continue;
-      await window.aiHub.saveContextArtifact({
+      await window.knitz.saveContextArtifact({
         contextId: $('inspect-context-id').value,
         filename: file.name,
         content
@@ -4920,7 +5171,7 @@ function escapeHtml(str) {
         }
         const toolCallId = scriptEditorState ? scriptEditorState.toolCallId : null;
         scriptEditorState = null;
-        await window.aiHub.saveContextScript({
+        await window.knitz.saveContextScript({
           contextId: $('inspect-context-id').value,
           toolCallId,
           title,
@@ -4963,7 +5214,7 @@ function escapeHtml(str) {
 
     const rmBtn = e.target.closest('[data-remove-script]');
     if (rmBtn) {
-      await window.aiHub.removeContextScript($('inspect-context-id').value, rmBtn.dataset.removeScript);
+      await window.knitz.removeContextScript($('inspect-context-id').value, rmBtn.dataset.removeScript);
       await refreshInspectorHandoffPreview({ forceOverwrite: !handoffTextareaDirty });
       showToast('Removed script', 'info');
     }
@@ -4980,7 +5231,7 @@ function escapeHtml(str) {
     const toggleBtn = e.target.closest('[data-toggle-asset-status]');
     if (toggleBtn) {
       const nextStatus = toggleBtn.dataset.nextStatus || 'active';
-      await window.aiHub.updateContextAssetStatus(
+      await window.knitz.updateContextAssetStatus(
         $('inspect-context-id').value,
         toggleBtn.dataset.toggleAssetStatus,
         nextStatus
@@ -4992,7 +5243,7 @@ function escapeHtml(str) {
 
     const dlAssetBtn = e.target.closest('[data-download-asset]');
     if (dlAssetBtn) {
-      const res = await window.aiHub.downloadContextItem({
+      const res = await window.knitz.downloadContextItem({
         contextId: $('inspect-context-id').value,
         assetId: dlAssetBtn.dataset.downloadAsset
       });
@@ -5002,7 +5253,7 @@ function escapeHtml(str) {
 
     const rmAssetBtn = e.target.closest('[data-remove-asset]');
     if (rmAssetBtn) {
-      await window.aiHub.removeContextAsset($('inspect-context-id').value, rmAssetBtn.dataset.removeAsset);
+      await window.knitz.removeContextAsset($('inspect-context-id').value, rmAssetBtn.dataset.removeAsset);
       await refreshInspectorHandoffPreview({ forceOverwrite: !handoffTextareaDirty });
       showToast('Removed file', 'info');
       return;
@@ -5020,7 +5271,7 @@ function escapeHtml(str) {
 
     const rmTurnBtn = e.target.closest('[data-remove-turn]');
     if (rmTurnBtn) {
-      await window.aiHub.removeContextTurn($('inspect-context-id').value, rmTurnBtn.dataset.removeTurn);
+      await window.knitz.removeContextTurn($('inspect-context-id').value, rmTurnBtn.dataset.removeTurn);
       await refreshInspectorHandoffPreview({ forceOverwrite: !handoffTextareaDirty });
       showToast('Removed message from history', 'info');
       return;
@@ -5029,7 +5280,7 @@ function escapeHtml(str) {
     const clearTurnsBtn = e.target.closest('[data-clear-turns]');
     if (clearTurnsBtn) {
       if (window.confirm('Clear all recorded messages from this project\'s conversation history? (Saved files, scripts, and uploads will be kept.)')) {
-        await window.aiHub.removeContextTurn($('inspect-context-id').value, '__all__');
+        await window.knitz.removeContextTurn($('inspect-context-id').value, '__all__');
         await refreshInspectorHandoffPreview({ forceOverwrite: !handoffTextareaDirty });
         showToast('Cleared conversation history', 'info');
       }
@@ -5052,7 +5303,7 @@ function escapeHtml(str) {
         reader.readAsDataURL(file);
       });
       if (!base64Data) continue;
-      await window.aiHub.uploadContextAsset({
+      await window.knitz.uploadContextAsset({
         contextId: $('inspect-context-id').value,
         filename: file.name,
         mimeType: file.type || '',
@@ -5075,7 +5326,7 @@ function escapeHtml(str) {
 
   $('btn-save-handoff-prompt').addEventListener('click', async () => {
     const customText = $('inspect-handoff-textarea').value.trim();
-    await window.aiHub.saveContextHandoffPrompt($('inspect-context-id').value, customText || null);
+    await window.knitz.saveContextHandoffPrompt($('inspect-context-id').value, customText || null);
     handoffTextareaDirty = false;
     await refreshInspectorHandoffPreview({ forceOverwrite: true });
     showToast(
@@ -5085,7 +5336,7 @@ function escapeHtml(str) {
   });
 
   $('btn-reset-handoff-prompt').addEventListener('click', async () => {
-    await window.aiHub.saveContextHandoffPrompt($('inspect-context-id').value, null);
+    await window.knitz.saveContextHandoffPrompt($('inspect-context-id').value, null);
     handoffTextareaDirty = false;
     await refreshInspectorHandoffPreview({ forceOverwrite: true });
     showToast('Reset to auto-generated handoff prompt', 'info');
@@ -5095,11 +5346,11 @@ function escapeHtml(str) {
     const contextId = $('inspect-context-id').value;
     if (handoffTextareaDirty) {
       const customText = $('inspect-handoff-textarea').value.trim();
-      await window.aiHub.saveContextHandoffPrompt(contextId, customText || null);
+      await window.knitz.saveContextHandoffPrompt(contextId, customText || null);
       handoffTextareaDirty = false;
     }
     closeModal();
-    const res = await window.aiHub.sendProjectHandoffNow({ contextId });
+    const res = await window.knitz.sendProjectHandoffNow({ contextId });
     if (res && res.ok) {
       showToast('Handoff prompt and files sent to current AI', 'success');
     } else if (res && res.error) {
@@ -5119,7 +5370,7 @@ function escapeHtml(str) {
       patch.customHandoffText = $('inspect-handoff-textarea').value.trim() || null;
       handoffTextareaDirty = false;
     }
-    await window.aiHub.updateProject($('inspect-context-id').value, patch);
+    await window.knitz.updateProject($('inspect-context-id').value, patch);
     await refreshInspectorHandoffPreview({ forceOverwrite: true });
     showToast('Project details saved', 'success');
   });
@@ -5133,7 +5384,7 @@ function escapeHtml(str) {
       showToast('Handoff prompt copied to clipboard', 'success');
       return;
     }
-    const bundle = await window.aiHub.exportProjectBundle($('inspect-context-id').value);
+    const bundle = await window.knitz.exportProjectBundle($('inspect-context-id').value);
     if (bundle && bundle.markdownBrief) {
       await navigator.clipboard.writeText(bundle.markdownBrief);
       showToast('Handoff prompt copied to clipboard', 'success');
@@ -5144,14 +5395,14 @@ function escapeHtml(str) {
 
   /* ---------- events from the app ---------- */
 
-  window.aiHub.onSnapshot((nextSnap) => {
+  window.knitz.onSnapshot((nextSnap) => {
     snapshot = nextSnap;
     renderAll();
   });
 
-  window.aiHub.onToast((t) => showToast(t.message, t.type));
+  window.knitz.onToast((t) => showToast(t.message, t.type));
 
-  window.aiHub.onLimitAlert((alert) => {
+  window.knitz.onLimitAlert((alert) => {
     pendingLimitAlert = alert;
     limitBannerTitleEl.textContent = `${alert.providerName} says "${alert.accountLabel}" is out of messages`;
     limitBannerDescEl.textContent = 'Switch to your next account and keep going. This one will rest until its messages come back.';
@@ -5159,7 +5410,7 @@ function escapeHtml(str) {
     requestAnimationFrame(syncStageBounds);
   });
 
-  window.aiHub.onAuthChanged(({ accountId, previous, current }) => {
+  window.knitz.onAuthChanged(({ accountId, previous, current }) => {
     const acct = snapshot && snapshot.accounts.find((a) => a.id === accountId);
     // Gemini rides on the Google sign-in, so it is announced as "Google"
     const announced = ['google', ...PROVIDER_IDS.filter((pid) => pid !== 'gemini')];
@@ -5170,12 +5421,12 @@ function escapeHtml(str) {
     }
   });
 
-  window.aiHub.onBrowserAuthState((status) => {
+  window.knitz.onBrowserAuthState((status) => {
     browserAuthStatus = status || { active: false };
     renderAll();
   });
 
-  window.aiHub.onViewLoading((state) => {
+  window.knitz.onViewLoading((state) => {
     if (state && state.error) {
       stageSpinnerEl.classList.add('hidden');
       stageStatusTextEl.textContent = `${state.error.title}: ${state.error.message}`;
@@ -5188,14 +5439,14 @@ function escapeHtml(str) {
     }
   });
 
-  if (window.aiHub.onHandoffState) {
-    window.aiHub.onHandoffState((state) => {
+  if (window.knitz.onHandoffState) {
+    window.knitz.onHandoffState((state) => {
       setHandoffState(state);
     });
   }
 
-  if (window.aiHub.onConnectivityState) {
-    window.aiHub.onConnectivityState((state) => {
+  if (window.knitz.onConnectivityState) {
+    window.knitz.onConnectivityState((state) => {
       connectivityState = state || { online: true, activeViewError: null, popupError: null };
       if (!connectivityState.activeViewError && !connectivityState.popupError && connectivityState.online) {
         dismissedConnectivityKey = '';
@@ -5211,8 +5462,8 @@ function escapeHtml(str) {
     if (online && dismissedConnectivityKey === 'offline') {
       dismissedConnectivityKey = '';
     }
-    if (window.aiHub.reportNetworkStatus) {
-      window.aiHub.reportNetworkStatus(online);
+    if (window.knitz.reportNetworkStatus) {
+      window.knitz.reportNetworkStatus(online);
     }
     renderConnectivityBanner();
     requestAnimationFrame(syncStageBounds);
@@ -5220,8 +5471,8 @@ function escapeHtml(str) {
   window.addEventListener('online', handleBrowserOnlineChange);
   window.addEventListener('offline', handleBrowserOnlineChange);
 
-  if (window.aiHub.onSsoBatchState) {
-    window.aiHub.onSsoBatchState((state) => {
+  if (window.knitz.onSsoBatchState) {
+    window.knitz.onSsoBatchState((state) => {
       ssoBatchState = state || { active: false };
       renderSsoBatchBanner();
       renderAccounts();
@@ -5251,7 +5502,7 @@ function escapeHtml(str) {
     const clamped = Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, Math.round(px)));
     document.documentElement.style.setProperty('--sidebar-width', `${clamped}px`);
     if (persist) {
-      try { localStorage.setItem('aihub.sidebarWidth', String(clamped)); } catch (_) {}
+      try { localStorage.setItem('knitz.sidebarWidth', String(clamped)); } catch (_) {}
     }
     scheduleBoundsSync();
   }
@@ -5260,19 +5511,19 @@ function escapeHtml(str) {
     const clamped = Math.max(MIN_SPLIT_PCT, Math.min(MAX_SPLIT_PCT, Math.round(pct * 10) / 10));
     stageSplitEl.style.setProperty('--webview-split-pct', `${clamped}%`);
     if (persist) {
-      try { localStorage.setItem('aihub.webviewSplitPct', String(clamped)); } catch (_) {}
+      try { localStorage.setItem('knitz.webviewSplitPct', String(clamped)); } catch (_) {}
     }
     scheduleBoundsSync();
   }
 
   try {
-    const savedSidebar = Number(localStorage.getItem('aihub.sidebarWidth'));
+    const savedSidebar = Number(localStorage.getItem('knitz.sidebarWidth'));
     if (Number.isFinite(savedSidebar) && savedSidebar >= MIN_SIDEBAR_WIDTH && savedSidebar <= MAX_SIDEBAR_WIDTH) {
       sidebarEl.classList.add('resizing');
       applySidebarWidth(savedSidebar, false);
       requestAnimationFrame(() => sidebarEl.classList.remove('resizing'));
     }
-    const savedSplit = Number(localStorage.getItem('aihub.webviewSplitPct'));
+    const savedSplit = Number(localStorage.getItem('knitz.webviewSplitPct'));
     if (Number.isFinite(savedSplit) && savedSplit >= MIN_SPLIT_PCT && savedSplit <= MAX_SPLIT_PCT) {
       applyWebViewSplitPct(savedSplit, false);
     }
@@ -5358,8 +5609,8 @@ function escapeHtml(str) {
   }, 5000);
 
   let lastAgentMsgCount = 0;
-  if (window.aiHub.onAgentState) {
-    window.aiHub.onAgentState((nextAgentState) => {
+  if (window.knitz.onAgentState) {
+    window.knitz.onAgentState((nextAgentState) => {
       const nextCount = (nextAgentState && nextAgentState.messages) ? nextAgentState.messages.length : 0;
       const prevAct = agentState && agentState.activity;
       const nextAct = nextAgentState && nextAgentState.activity;
@@ -5380,8 +5631,8 @@ function escapeHtml(str) {
     });
   }
 
-  if (window.aiHub.onAgentDelta) {
-    window.aiHub.onAgentDelta((delta) => {
+  if (window.knitz.onAgentDelta) {
+    window.knitz.onAgentDelta((delta) => {
       if (typeof delta === 'string' && delta.length > 0) {
         if (delta.startsWith('\u0001RESET\u0001')) agentStreamingText = delta.slice(7);
         else agentStreamingText += delta;
@@ -5390,16 +5641,16 @@ function escapeHtml(str) {
     });
   }
 
-  window.aiHub.getSnapshot().then((initialSnap) => {
+  window.knitz.getSnapshot().then((initialSnap) => {
     snapshot = initialSnap;
     renderAll();
   });
-  window.aiHub.getBrowserAuthStatus().then((status) => {
+  window.knitz.getBrowserAuthStatus().then((status) => {
     browserAuthStatus = status || { active: false };
     renderAll();
   });
-  if (window.aiHub.getConnectivityState) {
-    window.aiHub.getConnectivityState().then((st) => {
+  if (window.knitz.getConnectivityState) {
+    window.knitz.getConnectivityState().then((st) => {
       if (st) {
         connectivityState = { ...connectivityState, ...st, online: Boolean(st.online && navigator.onLine !== false) };
         renderConnectivityBanner();
@@ -5407,11 +5658,15 @@ function escapeHtml(str) {
       }
     }).catch(() => {});
   }
-  if (window.aiHub.agentGetState) {
-    window.aiHub.agentGetState().then((st) => {
+  if (window.knitz.agentGetState) {
+    window.knitz.agentGetState().then((st) => {
       agentState = st;
       agentStateLoaded = true;
-      agentSplitWebView = Boolean(st && st.transport !== 'api');
+      if (activeSidebarTab === 'agent') {
+        switchToAgentChat();
+      } else {
+        agentSplitWebView = false;
+      }
       renderProjectsTab();
       renderAgentUi();
       requestAnimationFrame(syncStageBounds);

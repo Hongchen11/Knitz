@@ -1,4 +1,4 @@
-/* AI Account Hub download site.
+/* Knitz download site.
    Open full-width sections on one 1240px grid. Separation comes from space and
    alternating section tone, not from cards. One accent: the app's blue. */
 
@@ -97,7 +97,30 @@ img { max-width: 100%; height: auto; display: block; }
 figure { margin: 0; min-width: 0; }
 a { color: var(--link); text-underline-offset: 0.2em; text-decoration-thickness: 1px; }
 a:hover { color: var(--link-hover); }
-:where(a, button, summary):focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
+:where(a, button, summary):focus-visible { outline: 2px solid var(--link); outline-offset: 3px; border-radius: 3px; }
+:where(.button, .nav-cta):focus-visible { outline-color: var(--ink); }
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 1000;
+  padding: 10px 16px;
+  background: var(--fill);
+  color: var(--on-fill);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 0 0 6px 0;
+}
+.skip-link:focus,
+.skip-link:focus-visible {
+  position: fixed;
+  left: 12px;
+  top: 12px;
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  color: var(--on-fill);
+}
 
 h1, h2, h3, h4 {
   margin: 0;
@@ -169,6 +192,21 @@ strong { font-weight: 600; }
 .nav-links { display: flex; gap: 28px; margin-left: auto; margin-right: 12px; }
 .nav-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink-muted); font-size: 0.9375rem; text-decoration: none; transition: color 160ms var(--ease); }
 .nav-links a:hover { color: var(--ink); }
+#features, #download, #whats-new, #help { scroll-margin-top: 84px; }
+.nav-toggle {
+  display: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease);
+}
+.nav-toggle:hover { background: var(--bg-tint); }
 .theme-toggle {
   display: inline-grid;
   place-items: center;
@@ -318,7 +356,11 @@ kbd { display: inline-block; min-width: 28px; padding: 4px 7px; border: 1px soli
 .file-package span { margin-top: 2px; color: var(--ink-muted); font-size: 0.8125rem; }
 .file-size { white-space: nowrap; }
 .file-hash { width: 38%; }
+.file-hash .hash { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .file-hash code { font-size: 0.75rem; line-height: 1.5; color: var(--ink-muted); overflow-wrap: anywhere; user-select: all; }
+.copy-hash { min-height: 28px; padding: 2px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); color: var(--ink-muted); font: inherit; font-size: 0.75rem; cursor: pointer; }
+.copy-hash:hover { border-color: var(--ink-muted); color: var(--ink); }
+.copy-hash:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .download-foot { margin-top: 16px; color: var(--ink-muted); font-size: 0.9375rem; }
 
 /* Release notes */
@@ -342,7 +384,11 @@ kbd { display: inline-block; min-width: 28px; padding: 4px 7px; border: 1px soli
 .footer ul { list-style: none; margin: 0; padding: 0; }
 .footer li a { display: inline-flex; align-items: center; min-height: 40px; color: var(--ink-muted); text-decoration: none; transition: color 160ms var(--ease); }
 .footer li a:hover { color: var(--ink); text-decoration: underline; }
-.footer-note { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--rule); color: var(--ink-muted); font-size: 0.8125rem; }
+.footer-bottom { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--rule); }
+.footer-note { color: var(--ink-muted); font-size: 0.8125rem; }
+.back-to-top { display: inline-flex; align-items: center; min-height: 40px; color: var(--ink-muted); text-decoration: none; white-space: nowrap; transition: color 160ms var(--ease); }
+.back-to-top:hover { color: var(--ink); text-decoration: underline; }
+.back-to-top:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* Tablet and below */
 @media (max-width: 1023px) {
@@ -359,8 +405,26 @@ kbd { display: inline-block; min-width: 28px; padding: 4px 7px; border: 1px soli
   .footer-about { grid-column: 1 / -1; }
 }
 @media (max-width: 859px) {
+  .nav-inner { position: relative; }
+  .nav-toggle { display: inline-grid; margin-left: auto; }
   .nav-links { display: none; }
-  .theme-toggle { margin-left: auto; }
+  .nav-links.is-open {
+    display: flex;
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    z-index: 1;
+    flex-direction: column;
+    gap: 0;
+    margin: 0;
+    padding: 8px var(--gutter) 14px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--rule);
+    box-shadow: 0 18px 30px -24px rgb(12 20 40 / 0.35);
+  }
+  .nav-links.is-open a { min-height: 48px; border-top: 1px solid var(--rule); }
+  .theme-toggle { margin-left: 0; }
 }
 @media (max-width: 719px) {
   :root { --gutter: 20px; }
@@ -385,6 +449,7 @@ kbd { display: inline-block; min-width: 28px; padding: 4px 7px; border: 1px soli
   .file-package, .file-hash { grid-column: 1 / -1; }
   .file-hash { width: auto; }
   .footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .footer-bottom { flex-direction: column; align-items: flex-start; gap: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

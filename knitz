@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Launcher for AI Account Hub. See docs/ADVANCED-SETUP.md for usage and CONTRIBUTING.md for development setup.
+# Launcher for Knitz. See docs/ADVANCED-SETUP.md for usage and CONTRIBUTING.md for development setup.
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ELECTRON_BIN="$APP_DIR/.runtime/electron/electron"
-DESKTOP_FILE="$APP_DIR/AI-Account-Hub.desktop"
+DESKTOP_FILE="$APP_DIR/Knitz.desktop"
 
 if [[ "${1:-}" == "--install" ]]; then
   DESKTOP_CONTENT="[Desktop Entry]
 Type=Application
-Name=AI Account Hub
+Name=Knitz
 Comment=Fullscreen multi-account workspace & smart switcher for Claude, ChatGPT, and Gemini
-Exec=\"$APP_DIR/ai-hub\"
+Exec=\"$APP_DIR/knitz\"
 Icon=$APP_DIR/icon.png
 Terminal=false
 StartupNotify=true
@@ -20,13 +20,13 @@ Categories=Utility;Network;Development;
   printf '%s' "$DESKTOP_CONTENT" > "$DESKTOP_FILE"
   chmod +x "$DESKTOP_FILE"
   mkdir -p "$HOME/.local/share/applications"
-  printf '%s' "$DESKTOP_CONTENT" > "$HOME/.local/share/applications/ai-account-hub.desktop"
-  chmod +x "$HOME/.local/share/applications/ai-account-hub.desktop"
+  printf '%s' "$DESKTOP_CONTENT" > "$HOME/.local/share/applications/knitz.desktop"
+  chmod +x "$HOME/.local/share/applications/knitz.desktop"
   if [[ -d "$HOME/Desktop" ]]; then
-    printf '%s' "$DESKTOP_CONTENT" > "$HOME/Desktop/AI-Account-Hub.desktop"
-    chmod +x "$HOME/Desktop/AI-Account-Hub.desktop"
+    printf '%s' "$DESKTOP_CONTENT" > "$HOME/Desktop/Knitz.desktop"
+    chmod +x "$HOME/Desktop/Knitz.desktop"
   fi
-  echo "Installed AI Account Hub to your Linux Applications menu and Desktop!"
+  echo "Installed Knitz to your Linux Applications menu and Desktop!"
   exit 0
 fi
 

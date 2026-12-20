@@ -1,6 +1,6 @@
-# Setting up FreeLLMAPI with AI Account Hub
+# Setting up FreeLLMAPI with Knitz
 
-FreeLLMAPI is a unified inference gateway that provides an OpenAI-compatible API for various LLMs. You can use it as a custom API transport for the AI Account Hub Agent.
+FreeLLMAPI is a unified inference gateway that provides an OpenAI-compatible API for various LLMs. You can use it as a custom API transport for the Knitz Agent.
 
 ## Before You Begin
 
@@ -8,7 +8,7 @@ FreeLLMAPI is a unified inference gateway that provides an OpenAI-compatible API
 
 ## How It Works
 
-FreeLLMAPI acts as a gateway/proxy that connects to various LLM providers (Claude, GPT, Gemini, etc.) through a single OpenAI-compatible API interface. AI Account Hub uses its built-in OpenAI-compatible client to communicate with your FreeLLMAPI gateway.
+FreeLLMAPI acts as a gateway/proxy that connects to various LLM providers (Claude, GPT, Gemini, etc.) through a single OpenAI-compatible API interface. Knitz uses its built-in OpenAI-compatible client to communicate with your FreeLLMAPI gateway.
 
 ## Setup Steps
 
@@ -17,7 +17,7 @@ FreeLLMAPI acts as a gateway/proxy that connects to various LLM providers (Claud
    - Get your **API key** from your FreeLLMAPI dashboard or configuration.
 
 2. **Configure the Agent API**:
-   - Open **AI Account Hub**.
+   - Open **Knitz**.
    - Switch to the **Agent** tab in the sidebar.
    - Open the Agent API settings (Configure API).
    - Select **FreeLLMAPI (OpenAI-compatible gateway)** from the **Provider preset** dropdown.
@@ -26,7 +26,7 @@ FreeLLMAPI acts as a gateway/proxy that connects to various LLM providers (Claud
    - Click **Fetch models** to load available models from your gateway, or type a model ID manually.
 
 3. **Test and save**:
-   - Click **Test connection** to verify that AI Account Hub can reach your gateway.
+   - Click **Test connection** to verify that Knitz can reach your gateway.
    - Click **Save & use API**.
 
 4. **Start chatting**:
@@ -70,7 +70,7 @@ For advanced users configuring FreeLLMAPI manually:
 ## Browser-Based AI (Alternative)
 
 If you prefer browser-based AI (Claude.ai, ChatGPT, etc.) instead of API-based:
-- Use the regular account system in AI Account Hub
+- Use the regular account system in Knitz
 - Add accounts through the Accounts panel
 - Switch between browser accounts using the provider hotkeys (Alt+1, Alt+2, etc.)
 

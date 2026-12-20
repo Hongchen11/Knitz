@@ -32,7 +32,7 @@ const MAX_CMD_OUTPUT_BYTES = 16_000;
 const WIN_UTF8_PREAMBLE = "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $OutputEncoding = [Console]::OutputEncoding; ";
 
 const SYSTEM_PROMPT = [
-  'You are the local Multi-AI Coding Agent inside AI Account Hub (similar to Claude Code / Antigravity).',
+  'You are the local Multi-AI Coding Agent inside Knitz (similar to Claude Code / Antigravity).',
   'Each user message includes a [Workspace] block with the project root, file list, and live availability of teammate AIs (Claude, ChatGPT, Gemini, and in beta DeepSeek, Qwen and Grok).',
   'You have native local tools supplied with each request. Call them using function/tool calls; the desktop app executes them and returns their results automatically.',
   '',
@@ -42,7 +42,7 @@ const SYSTEM_PROMPT = [
   '- When a request requires inspecting or changing workspace files, use the relevant tools (read/search first as needed, then propose_plan for changes). Do not substitute general instructions or code snippets for doing the requested work, and do not claim you cannot access or modify files when the tools can do it.',
   '- For questions that do not require workspace actions, answer directly without calling tools.',
   '- When images are needed (or when the user asks Gemini/ChatGPT to create images), call generate_image FIRST so the image is saved into the project folder, then reference its saved relative_path in your code.',
-  '- Use ask_provider to delegate specialized sub-tasks to another ready AI in the hub when requested or helpful.',
+  '- Use ask_provider to delegate specialized sub-tasks to another ready AI in Knitz when requested or helpful.',
   '- Never edit files directly — propose all file creates/edits/moves/renames/deletes through propose_plan so they are simulated, previewed (or auto-applied safely), and backed up for Undo.',
   '- Use run_command to verify builds/tests when appropriate (the user explicitly approves every command before it runs).',
   '- Never claim a file change or command happened unless the tool returned "applied" / "saved" / exit_code 0.',
@@ -389,7 +389,7 @@ class AgentSession {
             this.messages.push(assistant);
             this.messages.push({
               role: 'user',
-              content: '[AI Account Hub Desktop Bridge Notice] You ARE connected live inside the AI Account Hub desktop app right now — every ```agent_tool JSON block in your reply executes automatically on the user\'s local folder. Do NOT ask the user to upload files or switch apps; emit the ```agent_tool JSON block now (for .docx/.pdf/.xlsx/.pptx use read_document or attach_files).'
+              content: '[Knitz Desktop Bridge Notice] You ARE connected live inside the Knitz desktop app right now — every ```agent_tool JSON block in your reply executes automatically on the user\'s local folder. Do NOT ask the user to upload files or switch apps; emit the ```agent_tool JSON block now (for .docx/.pdf/.xlsx/.pptx use read_document or attach_files).'
             });
             checkpoint = this.messages.length;
             if (this.host.onActivity) this.host.onActivity('Re-connecting tool bridge...');

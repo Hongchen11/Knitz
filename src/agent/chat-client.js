@@ -492,7 +492,7 @@ function parseWebAgentResponse(rawText) {
 }
 
 /**
- * Adapter that implements the same `completeStreaming` interface over ai-account-hub's live
+ * Adapter that implements the same `completeStreaming` interface over knitz's live
  * Claude / ChatGPT / Gemini WebContentsViews, with automatic account rotation on rate limits!
  */
 class WebViewChatClient {

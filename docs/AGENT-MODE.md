@@ -1,12 +1,16 @@
 # Let the AI work on a folder (Agent)
 
+> **Use at your own risk.** Knitz is provided as is, without warranty. Read the [disclaimer](../DISCLAIMER.md).
+
+> **Check every change.** The AI can change files in the folder you choose. Review each change before you accept it and keep a backup of important files.
+
 The **Agent** lets Claude, ChatGPT or Gemini read the files in one folder on your computer and change them for you. You see every change before it is saved, and you can undo it.
 
 The AI can only touch files inside the folder you choose. Nothing else on your computer.
 
 ## Step 1: Choose a folder
 
-1. Click the **Agent** tab on the left, next to **Projects**.
+1. Click the **Agent** tab on the left, next to **Projects**. This opens **Agent chat** automatically.
 2. Click **Choose a folder** and pick a folder on your computer.
 
 <img src="images/agent-1-choose-folder.png" width="850" alt="The Agent tab open on the left. Under Your folders it says No folders yet, and the Choose a folder button is inside a red box">
@@ -94,7 +98,7 @@ Move your mouse over a message you sent in Agent chat:
 - **The Agent does not react to my chat.** Check the button at the top right. If it says **Agent paused**, click it.
 - **I can't type in Agent chat.** Choose a folder on the left first, then click **New chat**.
 - **The folder says "Missing".** The folder was moved or deleted. Click **⋮** next to it and choose **Remove from list**, then choose the folder again.
-- **It still doesn't work.** [Tell us what happened](https://github.com/hubforge-labs/ai-account-hub/issues/new?template=bug_report.yml). A screenshot helps.
+- **It still doesn't work.** [Tell us what happened](https://github.com/hubforge-labs/Knitz/issues/new?template=bug_report.yml). A screenshot helps.
 
 ---
 

@@ -46,7 +46,7 @@ jobs:
 
       - name: Check Linux launcher syntax
         if: runner.os == 'Linux'
-        run: bash -n ai-hub
+        run: bash -n knitz
 
       - name: Bundle the sandboxed AI-view preload
         run: npm run build:preload
