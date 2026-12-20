@@ -2,6 +2,8 @@
 
 const { before, test } = require('node:test');
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 
 let fileRow;
 
@@ -37,4 +39,12 @@ test('the copy label escapes the asset name', () => {
     asset: { ...asset, name: 'setup"<&>.exe' },
   });
   assert.match(html, /aria-label="Copy SHA-256 checksum for setup&quot;&lt;&amp;&gt;\.exe"/);
+});
+
+test('the footer links back to the top', () => {
+  const html = readFileSync(join(__dirname, '..', 'site', 'index.html'), 'utf8');
+  assert.match(
+    html,
+    /<footer[\s\S]*<a class="back-to-top" href="#top">Back to top<\/a>[\s\S]*<\/footer>/
+  );
 });
