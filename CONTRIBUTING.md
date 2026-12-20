@@ -1,4 +1,4 @@
-# Contributing to AI Account Hub
+# Contributing to Knitz
 
 This guide covers setup, conventions, testing, and submitting a pull request.
 
@@ -24,7 +24,7 @@ Follow the [Code of Conduct](CODE_OF_CONDUCT.md) in all issues, pull requests, a
 
 ## License
 
-AI Account Hub is licensed under [GPL-3.0-only](LICENSE). By submitting a pull request, you agree that your contribution is licensed under the same license.
+Knitz is licensed under [GPL-3.0-only](LICENSE). By submitting a pull request, you agree that your contribution is licensed under the same license.
 
 ## Getting Started
 
@@ -36,9 +36,9 @@ AI Account Hub is licensed under [GPL-3.0-only](LICENSE). By submitting a pull r
 ### Fork and Clone
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/ai-account-hub.git
-cd ai-account-hub
-git remote add upstream https://github.com/hubforge-labs/ai-account-hub.git
+git clone https://github.com/YOUR_USERNAME/knitz.git
+cd knitz
+git remote add upstream https://github.com/hubforge-labs/Knitz.git
 ```
 
 New to Git or GitHub? Video walkthrough: [How to contribute on GitHub (YouTube)](https://youtu.be/WldXhauP024?si=9u5wErqvnz9ZZRAv).
@@ -61,7 +61,7 @@ Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
 npm start
 ```
 
-On Linux, you can also run `./ai-hub`. For data folders and other options, see [Advanced setup](docs/ADVANCED-SETUP.md).
+On Linux, you can also run `./knitz`. For data folders and other options, see [Advanced setup](docs/ADVANCED-SETUP.md).
 
 `npm start` first runs `npm run build:preload`, which bundles `src/preload-ai.js` into `src/generated/` (git-ignored). The AI views load that bundle with the Chromium sandbox on. If you start Electron another way and the bundle is missing, the app warns and runs the AI views without the sandbox. Run `npm run build:preload` after changing `preload-ai.js` or anything it imports.
 
@@ -106,8 +106,8 @@ flowchart LR
 ## Project Structure
 
 ```text
-ai-account-hub/
-├── ai-hub                    # Linux launcher script and .desktop installer
+knitz/
+├── knitz                     # Linux launcher script and .desktop installer
 ├── package.json              # Scripts, dependencies, and electron-builder config
 ├── icon.png                  # Application icon
 ├── docs/                     # User guides; docs/images/ holds their pictures
@@ -172,7 +172,7 @@ Key rules:
 - Keep IPC and window management in `src/main.js`, state and rotation logic in `src/store.js`, shared context storage in `src/context-engine.js`, and handoff text building in `src/handoff/`.
 - Every `document.getElementById('...')` in `src/ui/renderer.js` must match an `id="..."` in `src/ui/index.html`.
 - Keep file paths, process checks, and browser lookup cross-platform (Windows, Linux, and macOS).
-- Register IPC handlers through the guarded `ipc` object in `registerIpcHandlers()`, never `ipcMain` directly. Name channels `hub:*` or `agent:*` for the shell UI and `ai-view:*` for the AI views; `src/ipc-guard.js` enforces who may call each.
+- Register IPC handlers through the guarded `ipc` object in `registerIpcHandlers()`, never `ipcMain` directly. Name channels `knitz:*` or `agent:*` for the shell UI and `ai-view:*` for the AI views; `src/ipc-guard.js` enforces who may call each.
 - `preload-ai.js` and everything it imports must not require Node built-ins (`fs`, `path`, ...): it runs in the Chromium sandbox. `test/security.test.js` checks this.
 
 ## Running Tests
@@ -268,13 +268,13 @@ git commit -m "update"
 ## Submitting a Pull Request
 
 1. Push your branch to your fork: `git push origin feat/your-feature`
-2. Open a Pull Request against `hubforge-labs/ai-account-hub:main`.
+2. Open a Pull Request against `hubforge-labs/Knitz:main`.
 3. Fill in **Type**, **Changes**, and **Checklist** in the PR template, and add `Closes #<issue-number>` if it resolves an issue.
 4. Confirm CI passes on Ubuntu and Windows.
 5. If you changed something users see, update the docs: `README.md` for the short overview, `docs/HOW-TO-USE.md` for steps and shortcuts, `docs/CONTINUE-YOUR-WORK.md` for Projects, `docs/AGENT-MODE.md` for the agent, `docs/ADVANCED-SETUP.md` for technical install steps, `site/index.html` for the download site. Keep the user guides in simple English. If the change shows in a picture, remake the pictures (see [Running tests](#running-tests)) and look over them before you commit them. If you work on Linux or macOS, ask someone to click through the change on Windows too: CI runs the tests on Windows, but it cannot check how the app looks or behaves there.
 
 ## Good First Issues
 
-Browse [open issues](https://github.com/hubforge-labs/ai-account-hub/issues) tagged `good first issue`, `documentation`, or `help wanted`. Comment on an issue before starting so work is not duplicated.
+Browse [open issues](https://github.com/hubforge-labs/Knitz/issues) tagged `good first issue`, `documentation`, or `help wanted`. Comment on an issue before starting so work is not duplicated.
 
-For questions, [report a bug](https://github.com/hubforge-labs/ai-account-hub/issues/new?template=bug_report.yml) or [request a feature](https://github.com/hubforge-labs/ai-account-hub/issues/new?template=feature_request.yml).
+For questions, [report a bug](https://github.com/hubforge-labs/Knitz/issues/new?template=bug_report.yml) or [request a feature](https://github.com/hubforge-labs/Knitz/issues/new?template=feature_request.yml).

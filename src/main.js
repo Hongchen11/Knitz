@@ -111,7 +111,7 @@ const IS_TEST_SMOKE = process.argv.includes('--smoke-test');
 const CLI_DATA_DIR_ARG = process.argv.find((a) => a.startsWith('--data-dir='));
 const DATA_DIR = CLI_DATA_DIR_ARG
   ? CLI_DATA_DIR_ARG.slice('--data-dir='.length)
-  : (process.env.AI_HUB_DATA_DIR || path.join(app.getPath('appData'), 'ai-account-hub'));
+  : (process.env.KNITZ_DATA_DIR || path.join(app.getPath('appData'), 'knitz'));
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 app.setPath('userData', path.join(DATA_DIR, 'chromium-data'));
@@ -145,7 +145,7 @@ const viewPool = new Map();
 // guard so only these pages may use ai-view:* channels, and only for their own account.
 const aiViewBindings = new Map();
 const SHELL_PAGE_PATH = path.join(__dirname, 'ui', 'index.html');
-const GITHUB_RELEASES_URL = 'https://github.com/hubforge-labs/ai-account-hub/releases/latest';
+const GITHUB_RELEASES_URL = 'https://github.com/hubforge-labs/Knitz/releases/latest';
 let appUpdateStatus = { available: false, state: 'hidden' };
 let packagedUpdater = null;
 let packagedUpdateInfo = null;
@@ -163,7 +163,7 @@ function bindAiWebContents(webContents, accountId, providerId) {
 function publishAppUpdateStatus(status) {
   appUpdateStatus = { ...appUpdateStatus, ...status };
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('hub:app-update-status', appUpdateStatus);
+    mainWindow.webContents.send('knitz:app-update-status', appUpdateStatus);
   }
 }
 
@@ -320,7 +320,7 @@ function getPageHealthSnapshot() {
 }
 
 function broadcastPageHealth() {
-  broadcast('hub:page-health', getPageHealthSnapshot());
+  broadcast('knitz:page-health', getPageHealthSnapshot());
 }
 let activeViewKey = null;
 
@@ -352,12 +352,12 @@ let ssoBatchRunner = {
 
 function broadcastSsoBatchState() {
   if (!ssoBatchRunner.active) {
-    broadcast('hub:sso-batch-state', { active: false });
+    broadcast('knitz:sso-batch-state', { active: false });
     return;
   }
   const step = ssoBatchRunner.steps[ssoBatchRunner.index] || null;
   const acct = step && store ? store.getAccountById(step.accountId) : null;
-  broadcast('hub:sso-batch-state', {
+  broadcast('knitz:sso-batch-state', {
     active: true,
     stepNumber: Math.min(ssoBatchRunner.steps.length, ssoBatchRunner.index + 1),
     totalSteps: ssoBatchRunner.steps.length,
@@ -583,11 +583,11 @@ function syncAllViewsContextMeta() {
 function broadcastSnapshot() {
   if (!store) return;
   syncAllViewsContextMeta();
-  broadcast('hub:snapshot', store.getSnapshot());
+  broadcast('knitz:snapshot', store.getSnapshot());
 }
 
 function sendToast(message, type = 'info') {
-  broadcast('hub:toast', { message, type, timestamp: Date.now() });
+  broadcast('knitz:toast', { message, type, timestamp: Date.now() });
 }
 
 function broadcastHandoffState(state) {
@@ -608,7 +608,7 @@ function broadcastHandoffState(state) {
         accountId: null,
         hideWebView: false
       };
-  broadcast('hub:handoff-state', payload);
+  broadcast('knitz:handoff-state', payload);
 }
 
 function isSystemOnline() {
@@ -633,7 +633,7 @@ function getConnectivitySnapshot() {
 }
 
 function broadcastConnectivityState() {
-  broadcast('hub:connectivity-state', getConnectivitySnapshot());
+  broadcast('knitz:connectivity-state', getConnectivitySnapshot());
 }
 
 function pauseSsoBatchForConnectivity(accountId, providerId, reason) {
@@ -776,7 +776,7 @@ async function refreshAccountAuthStatus(accountId) {
           sendAccountConfigToView(entry.view.webContents, store.getAccountById(accountId), entry.providerId);
         }
       }
-      broadcast('hub:auth-changed', {
+      broadcast('knitz:auth-changed', {
         accountId,
         previous: prev,
         current: next
@@ -826,7 +826,7 @@ async function startBrowserSignIn({ accountId, targetProvider = null, mode = 'al
       : (acct.firefoxProfile || findDefaultReleaseFirefoxProfile() || null))
     : null;
 
-  // Exit fullscreen temporarily so the Firefox window opens visibly above the hub
+  // Exit fullscreen temporarily so the Firefox window opens visibly above Knitz
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (!browserAuth.isRunning()) {
       restoreFullscreenAfterAuth = mainWindow.isFullScreen();
@@ -1222,7 +1222,7 @@ function attachLoadFailurePage(webContents, providerId, { viewKey = null, accoun
     });
 
     if (!isPopup && activeViewKey === viewKey) {
-      broadcast('hub:view-loading', {
+      broadcast('knitz:view-loading', {
         loading: false,
         url: targetUrl,
         error: payload
@@ -1337,13 +1337,13 @@ function getOrCreateView(providerId, account, initialUrl = null) {
 
   const liveInitialAcct = store.getAccountById(account.id) || account;
   const buildPreloadArgs = (acctSnap) => [
-    `--ai-hub-account-id=${acctSnap.id}`,
-    `--ai-hub-provider-id=${providerId}`,
-    `--ai-hub-account-email=${acctSnap.email || ''}`,
-    `--ai-hub-has-google-sso=${acctSnap.authStatus && acctSnap.authStatus.google ? '1' : '0'}`,
-    `--ai-hub-autoconnect-sso=${store.state.preferences.autoConnectSso !== false ? '1' : '0'}`,
-    `--ai-hub-collapse-ai-sidebar=${store.state.preferences.collapseAiSidebarByDefault !== false ? '1' : '0'}`,
-    `--ai-hub-disable-ai-memory=${isMemoryIsolationEnabled() ? '1' : '0'}`
+    `--knitz-account-id=${acctSnap.id}`,
+    `--knitz-provider-id=${providerId}`,
+    `--knitz-account-email=${acctSnap.email || ''}`,
+    `--knitz-has-google-sso=${acctSnap.authStatus && acctSnap.authStatus.google ? '1' : '0'}`,
+    `--knitz-autoconnect-sso=${store.state.preferences.autoConnectSso !== false ? '1' : '0'}`,
+    `--knitz-collapse-ai-sidebar=${store.state.preferences.collapseAiSidebarByDefault !== false ? '1' : '0'}`,
+    `--knitz-disable-ai-memory=${isMemoryIsolationEnabled() ? '1' : '0'}`
   ];
 
   const view = new WebContentsView({
@@ -1539,7 +1539,7 @@ function getOrCreateView(providerId, account, initialUrl = null) {
   view.webContents.on('did-start-loading', () => {
     readyWebContentsIds.delete(view.webContents.id);
     if (activeViewKey === key) {
-      broadcast('hub:view-loading', { loading: true, url: view.webContents.getURL() });
+      broadcast('knitz:view-loading', { loading: true, url: view.webContents.getURL() });
     }
   });
 
@@ -1571,7 +1571,7 @@ function getOrCreateView(providerId, account, initialUrl = null) {
     syncViewContextMeta(view.webContents, providerId, account.id);
     refreshAccountAuthStatus(account.id);
     if (activeViewKey === key) {
-      broadcast('hub:view-loading', {
+      broadcast('knitz:view-loading', {
         loading: false,
         url: curUrl,
         canGoBack: view.webContents.navigationHistory
@@ -1787,7 +1787,7 @@ function showActiveProviderAccount({ initialUrl = null } = {}) {
     ensureActiveSurfaceFocused();
   });
 
-  broadcast('hub:view-loading', {
+  broadcast('knitz:view-loading', {
     loading: entry.view.webContents.isLoading(),
     url: entry.view.webContents.getURL() || initialUrl || getProviderUrlForAccount(providerId, account),
     error: viewConnectivityErrors.get(nextKey) || null
@@ -1971,7 +1971,7 @@ async function injectAndContinueOnView({
   accountId,
   userPrompt = '',
   resumeInterrupted = true,
-  badgeLabel = 'AI Hub: continuing from previous account',
+  badgeLabel = 'Knitz: continuing from previous account',
   settleDelayMs = 0
 } = {}) {
   if (!isProjectActive() || !providerId || !accountId) {
@@ -2190,7 +2190,7 @@ function handleDetectedRateLimit({ accountId, providerId, bannerText, pendingCom
             providerId,
             accountId: nextAcct.id,
             resumeInterrupted: true,
-            badgeLabel: `AI Hub: continuing from ${acct.label}`,
+            badgeLabel: `Knitz: continuing from ${acct.label}`,
             settleDelayMs: 450
           }).then((res) => {
             if (res && res.ok) {
@@ -2212,7 +2212,7 @@ function handleDetectedRateLimit({ accountId, providerId, bannerText, pendingCom
       broadcastSnapshot();
     }
   } else {
-    broadcast('hub:limit-alert', {
+    broadcast('knitz:limit-alert', {
       accountId,
       accountLabel: acct.label,
       providerId,
@@ -2255,7 +2255,7 @@ function initBrowserAuthManager() {
       broadcastSnapshot();
     },
     onStateChange: (status) => {
-      broadcast('hub:browser-auth-state', status);
+      broadcast('knitz:browser-auth-state', status);
       if (!status.active && mainWindow && !mainWindow.isDestroyed()) {
         if (restoreFullscreenAfterAuth) {
           restoreFullscreenAfterAuth = false;
@@ -2277,13 +2277,13 @@ async function confirmFirefoxGoogleImport(accountCount) {
     noLink: true,
     title: 'Use your Firefox Google sign-in?',
     message: 'Copy your Google sign-in from Firefox?',
-    detail: `Firefox is signed in to Google. AI Account Hub can copy the google.com sign-in cookies from your default Firefox profile into ${accountCount === 1 ? '1 account' : `${accountCount} accounts`} that are not signed in to Google yet. Only google.com cookies are copied, and nothing is sent anywhere.`
+    detail: `Firefox is signed in to Google. Knitz can copy the google.com sign-in cookies from your default Firefox profile into ${accountCount === 1 ? '1 account' : `${accountCount} accounts`} that are not signed in to Google yet. Only google.com cookies are copied, and nothing is sent anywhere.`
   });
   return response === 0;
 }
 
 function registerIpcHandlers() {
-  // Every channel below goes through the sender guard: hub:* and agent:* only from the shell UI,
+  // Every channel below goes through the sender guard: knitz:* and agent:* only from the shell UI,
   // ai-view:* only from a known AI view, for its own account. See src/ipc-guard.js.
   const ipc = createGuardedIpc(ipcMain, {
     getShellWebContentsId: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.id : null),
@@ -2291,18 +2291,18 @@ function registerIpcHandlers() {
     getAiViewBinding: (webContentsId) => aiViewBindings.get(webContentsId) || null
   });
 
-  ipc.handle('hub:get-snapshot', () => store.getSnapshot());
-  ipc.handle('hub:get-app-update-status', () => appUpdateStatus);
-  ipc.handle('hub:run-app-update', () => runAppUpdate());
+  ipc.handle('knitz:get-snapshot', () => store.getSnapshot());
+  ipc.handle('knitz:get-app-update-status', () => appUpdateStatus);
+  ipc.handle('knitz:run-app-update', () => runAppUpdate());
 
-  ipc.handle('hub:get-page-health', () => getPageHealthSnapshot());
+  ipc.handle('knitz:get-page-health', () => getPageHealthSnapshot());
 
-  ipc.handle('hub:select-provider', (_e, providerId) => {
+  ipc.handle('knitz:select-provider', (_e, providerId) => {
     switchProviderAndShow(providerId);
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:select-account', (_e, { accountId, providerId }) => {
+  ipc.handle('knitz:select-account', (_e, { accountId, providerId }) => {
     const pid = providerId || store.getActiveProvider();
     store.setActiveAccount(accountId, pid);
     if (pid === store.getActiveProvider()) {
@@ -2312,11 +2312,11 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:switch-next-available', (_e, options = {}) => {
+  ipc.handle('knitz:switch-next-available', (_e, options = {}) => {
     return performSmartSwitch(options);
   });
 
-  ipc.handle('hub:mark-cooldown', (_e, { accountId, providerId, durationHours, resetText, reason }) => {
+  ipc.handle('knitz:mark-cooldown', (_e, { accountId, providerId, durationHours, resetText, reason }) => {
     const pid = providerId || store.getActiveProvider();
     const aid = accountId || store.getActiveAccount(pid)?.id;
     const acct = aid ? store.getAccountById(aid) : null;
@@ -2327,7 +2327,7 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:clear-cooldown', (_e, { accountId, providerId, resetWindowUsage = false }) => {
+  ipc.handle('knitz:clear-cooldown', (_e, { accountId, providerId, resetWindowUsage = false }) => {
     const pid = providerId || store.getActiveProvider();
     if (accountId) {
       store.clearCooldown(accountId, pid, { resetWindowUsage, byUser: true });
@@ -2336,7 +2336,7 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:add-account', async (_e, { label, email, source = 'manual', openGoogleSso = false, browserId = null, reuseUntouchedFirst = false } = {}) => {
+  ipc.handle('knitz:add-account', async (_e, { label, email, source = 'manual', openGoogleSso = false, browserId = null, reuseUntouchedFirst = false } = {}) => {
     let account = null;
     let created = false;
     // A brand-new install starts with an empty "Account 1": use it instead of adding "Account 2"
@@ -2361,7 +2361,7 @@ function registerIpcHandlers() {
     return { account, created, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:add-bulk-accounts', (_e, rawText) => {
+  ipc.handle('knitz:add-bulk-accounts', (_e, rawText) => {
     const idsBefore = store.getAccounts().map((a) => a.id);
     const { added, skippedCount } = store.addBulkAccounts(rawText, { source: 'bulk' });
     // The empty starter "Account 1" is dropped when real accounts come in: close its page too
@@ -2379,7 +2379,7 @@ function registerIpcHandlers() {
     return { addedCount: added.length, skippedCount, added, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:update-account', (_e, { accountId, patch }) => {
+  ipc.handle('knitz:update-account', (_e, { accountId, patch }) => {
     const acct = store.updateAccount(accountId, patch);
     if (acct) {
       for (const entry of viewPool.values()) {
@@ -2393,7 +2393,7 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:remove-account', async (_e, accountId) => {
+  ipc.handle('knitz:remove-account', async (_e, accountId) => {
     const acct = store.getAccountById(accountId);
     if (!acct) return store.getSnapshot();
     if (browserAuth && browserAuth.getActiveStatus().accountId === accountId) {
@@ -2415,7 +2415,7 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:open-google-signin', async (_e, payload) => {
+  ipc.handle('knitz:open-google-signin', async (_e, payload) => {
     const accountId = typeof payload === 'string' ? payload : payload?.accountId;
     const mode = (typeof payload === 'object' && payload?.mode) ? payload.mode : 'all';
     const browserId = (typeof payload === 'object' && payload?.browserId) ? payload.browserId : null;
@@ -2436,7 +2436,7 @@ function registerIpcHandlers() {
   });
 
   // Email sign-in happens right inside the app: just open the AI's own login page
-  ipc.handle('hub:open-login-page', (_e, { accountId } = {}) => {
+  ipc.handle('knitz:open-login-page', (_e, { accountId } = {}) => {
     const pid = store.getActiveProvider();
     const acct = store.getAccountById(accountId) || store.getActiveAccount(pid);
     if (!acct) return store.getSnapshot();
@@ -2446,7 +2446,7 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:list-browsers', () => {
+  ipc.handle('knitz:list-browsers', () => {
     const browsers = detectInstalledBrowsers({ force: true }).map((b) => ({
       id: b.id,
       name: b.name,
@@ -2465,7 +2465,7 @@ function registerIpcHandlers() {
     };
   });
 
-  ipc.handle('hub:new-chat', () => {
+  ipc.handle('knitz:new-chat', () => {
     // In a saved project, keep the project. Otherwise start with a clean memory.
     if (contextEngine && contextEngine.state.activeMode !== 'project') {
       contextEngine.activateEphemeralSession({ resetEphemeral: true });
@@ -2483,18 +2483,18 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:finish-browser-signin', async () => {
+  ipc.handle('knitz:finish-browser-signin', async () => {
     if (browserAuth) {
       await browserAuth.finishActiveSignIn({ closeBrowser: true });
     }
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:get-browser-auth-status', () => {
+  ipc.handle('knitz:get-browser-auth-status', () => {
     return browserAuth ? browserAuth.getActiveStatus() : { active: false };
   });
 
-  ipc.handle('hub:list-firefox-profiles', async () => {
+  ipc.handle('knitz:list-firefox-profiles', async () => {
     lastFirefoxProfilesCache = await listFirefoxProfiles();
     return lastFirefoxProfilesCache.map((p) => ({
       key: p.key,
@@ -2518,7 +2518,7 @@ function registerIpcHandlers() {
     }));
   });
 
-  ipc.handle('hub:use-firefox-profile', async (_e, { accountId, profileKey, action = 'open', targetProvider = null, mode = 'all' } = {}) => {
+  ipc.handle('knitz:use-firefox-profile', async (_e, { accountId, profileKey, action = 'open', targetProvider = null, mode = 'all' } = {}) => {
     const pid = targetProvider || store.getActiveProvider();
     const acct = store.getAccountById(accountId) || store.getActiveAccount(pid);
     if (!acct) return { ok: false, snapshot: store.getSnapshot() };
@@ -2618,7 +2618,7 @@ function registerIpcHandlers() {
     };
   });
 
-  ipc.handle('hub:import-firefox-profiles', async (_e, selectedKeys = null) => {
+  ipc.handle('knitz:import-firefox-profiles', async (_e, selectedKeys = null) => {
     if (lastFirefoxProfilesCache.length === 0) {
       lastFirefoxProfilesCache = await listFirefoxProfiles();
     }
@@ -2679,7 +2679,7 @@ function registerIpcHandlers() {
     };
   });
 
-  ipc.handle('hub:update-preferences', (_e, patch) => {
+  ipc.handle('knitz:update-preferences', (_e, patch) => {
     const prevDisableMemory = isMemoryIsolationEnabled();
     store.updatePreferences(patch);
     const nextDisableMemory = isMemoryIsolationEnabled();
@@ -2704,13 +2704,13 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:update-provider-settings', (_e, { providerId, patch }) => {
+  ipc.handle('knitz:update-provider-settings', (_e, { providerId, patch }) => {
     store.updateProviderSettings(providerId, patch);
     broadcastSnapshot();
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:navigate-view', (_e, action) => {
+  ipc.handle('knitz:navigate-view', (_e, action) => {
     if (!activeViewKey || !viewPool.has(activeViewKey)) return;
     const { view, providerId, accountId } = viewPool.get(activeViewKey);
     const wc = view.webContents;
@@ -2736,11 +2736,11 @@ function registerIpcHandlers() {
     }
   });
 
-  ipc.handle('hub:get-connectivity-state', () => {
+  ipc.handle('knitz:get-connectivity-state', () => {
     return getConnectivitySnapshot();
   });
 
-  ipc.handle('hub:retry-active-view', () => {
+  ipc.handle('knitz:retry-active-view', () => {
     if (ssoBatchRunner.active && ssoBatchRunner.pausedReason) {
       runCurrentSsoBatchStep();
       return { ok: true, retriedSso: true };
@@ -2761,14 +2761,14 @@ function registerIpcHandlers() {
     return { ok: true };
   });
 
-  ipc.handle('hub:dismiss-connectivity-error', () => {
+  ipc.handle('knitz:dismiss-connectivity-error', () => {
     if (activeViewKey) viewConnectivityErrors.delete(activeViewKey);
     popupConnectivityError = null;
     broadcastConnectivityState();
     return getConnectivitySnapshot();
   });
 
-  ipc.on('hub:network-status-changed', (_e, { online } = {}) => {
+  ipc.on('knitz:network-status-changed', (_e, { online } = {}) => {
     if (typeof online !== 'boolean') return;
     const prev = getEffectiveOnline();
     rendererOnline = online;
@@ -2826,7 +2826,7 @@ function registerIpcHandlers() {
     });
   });
 
-  ipc.handle('hub:set-layout-metrics', (_e, metrics) => {
+  ipc.handle('knitz:set-layout-metrics', (_e, metrics) => {
     if (metrics && typeof metrics === 'object') {
       layoutMetrics = { ...layoutMetrics, ...sanitizeLayoutMetrics(metrics) };
       applyActiveViewBounds();
@@ -2834,7 +2834,7 @@ function registerIpcHandlers() {
     return true;
   });
 
-  ipc.handle('hub:window-control', (_e, action) => {
+  ipc.handle('knitz:window-control', (_e, action) => {
     if (!mainWindow || mainWindow.isDestroyed()) return false;
     if (action === 'toggle-fullscreen') {
       const next = !mainWindow.isFullScreen();
@@ -2898,7 +2898,7 @@ function registerIpcHandlers() {
         sendAccountConfigToView(entry.view.webContents, store.getAccountById(accountId), entry.providerId);
       }
     }
-    broadcast('hub:auth-changed', { accountId, previous: prev, current });
+    broadcast('knitz:auth-changed', { accountId, previous: prev, current });
     broadcastSnapshot();
   });
 
@@ -3106,7 +3106,7 @@ function registerIpcHandlers() {
     }
   });
 
-  ipc.handle('hub:create-project', (_e, { name, objective = '', color = null, adoptCurrentEphemeral = false, startNewChat = false } = {}) => {
+  ipc.handle('knitz:create-project', (_e, { name, objective = '', color = null, adoptCurrentEphemeral = false, startNewChat = false } = {}) => {
     const project = contextEngine.createProject({
       name,
       objective,
@@ -3131,7 +3131,7 @@ function registerIpcHandlers() {
     return { project, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:select-project', (_e, { projectId, startNewChat = false } = {}) => {
+  ipc.handle('knitz:select-project', (_e, { projectId, startNewChat = false } = {}) => {
     const prevMode = contextEngine.state.activeMode;
     const prevProjectId = contextEngine.state.activeProjectId;
     if (prevMode === 'project' && prevProjectId && prevProjectId !== projectId) {
@@ -3168,7 +3168,7 @@ function registerIpcHandlers() {
     return { project, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:start-ephemeral-session', (_e, { resetEphemeral = false, startNewChat = true } = {}) => {
+  ipc.handle('knitz:start-ephemeral-session', (_e, { resetEphemeral = false, startNewChat = true } = {}) => {
     if (contextEngine.state.activeMode === 'project') {
       recordActiveProjectStateFromViews({ includeAllPoolViews: false });
     }
@@ -3181,43 +3181,43 @@ function registerIpcHandlers() {
     return { snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:update-project', (_e, { projectId, patch }) => {
+  ipc.handle('knitz:update-project', (_e, { projectId, patch }) => {
     const updated = contextEngine.updateProject(projectId, patch);
     broadcastSnapshot();
     return { project: updated, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:delete-project', (_e, projectId) => {
+  ipc.handle('knitz:delete-project', (_e, projectId) => {
     const deleted = contextEngine.deleteProject(projectId);
     broadcastSnapshot();
     return { deleted, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:save-context-artifact', (_e, { contextId, originalKey = null, filename = '', language = '', content = '' } = {}) => {
+  ipc.handle('knitz:save-context-artifact', (_e, { contextId, originalKey = null, filename = '', language = '', content = '' } = {}) => {
     const saved = contextEngine.upsertManualArtifact(contextId, { originalKey, filename, language, content });
     broadcastSnapshot();
     return { artifact: saved, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:remove-context-artifact', (_e, { contextId, artifactKey }) => {
+  ipc.handle('knitz:remove-context-artifact', (_e, { contextId, artifactKey }) => {
     contextEngine.removeArtifact(contextId, artifactKey);
     broadcastSnapshot();
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:save-context-script', (_e, payload = {}) => {
+  ipc.handle('knitz:save-context-script', (_e, payload = {}) => {
     const saved = contextEngine.upsertManualScript(payload.contextId, payload);
     broadcastSnapshot();
     return { script: saved, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:remove-context-script', (_e, { contextId, toolCallId } = {}) => {
+  ipc.handle('knitz:remove-context-script', (_e, { contextId, toolCallId } = {}) => {
     contextEngine.removeToolCall(contextId, toolCallId);
     broadcastSnapshot();
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:upload-context-asset', (_e, { contextId = null, filename, mimeType = '', base64Data = '' } = {}) => {
+  ipc.handle('knitz:upload-context-asset', (_e, { contextId = null, filename, mimeType = '', base64Data = '' } = {}) => {
     if (!filename || !base64Data) return { ok: false, snapshot: store.getSnapshot() };
     const asset = contextEngine.recordAsset({
       contextId,
@@ -3235,19 +3235,19 @@ function registerIpcHandlers() {
     return { ok: true, asset, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:update-context-asset-status', (_e, { contextId, assetId, purposeStatus } = {}) => {
+  ipc.handle('knitz:update-context-asset-status', (_e, { contextId, assetId, purposeStatus } = {}) => {
     contextEngine.updateAssetStatus(contextId, assetId, { purposeStatus });
     broadcastSnapshot();
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:remove-context-asset', (_e, { contextId, assetId } = {}) => {
+  ipc.handle('knitz:remove-context-asset', (_e, { contextId, assetId } = {}) => {
     contextEngine.removeAsset(contextId, assetId);
     broadcastSnapshot();
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:download-context-item', async (_e, { contextId, assetId = null, artifactKey = null } = {}) => {
+  ipc.handle('knitz:download-context-item', async (_e, { contextId, assetId = null, artifactKey = null } = {}) => {
     if (!contextEngine || !mainWindow || mainWindow.isDestroyed()) return { saved: false };
     let filename = '';
     let buf = null;
@@ -3274,7 +3274,7 @@ function registerIpcHandlers() {
     return { saved: true, filename: path.basename(filePath), filePath };
   });
 
-  ipc.handle('hub:remove-context-turn', (_e, { contextId, turnId } = {}) => {
+  ipc.handle('knitz:remove-context-turn', (_e, { contextId, turnId } = {}) => {
     if (turnId === '__all__') {
       contextEngine.clearTurns(contextId);
     } else if (turnId) {
@@ -3284,13 +3284,13 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:save-context-handoff-prompt', (_e, { contextId, customText = null } = {}) => {
+  ipc.handle('knitz:save-context-handoff-prompt', (_e, { contextId, customText = null } = {}) => {
     contextEngine.setCustomHandoffPrompt(contextId, customText);
     broadcastSnapshot();
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:send-project-handoff-now', async (_e, { contextId = null } = {}) => {
+  ipc.handle('knitz:send-project-handoff-now', async (_e, { contextId = null } = {}) => {
     if (!isProjectActive()) return { ok: false, error: 'Open a project first to send a handoff' };
     const providerId = store.getActiveProvider();
     const acct = store.getActiveAccount(providerId);
@@ -3310,7 +3310,7 @@ function registerIpcHandlers() {
       accountId: acct.id,
       userPrompt: 'Review the project context and attached files above and confirm you are ready for my next instruction.',
       resumeInterrupted: false,
-      badgeLabel: 'AI Hub: sent project handoff'
+      badgeLabel: 'Knitz: sent project handoff'
     });
     return {
       ok: Boolean(res && res.ok),
@@ -3319,7 +3319,7 @@ function registerIpcHandlers() {
     };
   });
 
-  ipc.handle('hub:preview-context-handoff', (_e, { userPrompt = '', providerId = null, accountId = null, contextId = null, fullPreview = false } = {}) => {
+  ipc.handle('knitz:preview-context-handoff', (_e, { userPrompt = '', providerId = null, accountId = null, contextId = null, fullPreview = false } = {}) => {
     const pid = fullPreview ? 'preview' : (providerId || store.getActiveProvider());
     const aid = fullPreview ? 'preview' : (accountId || store.getActiveAccount(pid)?.id || '');
     return contextEngine.compileHandoffForView({
@@ -3332,7 +3332,7 @@ function registerIpcHandlers() {
     });
   });
 
-  ipc.handle('hub:resume-interrupted-turn', async () => {
+  ipc.handle('knitz:resume-interrupted-turn', async () => {
     if (!isProjectActive()) {
       return { ok: false, error: 'Nothing to continue right now', snapshot: store.getSnapshot() };
     }
@@ -3413,7 +3413,7 @@ function registerIpcHandlers() {
       providerId,
       accountId: acct.id,
       resumeInterrupted: true,
-      badgeLabel: 'AI Hub: resuming interrupted turn with context'
+      badgeLabel: 'Knitz: resuming interrupted turn with context'
     });
     if (res && res.unattachedFiles && res.unattachedFiles.length > 0) {
       sendToast(
@@ -3431,7 +3431,7 @@ function registerIpcHandlers() {
     };
   });
 
-  ipc.handle('hub:dismiss-interrupted-turn', () => {
+  ipc.handle('knitz:dismiss-interrupted-turn', () => {
     if (contextEngine) {
       contextEngine.clearInterruptedBanner();
       broadcastSnapshot();
@@ -3439,7 +3439,7 @@ function registerIpcHandlers() {
     return store.getSnapshot();
   });
 
-  ipc.handle('hub:export-project-bundle', (_e, contextId) => {
+  ipc.handle('knitz:export-project-bundle', (_e, contextId) => {
     if (!contextEngine) return null;
     const ctx = contextId === 'ephemeral_active'
       ? contextEngine.state.ephemeralSession
@@ -3574,7 +3574,7 @@ function registerIpcHandlers() {
     }
   );
 
-  ipc.handle('hub:start-sso-batch', async () => {
+  ipc.handle('knitz:start-sso-batch', async () => {
     // First, if default-release Firefox profile has Google cookies, seed any un-synced accounts automatically
     const defaultProf = findDefaultReleaseFirefoxProfile();
     if (defaultProf && defaultProf.dir) {
@@ -3637,20 +3637,20 @@ function registerIpcHandlers() {
     return { started: true, totalSteps: steps.length, snapshot: store.getSnapshot() };
   });
 
-  ipc.handle('hub:retry-sso-batch-step', () => {
+  ipc.handle('knitz:retry-sso-batch-step', () => {
     if (!ssoBatchRunner.active) return { active: false };
     runCurrentSsoBatchStep();
     return { active: ssoBatchRunner.active };
   });
 
-  ipc.handle('hub:skip-sso-batch-step', () => {
+  ipc.handle('knitz:skip-sso-batch-step', () => {
     if (!ssoBatchRunner.active) return { active: false };
     ssoBatchRunner.index++;
     runCurrentSsoBatchStep();
     return { active: ssoBatchRunner.active };
   });
 
-  ipc.handle('hub:stop-sso-batch', () => {
+  ipc.handle('knitz:stop-sso-batch', () => {
     stopSsoBatchRunner('Stopped SSO auto-connect queue');
     return { active: false };
   });
@@ -3942,7 +3942,7 @@ function createWindowIcon() {
 function createMainWindow() {
   isMainWindowClosing = false;
   mainWindow = new BrowserWindow({
-    title: 'AI Account Hub',
+    title: 'Knitz',
     width: 1440,
     height: 900,
     minWidth: 900,
@@ -4028,7 +4028,7 @@ function createMainWindow() {
     const fullscreen = mainWindow.isFullScreen();
     if (fullscreen === lastSentFullscreen) return;
     lastSentFullscreen = fullscreen;
-    mainWindow.webContents.send('hub:window-state', { fullscreen });
+    mainWindow.webContents.send('knitz:window-state', { fullscreen });
   };
 
   mainWindow.on('focus', () => {
@@ -4211,7 +4211,7 @@ function initAgentController() {
           prompt,
           attachments,
           expectImage,
-          badgeLabel: expectImage ? `AI Hub Agent: generating image in ${PROVIDERS[pid].name}` : `AI Hub Agent: step in ${PROVIDERS[pid].name}`
+          badgeLabel: expectImage ? `Knitz Agent: generating image in ${PROVIDERS[pid].name}` : `Knitz Agent: step in ${PROVIDERS[pid].name}`
         });
       });
     },
@@ -4228,7 +4228,7 @@ function initAgentController() {
       }
       broadcastSnapshot();
     },
-    injectDirectFollowUp: async ({ viewKey = null, providerId = null, accountId = null, prompt, attachments = [], markSeeded = false, badgeLabel = 'AI Hub Agent: continuing' }) => {
+    injectDirectFollowUp: async ({ viewKey = null, providerId = null, accountId = null, prompt, attachments = [], markSeeded = false, badgeLabel = 'Knitz Agent: continuing' }) => {
       let targetEntry = viewKey && viewPool.has(viewKey) ? viewPool.get(viewKey) : null;
       if (!targetEntry && providerId && accountId) {
         const key = `${providerId}::${accountId}`;

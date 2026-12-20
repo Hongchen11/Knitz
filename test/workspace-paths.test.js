@@ -28,7 +28,7 @@ function mulberry32(seed) {
 }
 
 function makeSandbox() {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-jail-')));
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-jail-')));
   const root = path.join(base, 'project');
   fs.mkdirSync(path.join(root, 'src', 'deep'), { recursive: true });
   fs.writeFileSync(path.join(root, 'src', 'inside.txt'), 'inside');

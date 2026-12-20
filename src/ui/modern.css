@@ -327,14 +327,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .agent-msg button, .agent-msg summary, .agent-msg button *, .agent-msg summary * { user-select: none; cursor: pointer; }
 
 /* In-app text prompt dialog (replaces window.prompt) */
-.hub-dialog-backdrop { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); }
-.hub-dialog { width: min(380px, calc(100vw - 32px)); padding: 16px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; background: var(--bg-surface, #1c1f26); color: var(--text-primary); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5); }
-.hub-dialog-title { margin-bottom: 10px; font-size: 13.5px; font-weight: 600; }
-.hub-dialog-input { width: 100%; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px; background: rgba(0, 0, 0, 0.25); color: var(--text-primary); font: inherit; outline: none; }
-.hub-dialog-input:focus { border-color: rgba(96, 165, 250, 0.8); }
-.hub-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-.hub-dialog-actions button { padding: 6px 14px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px; background: transparent; color: var(--text-primary); cursor: pointer; font: inherit; }
-.hub-dialog-actions button.primary { border-color: transparent; background: #3b82f6; color: #fff; }
+.knitz-dialog-backdrop { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: rgba(0, 0, 0, 0.5); }
+.knitz-dialog { width: min(380px, calc(100vw - 32px)); padding: 16px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; background: var(--bg-surface, #1c1f26); color: var(--text-primary); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5); }
+.knitz-dialog-title { margin-bottom: 10px; font-size: 13.5px; font-weight: 600; }
+.knitz-dialog-input { width: 100%; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px; background: rgba(0, 0, 0, 0.25); color: var(--text-primary); font: inherit; outline: none; }
+.knitz-dialog-input:focus { border-color: rgba(96, 165, 250, 0.8); }
+.knitz-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.knitz-dialog-actions button { padding: 6px 14px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px; background: transparent; color: var(--text-primary); cursor: pointer; font: inherit; }
+.knitz-dialog-actions button.primary { border-color: transparent; background: #3b82f6; color: #fff; }
 .agent-msg-foot .agent-msg-meta { margin-top: 0; }
 .agent-msg-copy-btn, .agent-msg-edit-btn, .agent-cmd-copy-btn { display: inline-grid; flex: none; width: 22px; height: 22px; place-items: center; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); cursor: pointer; opacity: 0.7; transition: background 0.12s ease, color 0.12s ease, opacity 0.12s ease; }
 .agent-msg-copy-btn svg, .agent-msg-edit-btn svg, .agent-cmd-copy-btn svg { width: 13px; height: 13px; }

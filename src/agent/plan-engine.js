@@ -881,7 +881,7 @@ class PlanExecutor {
           } else {
             rec.createdNewFile = true;
           }
-          const tmp = `${spec.target}.aihub.tmp`;
+          const tmp = `${spec.target}.knitz.tmp`;
           if (spec.op === 'export_docx') {
             fs.writeFileSync(tmp, spec.binaryContent);
           } else {

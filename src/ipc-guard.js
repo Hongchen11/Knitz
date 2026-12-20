@@ -10,8 +10,8 @@
  *     gemini.google.com, accounts.google.com, ...) with preload-ai.js attached.
  *
  * Without these checks, any page that managed to reach ipcRenderer could call privileged channels
- * such as agent:send or hub:remove-account. The rules are:
- *   - hub:* and agent:* channels are shell-only.
+ * such as agent:send or knitz:remove-account. The rules are:
+ *   - knitz:* and agent:* channels are shell-only.
  *   - ai-view:* channels are only accepted from a known AI view/popup, over https, and any
  *     accountId in the payload must match the account that view was created for.
  *   - Channels listed in SHARED_CHANNELS are harmless status pings that both sides may send.
@@ -19,12 +19,12 @@
 
 const { fileURLToPath } = require('url');
 
-const SHARED_CHANNELS = new Set(['hub:network-status-changed']);
+const SHARED_CHANNELS = new Set(['knitz:network-status-changed']);
 
 function channelScope(channel) {
   if (SHARED_CHANNELS.has(channel)) return 'shared';
   if (channel.startsWith('ai-view:')) return 'ai-view';
-  if (channel.startsWith('hub:') || channel.startsWith('agent:')) return 'shell';
+  if (channel.startsWith('knitz:') || channel.startsWith('agent:')) return 'shell';
   return 'unknown';
 }
 

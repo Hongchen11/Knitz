@@ -163,7 +163,7 @@ const TOOL_DEFINITIONS = [
   ),
   defineTool(
     TOOLS.GENERATE_IMAGE,
-    'Ask Gemini or ChatGPT inside the hub to generate a real image and save it directly into the project folder (e.g. "assets/hero.png"). Returns the saved relative path so you can reference it in HTML/CSS.',
+    'Ask Gemini or ChatGPT inside Knitz to generate a real image and save it directly into the project folder (e.g. "assets/hero.png"). Returns the saved relative path so you can reference it in HTML/CSS.',
     {
       type: 'object',
       properties: {
@@ -176,11 +176,11 @@ const TOOL_DEFINITIONS = [
   ),
   defineTool(
     TOOLS.ASK_PROVIDER,
-    'Delegate a specialized sub-task to another signed-in AI provider in the hub (e.g. ask "claude" for coding, "gemini" for research/planning, or "gpt" for copywriting/review).',
+    'Delegate a specialized sub-task to another signed-in AI provider in Knitz (e.g. ask "claude" for coding, "gemini" for research/planning, or "gpt" for copywriting/review).',
     {
       type: 'object',
       properties: {
-        provider: { type: 'string', enum: ['claude', 'gpt', 'gemini', 'deepseek', 'qwen', 'grok'], description: 'Target AI provider in the hub. deepseek, qwen and grok are beta: prefer the others unless the user asked for them.' },
+        provider: { type: 'string', enum: ['claude', 'gpt', 'gemini', 'deepseek', 'qwen', 'grok'], description: 'Target AI provider in Knitz. deepseek, qwen and grok are beta: prefer the others unless the user asked for them.' },
         prompt: { type: 'string', description: 'Self-contained sub-task prompt for that AI.' },
         new_chat: { type: 'boolean', description: 'Start a fresh chat on that provider (default true).' }
       },
@@ -252,10 +252,10 @@ function buildWebToolProtocolPrompt({
   }).join('\n');
 
   const lines = [
-    '[AI Account Hub — Local Multi-AI Coding Agent (Live Desktop Bridge Active)]',
-    'IMPORTANT PROTOCOL NOTICE: This web chat tab IS running inside the AI Account Hub desktop app right now.',
+    '[Knitz — Local Multi-AI Coding Agent (Live Desktop Bridge Active)]',
+    'IMPORTANT PROTOCOL NOTICE: This web chat tab IS running inside the Knitz desktop app right now.',
     'An Electron desktop bridge watches EVERY reply you send in this tab, executes any ```agent_tool JSON block locally on the user\'s machine, and automatically feeds the result back into your next turn.',
-    'NEVER tell the user "I am in regular chat", "agent_tool won\'t run here", "send via the Hub", or "attach/upload the files manually" — YOU already have live local access through ```agent_tool!',
+    'NEVER tell the user "I am in regular chat", "agent_tool won\'t run here", "send via Knitz", or "attach/upload the files manually" — YOU already have live local access through ```agent_tool!',
     '',
     `Project folder: ${workspaceSummary?.path || '(unknown)'}`,
     `OS Shell: ${process.platform === 'win32' ? 'Windows PowerShell' : 'POSIX sh'}`,

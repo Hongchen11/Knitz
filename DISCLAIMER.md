@@ -1,6 +1,6 @@
 # Disclaimer
 
-AI Account Hub is free, open source software released under the [GPL-3.0 license](LICENSE). Please read this before you use it.
+Knitz is free, open source software released under the [GPL-3.0 license](LICENSE). Please read this before you use it.
 
 ## Use it at your own risk
 
@@ -8,7 +8,7 @@ The app is provided **"as is", without warranty of any kind**. The authors and c
 
 ## Your accounts and third-party services
 
-- AI Account Hub is an independent project. It is **not affiliated with, endorsed by or sponsored by** any AI service or company it works with. All product names and trademarks belong to their owners.
+- Knitz is an independent project. It is **not affiliated with, endorsed by or sponsored by** any AI service or company it works with. All product names and trademarks belong to their owners.
 - It opens third-party AI services in the app, and you sign in with your own accounts. Each service has its own terms of use. **You are responsible for following them.** Using or automating a service in a way its terms do not allow may lead to limits or a ban on your account.
 - Third-party services change without notice. A change on their side can break features of this app at any time.
 

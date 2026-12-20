@@ -15,12 +15,12 @@ function git(repoPath, ...args) {
 function initRepo(repoPath) {
   fs.mkdirSync(repoPath, { recursive: true });
   git(repoPath, 'init', '-b', 'main');
-  git(repoPath, 'config', 'user.name', 'AI Hub Test');
-  git(repoPath, 'config', 'user.email', 'ai-hub-test@example.invalid');
+  git(repoPath, 'config', 'user.name', 'Knitz Test');
+  git(repoPath, 'config', 'user.email', 'knitz-test@example.invalid');
 }
 
 test('source updater refuses dirty worktrees and non-main branches, then fast-forwards main', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-update-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-update-'));
   const remotePath = path.join(root, 'remote.git');
   const localPath = path.join(root, 'local');
   const contributorPath = path.join(root, 'contributor');
@@ -36,8 +36,8 @@ test('source updater refuses dirty worktrees and non-main branches, then fast-fo
     git(localPath, 'push', '-u', 'origin', 'main');
 
     git(root, 'clone', remotePath, contributorPath);
-    git(contributorPath, 'config', 'user.name', 'AI Hub Test');
-    git(contributorPath, 'config', 'user.email', 'ai-hub-test@example.invalid');
+    git(contributorPath, 'config', 'user.name', 'Knitz Test');
+    git(contributorPath, 'config', 'user.email', 'knitz-test@example.invalid');
     fs.writeFileSync(path.join(contributorPath, 'version.txt'), 'two\n');
     git(contributorPath, 'commit', '-am', 'Update version');
     git(contributorPath, 'push', 'origin', 'main');

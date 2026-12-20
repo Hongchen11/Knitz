@@ -1,6 +1,6 @@
 # Let the AI work on a folder (Agent)
 
-> **Use at your own risk.** AI Account Hub is provided as is, without warranty. Read the [disclaimer](../DISCLAIMER.md).
+> **Use at your own risk.** Knitz is provided as is, without warranty. Read the [disclaimer](../DISCLAIMER.md).
 
 > **Check every change.** The AI can change files in the folder you choose. Review each change before you accept it and keep a backup of important files.
 
@@ -98,7 +98,7 @@ Move your mouse over a message you sent in Agent chat:
 - **The Agent does not react to my chat.** Check the button at the top right. If it says **Agent paused**, click it.
 - **I can't type in Agent chat.** Choose a folder on the left first, then click **New chat**.
 - **The folder says "Missing".** The folder was moved or deleted. Click **⋮** next to it and choose **Remove from list**, then choose the folder again.
-- **It still doesn't work.** [Tell us what happened](https://github.com/hubforge-labs/ai-account-hub/issues/new?template=bug_report.yml). A screenshot helps.
+- **It still doesn't work.** [Tell us what happened](https://github.com/hubforge-labs/Knitz/issues/new?template=bug_report.yml). A screenshot helps.
 
 ---
 

@@ -1,6 +1,6 @@
 # Advanced setup
 
-> **Use at your own risk.** AI Account Hub is provided as is, without warranty. Read the [disclaimer](../DISCLAIMER.md).
+> **Use at your own risk.** Knitz is provided as is, without warranty. Read the [disclaimer](../DISCLAIMER.md).
 
 This page is for Linux users and developers.
 
@@ -8,7 +8,7 @@ On Windows and just want to use the app? Follow the [simple steps](../README.md#
 
 ## Ready-made downloads
 
-Get them from the [download page](https://hubforge-labs.github.io/ai-account-hub/). It always has the latest version, with file sizes and SHA-256 checksums. Older versions are on the [releases page](https://github.com/hubforge-labs/ai-account-hub/releases). You don't need Node.js, npm or Python for these.
+Get them from the [download page](https://hubforge-labs.github.io/Knitz/). It always has the latest version, with file sizes and SHA-256 checksums. Older versions are on the [releases page](https://github.com/hubforge-labs/Knitz/releases). You don't need Node.js, npm or Python for these.
 
 ### Windows (64-bit)
 
@@ -30,7 +30,7 @@ chmod +x AI*.AppImage
 sha256sum -c SHA256SUMS.txt --ignore-missing
 tar -xzf <archive>.tar.gz
 cd <extracted-folder>
-./ai-hub
+./knitz
 ```
 
 ## Updating the app
@@ -46,8 +46,8 @@ You need [Node.js](https://nodejs.org/) 18 or newer, and Git.
 ### Windows
 
 ```powershell
-git clone https://github.com/hubforge-labs/ai-account-hub.git
-cd ai-account-hub
+git clone https://github.com/hubforge-labs/Knitz.git
+cd knitz
 npm install
 npm start
 ```
@@ -55,16 +55,16 @@ npm start
 ### Linux
 
 ```bash
-git clone https://github.com/hubforge-labs/ai-account-hub.git
-cd ai-account-hub
+git clone https://github.com/hubforge-labs/Knitz.git
+cd knitz
 npm install
-./ai-hub   # or: npm start
+./knitz   # or: npm start
 ```
 
 To add the app to your applications menu and Desktop:
 
 ```bash
-./ai-hub --install
+./knitz --install
 ```
 
 ## Google sign-in
@@ -75,20 +75,20 @@ Google sign-in opens in a browser you already have: Chrome, Edge, Brave, Vivaldi
 
 | System | Folder |
 | :--- | :--- |
-| Windows | `%APPDATA%\ai-account-hub` |
-| Linux | `~/.config/ai-account-hub` |
-| macOS | `~/Library/Application Support/ai-account-hub` |
+| Windows | `%APPDATA%\knitz` |
+| Linux | `~/.config/knitz` |
+| macOS | `~/Library/Application Support/knitz` |
 
 To use a different folder:
 
 ```bash
-./ai-hub --data-dir=/path/to/folder
+./knitz --data-dir=/path/to/folder
 # or
-AI_HUB_DATA_DIR=/path/to/folder ./ai-hub
+KNITZ_DATA_DIR=/path/to/folder ./knitz
 ```
 
 ```powershell
-$env:AI_HUB_DATA_DIR="C:\path\to\folder"; npm start
+$env:KNITZ_DATA_DIR="C:\path\to\folder"; npm start
 ```
 
 Inside that data folder, the **Project Agent** stores:

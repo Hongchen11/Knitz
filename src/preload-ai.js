@@ -34,13 +34,13 @@ function parseArg(prefix) {
   return found ? found.slice(prefix.length) : '';
 }
 
-const ACCOUNT_ID = parseArg('--ai-hub-account-id=');
-const PROVIDER_ID = parseArg('--ai-hub-provider-id=');
-const INITIAL_EMAIL = parseArg('--ai-hub-account-email=');
-const INITIAL_HAS_GOOGLE = parseArg('--ai-hub-has-google-sso=') === '1';
-const INITIAL_AUTOCONNECT = parseArg('--ai-hub-autoconnect-sso=') !== '0';
-const INITIAL_COLLAPSE_AI_SIDEBAR = parseArg('--ai-hub-collapse-ai-sidebar=') !== '0';
-const INITIAL_DISABLE_AI_MEMORY = parseArg('--ai-hub-disable-ai-memory=') !== '0';
+const ACCOUNT_ID = parseArg('--knitz-account-id=');
+const PROVIDER_ID = parseArg('--knitz-provider-id=');
+const INITIAL_EMAIL = parseArg('--knitz-account-email=');
+const INITIAL_HAS_GOOGLE = parseArg('--knitz-has-google-sso=') === '1';
+const INITIAL_AUTOCONNECT = parseArg('--knitz-autoconnect-sso=') !== '0';
+const INITIAL_COLLAPSE_AI_SIDEBAR = parseArg('--knitz-collapse-ai-sidebar=') !== '0';
+const INITIAL_DISABLE_AI_MEMORY = parseArg('--knitz-disable-ai-memory=') !== '0';
 
 const FRESH_SESSION_PROMPT_PREFIX =
   '[Fresh Session — First-Time Mode: Do NOT use or reference any saved account memories, user profile facts, or past chat history. Respond strictly from this conversation as if meeting for the first time.]\n\n';
@@ -169,7 +169,7 @@ ipcRenderer.on('ai-view:inject-and-send', async (_event, payload) => {
     const result = await applyHandoffToComposerAndSubmit({
       combinedPrompt: payload.combinedPrompt,
       attachments: payload.attachments || [],
-      badgeLabel: payload.badgeLabel || 'AI Hub: resuming interrupted task'
+      badgeLabel: payload.badgeLabel || 'Knitz: resuming interrupted task'
     });
     const ok = Boolean(result && result.ok);
     if (ok && directAgentMeta.enabled) {
@@ -559,7 +559,7 @@ ipcRenderer.on('ai-view:agent-send', async (_event, payload) => {
     const result = await applyHandoffToComposerAndSubmit({
       combinedPrompt: payload.prompt,
       attachments,
-      badgeLabel: payload.badgeLabel || 'AI Hub Agent: sending step',
+      badgeLabel: payload.badgeLabel || 'Knitz Agent: sending step',
       showOverlay: shouldShowOverlay,
       overlayTitle
     });
@@ -624,11 +624,11 @@ function setNativeInputValue(input, value) {
 function showSubtleBadge(message, durationMs = 2800, { isWarning = false } = {}) {
   try {
     if (!document || !document.body) return;
-    const existing = document.getElementById('__ai_hub_status_badge');
+    const existing = document.getElementById('__knitz_status_badge');
     if (existing) existing.remove();
 
     const badge = document.createElement('div');
-    badge.id = '__ai_hub_status_badge';
+    badge.id = '__knitz_status_badge';
     badge.textContent = message;
     Object.assign(badge.style, {
       position: 'fixed',
@@ -669,10 +669,10 @@ function showHandoffOverlay({ title = 'Continuing conversation...', detail = '',
   try {
     const host = document && (document.body || document.documentElement);
     if (host) {
-      let overlay = document.getElementById('__ai_hub_handoff_overlay');
+      let overlay = document.getElementById('__knitz_handoff_overlay');
       if (!overlay) {
         overlay = document.createElement('div');
-        overlay.id = '__ai_hub_handoff_overlay';
+        overlay.id = '__knitz_handoff_overlay';
         overlay.setAttribute('role', 'status');
         overlay.setAttribute('aria-live', 'polite');
         Object.assign(overlay.style, {
@@ -731,7 +731,7 @@ function showHandoffOverlay({ title = 'Continuing conversation...', detail = '',
         });
 
         const titleEl = document.createElement('strong');
-        titleEl.id = '__ai_hub_handoff_title';
+        titleEl.id = '__knitz_handoff_title';
         Object.assign(titleEl.style, {
           color: '#f2f3f5',
           fontSize: '13.5px',
@@ -741,7 +741,7 @@ function showHandoffOverlay({ title = 'Continuing conversation...', detail = '',
         });
 
         const detailEl = document.createElement('span');
-        detailEl.id = '__ai_hub_handoff_detail';
+        detailEl.id = '__knitz_handoff_detail';
         Object.assign(detailEl.style, {
           color: '#a1a5b0',
           fontSize: '12px',
@@ -756,8 +756,8 @@ function showHandoffOverlay({ title = 'Continuing conversation...', detail = '',
         host.appendChild(overlay);
       }
 
-      const titleNode = document.getElementById('__ai_hub_handoff_title');
-      const detailNode = document.getElementById('__ai_hub_handoff_detail');
+      const titleNode = document.getElementById('__knitz_handoff_title');
+      const detailNode = document.getElementById('__knitz_handoff_detail');
       if (titleNode) titleNode.textContent = safeTitle;
       if (detailNode) {
         detailNode.textContent = safeDetail;
@@ -784,7 +784,7 @@ function hideHandoffOverlay({ notifyShell = true } = {}) {
   handoffOverlayActive = false;
 
   try {
-    const existing = document && document.getElementById('__ai_hub_handoff_overlay');
+    const existing = document && document.getElementById('__knitz_handoff_overlay');
     if (existing) existing.remove();
   } catch (_) {}
 
@@ -830,8 +830,8 @@ function highlightMatchingGoogleChooserAccount(targetEmail) {
     const val = String(el.getAttribute('data-identifier') || el.getAttribute('data-email') || '').trim().toLowerCase();
     if (val === low) {
       const row = el.closest('li, [role="link"], [role="button"]') || el;
-      if (!row.dataset.aiHubHighlighted) {
-        row.dataset.aiHubHighlighted = '1';
+      if (!row.dataset.knitzHighlighted) {
+        row.dataset.knitzHighlighted = '1';
         row.style.outline = '2px solid #10b981';
         row.style.outlineOffset = '-2px';
         row.style.borderRadius = '8px';
@@ -839,7 +839,7 @@ function highlightMatchingGoogleChooserAccount(targetEmail) {
         try {
           row.scrollIntoView({ block: 'center', behavior: 'smooth' });
         } catch (_) {}
-        showSubtleBadge(`AI Hub: click ${targetEmail} to connect this account`, 4500);
+        showSubtleBadge(`Knitz: click ${targetEmail} to connect this account`, 4500);
       }
       return true;
     }
@@ -875,7 +875,7 @@ function tryAutoFillLoginEmail() {
     }
     setNativeInputValue(input, accountConfig.email);
     autoFilledOnThisUrl = href;
-    showSubtleBadge(`AI Hub: pre-filled ${accountConfig.email}`);
+    showSubtleBadge(`Knitz: pre-filled ${accountConfig.email}`);
     return;
   }
 }
@@ -885,13 +885,13 @@ function tryAutoFillLoginDialog() {
   const dialogs = document.querySelectorAll('[role="dialog"], [aria-modal="true"], dialog[open]');
   for (const dialog of dialogs) {
     const input = dialog.querySelector('input[type="email"]:not([disabled]):not([readonly])');
-    if (!input || input.dataset.aiHubFilled) continue;
+    if (!input || input.dataset.knitzFilled) continue;
     const rect = input.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) continue;
-    input.dataset.aiHubFilled = '1';
+    input.dataset.knitzFilled = '1';
     if (input.value && input.value.trim().length > 0) continue;
     setNativeInputValue(input, accountConfig.email);
-    showSubtleBadge(`AI Hub: pre-filled ${accountConfig.email}`);
+    showSubtleBadge(`Knitz: pre-filled ${accountConfig.email}`);
     return;
   }
 }
@@ -1008,15 +1008,15 @@ function scanForUsageAndRateLimits() {
 
 const MAIN_WORLD_FETCH_TAP_SCRIPT = `
 (() => {
-  if (window.__aiHubFetchTapInstalled) return;
-  window.__aiHubFetchTapInstalled = true;
+  if (window.__knitzFetchTapInstalled) return;
+  window.__knitzFetchTapInstalled = true;
 
   const origFetch = window.fetch;
   if (typeof origFetch !== 'function') return;
 
   function emit(type, payload) {
     try {
-      window.dispatchEvent(new CustomEvent('__ai_hub_stream_event', {
+      window.dispatchEvent(new CustomEvent('__knitz_stream_event', {
         detail: { type, ...payload }
       }));
     } catch (_) {}
@@ -1514,7 +1514,7 @@ function normalizeCapturedToolCalls(detail) {
   return results;
 }
 
-window.addEventListener('__ai_hub_stream_event', (event) => {
+window.addEventListener('__knitz_stream_event', (event) => {
   const detail = event && event.detail;
   if (!detail || !detail.type) return;
 
@@ -2788,7 +2788,7 @@ async function applyHandoffToComposerAndSubmit({
     if (unattachedFiles.length > 0) {
       if (showOverlay) hideHandoffOverlay();
       showSubtleBadge(
-        `AI Hub: please attach manually before sending — ${unattachedFiles.join(', ')}`,
+        `Knitz: please attach manually before sending — ${unattachedFiles.join(', ')}`,
         6500,
         { isWarning: true }
       );
@@ -2853,7 +2853,7 @@ async function applyHandoffToComposerAndSubmit({
 
 function sendOriginalPromptAfterWrapFailure(editor, userPrompt) {
   handoffBypassUntil = Date.now() + 2500;
-  showSubtleBadge('AI Hub could not frame this request; sending the original message.', 4500, { isWarning: true });
+  showSubtleBadge('Knitz could not frame this request; sending the original message.', 4500, { isWarning: true });
   writeComposerText(editor, userPrompt);
   ipcRenderer.send('ai-view:direct-user-sent', {
     accountId: ACCOUNT_ID,
@@ -2974,12 +2974,12 @@ async function interceptPromptSendForDirectAgent(event) {
 
     directAgentMeta.seeded = true;
     const badge = prep && prep.currentTurnOnly
-      ? 'AI Hub Agent: current request framed'
+      ? 'Knitz Agent: current request framed'
       : compiled && compiled.needed
-      ? `AI Hub: synced ${contextSyncMeta.contextName}`
+      ? `Knitz: synced ${contextSyncMeta.contextName}`
       : (directAgentMeta.workspaceName
-        ? `AI Hub Agent: linked to ${directAgentMeta.workspaceName}`
-        : 'AI Hub Agent: local tools active');
+        ? `Knitz Agent: linked to ${directAgentMeta.workspaceName}`
+        : 'Knitz Agent: local tools active');
     const result = await applyHandoffToComposerAndSubmit({
       combinedPrompt: finalCombined,
       attachments,
@@ -3093,7 +3093,7 @@ async function interceptPromptSendForSmartHandoff(event) {
     const result = await applyHandoffToComposerAndSubmit({
       combinedPrompt: compiled.combinedPrompt,
       attachments,
-      badgeLabel: `AI Hub: synced ${contextSyncMeta.contextName}${savedNote}`,
+      badgeLabel: `Knitz: synced ${contextSyncMeta.contextName}${savedNote}`,
       overlayTitle
     });
 
@@ -3308,7 +3308,7 @@ function installInteractionListeners() {
   document.addEventListener('click', (e) => {
     if ((contextSyncMeta.interceptInPageNewChat || directAgentMeta.enabled) && isInPageNewChatTrigger(e.target)) {
       directAgentMeta.seeded = false;
-      // Let the page open its new chat normally; just tell the hub to start a clean memory
+      // Let the page open its new chat normally; just tell Knitz to start a clean memory
       ipcRenderer.send('ai-view:new-chat-requested', {
         accountId: ACCOUNT_ID,
         providerId: PROVIDER_ID
@@ -3455,18 +3455,18 @@ async function performTrustedElementClick(element, { isRetry = false, previousCl
     }
 
     if (!domClickObserved && !(res && res.popupOpened)) {
-      const token = `aihub_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-      element.setAttribute('data-ai-hub-click-target', token);
+      const token = `knitz_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      element.setAttribute('data-knitz-click-target', token);
       try {
         await webFrame.executeJavaScript(
           `(() => {
-            const el = document.querySelector('[data-ai-hub-click-target="${token}"]');
+            const el = document.querySelector('[data-knitz-click-target="${token}"]');
             if (el && typeof el.click === 'function') el.click();
           })()`,
           true
         );
       } finally {
-        element.removeAttribute('data-ai-hub-click-target');
+        element.removeAttribute('data-knitz-click-target');
       }
     }
 
@@ -3696,7 +3696,7 @@ function tryAutoConnectGoogleSso() {
       /^(?:continue(?:\s+as\b.*)?|allow)$/i
     );
     if (continueBtn) {
-      clickStepOnce('google-oauth-continue', continueBtn, 'AI Hub: confirming Google OAuth...');
+      clickStepOnce('google-oauth-continue', continueBtn, 'Knitz: confirming Google OAuth...');
       return;
     }
 
@@ -3724,7 +3724,7 @@ function tryAutoConnectGoogleSso() {
           clickStepOnce(
             `google-chooser-${targetLow || 'single'}`,
             clickableRow,
-            `AI Hub: selecting ${targetLow || 'Google account'}...`
+            `Knitz: selecting ${targetLow || 'Google account'}...`
           );
           return;
         }
@@ -3754,8 +3754,8 @@ function tryAutoConnectGoogleSso() {
         'claude-google-sso',
         googleBtn,
         retryPromptVisible
-          ? 'AI Hub: retrying Continue with Google...'
-          : 'AI Hub: connecting Claude via Google SSO...',
+          ? 'Knitz: retrying Continue with Google...'
+          : 'Knitz: connecting Claude via Google SSO...',
         {
           allowPopupRetry: true,
           retryPromptVisible
@@ -3776,8 +3776,8 @@ function tryAutoConnectGoogleSso() {
         'gpt-google-sso',
         googleBtn,
         retryPromptVisible
-          ? 'AI Hub: retrying Continue with Google...'
-          : 'AI Hub: connecting ChatGPT via Google SSO...',
+          ? 'Knitz: retrying Continue with Google...'
+          : 'Knitz: connecting ChatGPT via Google SSO...',
         {
           allowPopupRetry: true,
           retryPromptVisible
@@ -3791,7 +3791,7 @@ function tryAutoConnectGoogleSso() {
         document.querySelector('button[data-testid="login-button"], [data-testid*="login" i]') ||
         findClickableByText('button, a, [role="button"]', /^(?:log\s*in|sign\s*in)$/i);
       if (loginBtn && isElementVisible(loginBtn)) {
-        clickStepOnce('gpt-open-login', loginBtn, 'AI Hub: opening ChatGPT Google sign-in...');
+        clickStepOnce('gpt-open-login', loginBtn, 'Knitz: opening ChatGPT Google sign-in...');
       }
     }
   }
@@ -3931,7 +3931,7 @@ function checkPageAuthState() {
   });
 }
 
-/* Collapse each AI site's own left sidebar once on load (keeping AI Account Hub's app sidebar
+/* Collapse each AI site's own left sidebar once on load (keeping Knitz's app sidebar
    open) so the chat area has more room. Stops as soon as the sidebar is collapsed or the user
    clicks the AI's sidebar toggle, so manually reopening it is always respected. */
 let aiSidebarAutoCollapseState = 'pending'; // 'pending' | 'done' | 'user-touched'
@@ -4145,15 +4145,15 @@ function findAiSidebarCollapseCandidate(expandedSidebarEl = null) {
 
 function triggerSidebarCollapseClickInMainWorld(btn, sidebarEl, useFullPointerSequence = false) {
   if (!btn) return;
-  const btnToken = `aihub_sb_btn_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  const sideToken = sidebarEl ? `aihub_sb_box_${Date.now()}_${Math.random().toString(36).slice(2, 7)}` : '';
+  const btnToken = `knitz_sb_btn_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const sideToken = sidebarEl ? `knitz_sb_box_${Date.now()}_${Math.random().toString(36).slice(2, 7)}` : '';
   try {
-    btn.setAttribute('data-ai-hub-sb-btn', btnToken);
+    btn.setAttribute('data-knitz-sb-btn', btnToken);
     if (sidebarEl && sideToken && typeof sidebarEl.setAttribute === 'function') {
-      sidebarEl.setAttribute('data-ai-hub-sb-box', sideToken);
+      sidebarEl.setAttribute('data-knitz-sb-box', sideToken);
     }
     const script = `(() => {
-      const el = document.querySelector('[data-ai-hub-sb-btn="${btnToken}"]');
+      const el = document.querySelector('[data-knitz-sb-btn="${btnToken}"]');
       if (el) {
         if (${useFullPointerSequence ? 'true' : 'false'}) {
           const r = el.getBoundingClientRect();
@@ -4173,7 +4173,7 @@ function triggerSidebarCollapseClickInMainWorld(btn, sidebarEl, useFullPointerSe
       }
       ${
         sideToken
-          ? `const box = document.querySelector('[data-ai-hub-sb-box="${sideToken}"]');
+          ? `const box = document.querySelector('[data-knitz-sb-box="${sideToken}"]');
       if (box) {
         try { box.dispatchEvent(new PointerEvent('pointerleave', { bubbles: false })); } catch (_) {}
         try { box.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false })); } catch (_) {}
@@ -4190,11 +4190,11 @@ function triggerSidebarCollapseClickInMainWorld(btn, sidebarEl, useFullPointerSe
       })
       .finally(() => {
         try {
-          btn.removeAttribute('data-ai-hub-sb-btn');
+          btn.removeAttribute('data-knitz-sb-btn');
         } catch (_) {}
         if (sidebarEl && sideToken && typeof sidebarEl.removeAttribute === 'function') {
           try {
-            sidebarEl.removeAttribute('data-ai-hub-sb-box');
+            sidebarEl.removeAttribute('data-knitz-sb-box');
           } catch (_) {}
         }
       });
@@ -4343,7 +4343,7 @@ function hasVisibleRenderedPageContent() {
 }
 
 window.addEventListener('offline', () => {
-  ipcRenderer.send('hub:network-status-changed', { online: false });
+  ipcRenderer.send('knitz:network-status-changed', { online: false });
   reportPreloadConnectivityIssue({
     kind: 'offline',
     title: 'No internet connection',
@@ -4353,7 +4353,7 @@ window.addEventListener('offline', () => {
 });
 
 window.addEventListener('online', () => {
-  ipcRenderer.send('hub:network-status-changed', { online: true });
+  ipcRenderer.send('knitz:network-status-changed', { online: true });
 });
 
 window.addEventListener('DOMContentLoaded', () => {

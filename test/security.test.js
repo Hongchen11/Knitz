@@ -32,7 +32,7 @@ const { AgentController } = require('../src/agent/agent-controller');
 
 /* ---------- IPC sender guard ---------- */
 
-const SHELL_FILE = path.join(os.tmpdir(), 'aihub-shell', 'ui', 'index.html');
+const SHELL_FILE = path.join(os.tmpdir(), 'knitz-shell', 'ui', 'index.html');
 const SHELL_URL = pathToFileURL(SHELL_FILE).href;
 const SHELL_ID = 1;
 const AI_ID = 7;
@@ -49,10 +49,10 @@ function fakeEvent(senderId, url) {
 }
 
 test('channelScope classifies channels', () => {
-  assert.equal(channelScope('hub:add-account'), 'shell');
+  assert.equal(channelScope('knitz:add-account'), 'shell');
   assert.equal(channelScope('agent:send'), 'shell');
   assert.equal(channelScope('ai-view:user-turn'), 'ai-view');
-  assert.equal(channelScope('hub:network-status-changed'), 'shared');
+  assert.equal(channelScope('knitz:network-status-changed'), 'shared');
   assert.equal(channelScope('something-else'), 'unknown');
 });
 
@@ -68,11 +68,11 @@ test('isShellPageUrl matches the shell file and ignores query and hash', () => {
 test('shell-only channels accept the shell page and reject AI views', () => {
   assert.deepEqual(authorizeIpcSender('agent:send', fakeEvent(SHELL_ID, SHELL_URL), 'hi', ctx), { ok: true });
   assert.equal(authorizeIpcSender('agent:send', fakeEvent(AI_ID, 'https://claude.ai/new'), 'hi', ctx).ok, false);
-  assert.equal(authorizeIpcSender('hub:remove-account', fakeEvent(AI_ID, 'https://claude.ai/new'), 'acct_a', ctx).ok, false);
+  assert.equal(authorizeIpcSender('knitz:remove-account', fakeEvent(AI_ID, 'https://claude.ai/new'), 'acct_a', ctx).ok, false);
   // The shell webContents showing some other page (it should never navigate) is rejected too
   assert.equal(authorizeIpcSender('agent:send', fakeEvent(SHELL_ID, 'https://evil.example/'), 'hi', ctx).ok, false);
   // An unknown webContents is rejected
-  assert.equal(authorizeIpcSender('hub:get-snapshot', fakeEvent(99, SHELL_URL), undefined, ctx).ok, false);
+  assert.equal(authorizeIpcSender('knitz:get-snapshot', fakeEvent(99, SHELL_URL), undefined, ctx).ok, false);
 });
 
 test('ai-view channels accept only known AI views, over https, for their own account', () => {
@@ -91,9 +91,9 @@ test('ai-view channels accept only known AI views, over https, for their own acc
 });
 
 test('shared channels accept both the shell and AI views, nothing else', () => {
-  assert.equal(authorizeIpcSender('hub:network-status-changed', fakeEvent(SHELL_ID, SHELL_URL), { online: true }, ctx).ok, true);
-  assert.equal(authorizeIpcSender('hub:network-status-changed', fakeEvent(AI_ID, 'https://gemini.google.com/app'), { online: true }, ctx).ok, true);
-  assert.equal(authorizeIpcSender('hub:network-status-changed', fakeEvent(42, 'https://evil.example/'), { online: true }, ctx).ok, false);
+  assert.equal(authorizeIpcSender('knitz:network-status-changed', fakeEvent(SHELL_ID, SHELL_URL), { online: true }, ctx).ok, true);
+  assert.equal(authorizeIpcSender('knitz:network-status-changed', fakeEvent(AI_ID, 'https://gemini.google.com/app'), { online: true }, ctx).ok, true);
+  assert.equal(authorizeIpcSender('knitz:network-status-changed', fakeEvent(42, 'https://evil.example/'), { online: true }, ctx).ok, false);
 });
 
 test('unknown channels and broken events are rejected', () => {
@@ -176,7 +176,7 @@ test('AI views may only navigate to https; only web links go to the system brows
 });
 
 test('resolvePreloadPath sandboxes the bundle and refuses to package without it', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-preload-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-preload-'));
   try {
     const bundleDir = path.join(dir, 'generated');
     const srcDir = path.join(dir, 'src');
@@ -197,7 +197,7 @@ test('resolvePreloadPath sandboxes the bundle and refuses to package without it'
 
 test('the AI-view preload bundles to a file that only requires electron', async () => {
   const { buildPreloads } = require('../scripts/build-preload');
-  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-bundle-'));
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-bundle-'));
   try {
     const [outfile] = await buildPreloads({ outDir, quiet: true });
     const code = fs.readFileSync(outfile, 'utf8');
@@ -309,7 +309,7 @@ test('buildSafeCommandEnv strips credentials and keeps what tools need', () => {
 });
 
 test('CommandAuditLog appends one JSON line per event', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-audit-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-audit-'));
   try {
     const file = path.join(dir, 'nested', 'audit.jsonl');
     const log = new CommandAuditLog(file);
@@ -326,7 +326,7 @@ test('CommandAuditLog appends one JSON line per event', () => {
 });
 
 test('a flagged command needs a second confirmation before it runs, and is audited', async () => {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-cmd-approve-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-cmd-approve-'));
   try {
     const ctrl = new AgentController({ dataDir });
 

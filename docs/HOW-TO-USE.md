@@ -1,6 +1,6 @@
-# How to use AI Account Hub
+# How to use Knitz
 
-> **Use at your own risk.** AI Account Hub is provided as is, without warranty. Read the [disclaimer](../DISCLAIMER.md).
+> **Use at your own risk.** Knitz is provided as is, without warranty. Read the [disclaimer](../DISCLAIMER.md).
 
 Five short steps. Follow the pictures. When you see a **red box**, that is where you click.
 
@@ -104,4 +104,4 @@ You don't need these. They are just faster.
 - **The app fills my whole screen.** Press `F11`.
 - **An account says "Not signed in".** Click **Sign in** next to its name.
 - **Google won't let me sign in.** Choose **Use my Google account**, so it opens in your web browser.
-- **It still doesn't work.** [Tell us what happened](https://github.com/hubforge-labs/ai-account-hub/issues/new?template=bug_report.yml). A screenshot helps.
+- **It still doesn't work.** [Tell us what happened](https://github.com/hubforge-labs/Knitz/issues/new?template=bug_report.yml). A screenshot helps.

@@ -54,8 +54,8 @@ test('an empty target falls back to the project', () => {
 });
 
 test('AgentController expands skill commands and passes their read-only mode to the session', async () => {
-  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-code-assist-workspace-'));
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-code-assist-data-'));
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-code-assist-workspace-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-code-assist-data-'));
   try {
     fs.writeFileSync(path.join(workspace, 'example.js'), 'module.exports = 1;\n', 'utf8');
     const controller = new AgentController({ dataDir });

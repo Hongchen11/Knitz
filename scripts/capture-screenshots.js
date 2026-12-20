@@ -30,7 +30,7 @@ const SITE_IMAGES = path.join(ROOT, 'site', 'images');
 const SCALE = 2;
 
 // Everything goes into a throwaway folder, never the user's real data folder
-const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-screenshots-'));
+const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-screenshots-'));
 app.setPath('userData', path.join(DATA_DIR, 'electron'));
 app.commandLine.appendSwitch('force-device-scale-factor', String(SCALE));
 app.commandLine.appendSwitch('lang', 'en-US');
@@ -38,6 +38,66 @@ app.commandLine.appendSwitch('lang', 'en-US');
 const { AccountStore } = require('../src/store');
 const { ContextEngine } = require('../src/context-engine');
 const { AgentController } = require('../src/agent/agent-controller');
+
+
+/* ---------- Windows install pictures (drawn, not captured from Windows) ---------- */
+
+const ICON_URL = 'data:image/png;base64,' + fs.readFileSync(path.join(ROOT, 'icon.png')).toString('base64');
+const VERSION = require('../package.json').version;
+const PRODUCT = require('../package.json').build.productName;
+
+const DRAWING_CSS = `
+  * { box-sizing: border-box; }
+  body { margin: 0; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; background: #fff; color: #1a1a1a; }
+  .red { border: 3px solid #e5484d; box-shadow: 0 0 0 4px rgba(229,72,77,0.22); border-radius: 3px; }
+`;
+
+function installerPage({ heading, sub, body, footer, buttons }) {
+  return `<!doctype html><meta charset="utf-8"><style>${DRAWING_CSS}
+    .win { width: 497px; height: 387px; background: #f0f0f0; position: relative; font-size: 12px; }
+    .bar { height: 28px; background: #fff; display: flex; align-items: center; padding: 0 8px; gap: 8px; font-size: 12px; }
+    .bar img { width: 16px; height: 16px; border-radius: 4px; }
+    .bar .ctl { margin-left: auto; letter-spacing: 22px; color: #444; }
+    .head { background: #fff; height: 62px; padding: 8px 14px; position: relative; border-bottom: 1px solid #ddd; }
+    .head b { display: block; font-size: 13px; margin-bottom: 4px; color: #0a246a; }
+    .head img { position: absolute; right: 12px; top: 8px; width: 40px; height: 40px; border-radius: 10px; }
+    .content { padding: 12px 20px; }
+    .foot { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 50px; }
+    .foot .ver { position: absolute; left: 0; top: 0; color: #888; width: 100%; border-bottom: 1px solid #ccc; padding-bottom: 2px; }
+    .foot .btns { position: absolute; right: 0; bottom: 0; display: flex; gap: 10px; }
+    .btn { min-width: 75px; padding: 5px 12px; border: 1px solid #adadad; background: #e1e1e1; text-align: center; border-radius: 2px; }
+    .btn.wrap { padding: 4px; border: 0; background: none; }
+    .btn.wrap .btn { }
+  </style><div class="win">
+    <div class="bar"><img src="${ICON_URL}"> ${PRODUCT} Setup <span class="ctl">— ☐ ✕</span></div>
+    <div class="head"><b>${heading}</b>${sub}<img src="${ICON_URL}"></div>
+    <div class="content">${body}</div>
+    <div class="foot"><div class="ver">${footer}</div><div class="btns">${buttons}</div></div>
+  </div>`;
+}
+
+const rb = (label, hot) => hot
+  ? `<div class="red" style="padding:3px;margin:-3px"><div class="btn" id="hot">${label}</div></div>`
+  : `<div class="btn">${label}</div>`;
+
+async function drawPage(html, w, h, file) {
+  const win = new BrowserWindow({
+    width: w, height: h, useContentSize: true, show: false, skipTaskbar: true,
+    webPreferences: { backgroundThrottling: false }
+  });
+  try {
+    await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    win.showInactive();
+    win.setContentSize(w, h);
+    await wait(300);
+    pageSize = [w, h];
+    await save(win, file);
+  } finally {
+    win.destroy();
+  }
+}
+
+const FOOTER = `${PRODUCT} ${VERSION}`;
 
 /* ---------- Sample data ---------- */
 
@@ -218,7 +278,7 @@ function snapshot() {
   return store.getSnapshot();
 }
 
-// What each window.aiHub call returns. Anything not listed returns null.
+// What each window.knitz call returns. Anything not listed returns null.
 const handlers = {
   getSnapshot: () => snapshot(),
   getPageHealth: () => [],
@@ -475,6 +535,72 @@ const scenes = [
     } finally {
       site.destroy();
     }
+  }],
+
+  // Install guide: the Windows installer, drawn to match the real installer text
+  ['docs/images/windows-2-warning.png', async () => {
+    const panel = (extra, hot) => `<div class="panel"><h1>Windows protected your PC</h1>
+      <p>Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.</p>${extra}
+      <div class="row">${hot}</div></div>`;
+    const html = `<!doctype html><meta charset="utf-8"><style>${DRAWING_CSS}
+      body { padding: 20px 36px; width: 1464px; }
+      .cols { display: flex; gap: 42px; }
+      .col { flex: 1; } .col h2 { font-size: 22px; margin: 0 0 16px; }
+      .panel { background: #0067c0; color: #fff; height: 450px; padding: 40px; position: relative; }
+      .panel h1 { font-weight: 400; font-size: 34px; margin: 0 0 30px; }
+      .panel p { font-size: 18px; line-height: 1.45; margin: 0 0 20px; }
+      .row { position: absolute; right: 40px; bottom: 36px; left: 40px; display: flex; justify-content: flex-end; gap: 22px; align-items: flex-end; }
+      .wbtn { background: #fff; color: #000; width: 192px; height: 55px; display: grid; place-items: center; font-size: 18px; }
+      .link { position: absolute; left: 40px; top: 266px; font-size: 18px; text-decoration: underline; padding: 4px 10px; margin-left: -10px; }
+      .note { text-align: center; color: #666; font-size: 18px; margin-top: 20px; }
+    </style><div class="cols">
+      <div class="col"><h2>1. Click "More info"</h2><div class="panel"><h1>Windows protected your PC</h1>
+        <p>Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.</p>
+        <div class="link red">More info</div><div class="row"><div class="wbtn">Don't run</div></div></div></div>
+      <div class="col"><h2>2. Click "Run anyway"</h2><div class="panel"><h1>Windows protected your PC</h1>
+        <p>Microsoft Defender SmartScreen prevented an unrecognized app from starting. Running this app might put your PC at risk.</p>
+        <p>App: ${PRODUCT} Setup ${VERSION}.exe<br>Publisher: Unknown publisher</p>
+        <div class="row"><div class="red" style="padding:3px"><div class="wbtn" style="width:186px;border:2px solid #0067c0">Run anyway</div></div><div class="wbtn">Don't run</div></div></div></div>
+    </div><div class="note">This is a drawing of the Windows message. Yours may look a little different.</div>`;
+    await drawPage(html, 1464, 597, path.join(DOCS_IMAGES, 'windows-2-warning.png'));
+  }],
+  ['docs/images/windows-3-agree.png', async () => {
+    const lic = fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8').split('\n').slice(0, 9).join('\n');
+    const html = installerPage({
+      heading: 'License Agreement',
+      sub: `Please review the license terms before installing ${PRODUCT}.`,
+      body: `<p style="margin:0 0 10px">Press Page Down to see the rest of the agreement.</p>
+        <pre style="background:#fff;border:1px solid #999;height:150px;margin:0 0 12px;padding:6px;font:11px/1.35 Consolas,monospace;overflow:hidden;white-space:pre-wrap">${lic.replace(/</g, '&lt;')}</pre>
+        <p style="margin:0">If you accept the terms of the agreement, click I Agree to continue. You must accept the agreement to install ${PRODUCT}.</p>`,
+      footer: FOOTER,
+      buttons: rb('I Agree', true) + rb('Cancel')
+    });
+    await drawPage(html, 497, 387, path.join(DOCS_IMAGES, 'windows-3-agree.png'));
+  }],
+  ['docs/images/windows-4-who.png', async () => {
+    const html = installerPage({
+      heading: 'Choose Installation Options',
+      sub: 'Who should this application be installed for?',
+      body: `<p style="margin:10px 0 30px">Please select whether you wish to make this software available to all users or just yourself</p>
+        <p style="margin:0 0 14px 18px">&#9675; Anyone who uses this computer (all users)</p>
+        <p style="margin:0 0 0 18px"><b style="color:#0067c0">&#9679;</b> Only for me</p>`,
+      footer: FOOTER,
+      buttons: rb('Next &gt;', true) + rb('Cancel')
+    });
+    await drawPage(html, 497, 387, path.join(DOCS_IMAGES, 'windows-4-who.png'));
+  }],
+  ['docs/images/windows-5-install.png', async () => {
+    const html = installerPage({
+      heading: 'Choose Install Location',
+      sub: `Choose the folder in which to install ${PRODUCT}.`,
+      body: `<p style="margin:0 0 40px">Setup will install ${PRODUCT} in the following folder. To install in a different folder, click Browse and select another folder. Click Install to start the installation.</p>
+        <fieldset style="border:1px solid #ccc;padding:6px 8px;margin:0 0 20px"><legend>Destination Folder</legend>
+          <div style="display:flex;gap:12px;align-items:center"><div style="flex:1;background:#fff;border-bottom:2px solid #0067c0;padding:4px">C:\\Users\\YourName\\AppData\\Local\\Programs\\${PRODUCT.toLowerCase()}</div><div class="btn">Browse...</div></div></fieldset>
+        <p style="margin:0 0 4px">Space required: 298.6 MB</p><p style="margin:0">Space available: 26.0 GB</p>`,
+      footer: FOOTER,
+      buttons: rb('&lt; Back') + rb('Install', true) + rb('Cancel')
+    });
+    await drawPage(html, 497, 387, path.join(DOCS_IMAGES, 'windows-5-install.png'));
   }],
 
   // Download site. Same states, no red boxes.

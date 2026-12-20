@@ -1543,7 +1543,7 @@ class AgentController {
               prompt: resumePrompt,
               attachments: (compiled && compiled.attachments) || [],
               markSeeded: true,
-              badgeLabel: 'AI Hub Agent: continuing on next account'
+              badgeLabel: 'Knitz Agent: continuing on next account'
             });
             if (sent && sent.ok) {
               if (sent.viewKey) {
@@ -1575,7 +1575,7 @@ class AgentController {
             providerId,
             accountId,
             prompt: `[Local Tool Error] Your previous \`\`\`agent_tool JSON block was malformed (${parsed.parseError}). Re-emit ONLY a valid \`\`\`agent_tool JSON block.`,
-            badgeLabel: 'AI Hub Agent: retrying malformed tool JSON'
+            badgeLabel: 'Knitz Agent: retrying malformed tool JSON'
           });
           if (sent && sent.ok) {
             keepBusy = true;
@@ -1644,8 +1644,8 @@ class AgentController {
             prompt: followUp,
             attachments,
             badgeLabel: attachments.length > 0
-              ? `AI Hub Agent: attaching ${attachments.length} file(s) to ${providerName}`
-              : 'AI Hub Agent: returning local tool result'
+              ? `Knitz Agent: attaching ${attachments.length} file(s) to ${providerName}`
+              : 'Knitz Agent: returning local tool result'
           });
           if (sent && sent.ok) {
             keepBusy = true;
@@ -1660,7 +1660,7 @@ class AgentController {
       // Self-healing retry in Direct Chat mode if the AI mistakenly claims it is in a regular web chat without tools
       if (isBridgeRefusalReply(text || '') && !this._directRefusalRetriedByView.has(viewKey) && this.injectDirectFollowUp) {
         this._directRefusalRetriedByView.add(viewKey);
-        const nudge = '[AI Account Hub Desktop Bridge Notice] You ARE connected live inside the AI Account Hub desktop app right now — every ```agent_tool JSON block in your reply executes automatically on the user\'s local folder. Do NOT ask the user to upload files or switch apps; emit the ```agent_tool JSON block now (for .docx/.pdf/.xlsx/.pptx use read_document or attach_files).';
+        const nudge = '[Knitz Desktop Bridge Notice] You ARE connected live inside the Knitz desktop app right now — every ```agent_tool JSON block in your reply executes automatically on the user\'s local folder. Do NOT ask the user to upload files or switch apps; emit the ```agent_tool JSON block now (for .docx/.pdf/.xlsx/.pptx use read_document or attach_files).';
         this._addThreadBytes(viewKey, nudge);
         this.activity = `Re-connecting ${providerName} tool bridge...`;
         this._emitState();
@@ -1669,7 +1669,7 @@ class AgentController {
           providerId,
           accountId,
           prompt: nudge,
-          badgeLabel: 'AI Hub Agent: confirming live local tool bridge'
+          badgeLabel: 'Knitz Agent: confirming live local tool bridge'
         });
         if (sent && sent.ok) {
           this._activeDirectTurnViewKey = sent.viewKey || viewKey;

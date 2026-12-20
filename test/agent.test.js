@@ -53,7 +53,7 @@ const {
 } = require('../src/agent/multi-ai-router');
 
 function makeTempWorkspace() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-agent-ws-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-agent-ws-'));
   fs.mkdirSync(path.join(root, 'src'), { recursive: true });
   fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
   fs.mkdirSync(path.join(root, 'node_modules', 'pkg'), { recursive: true });
@@ -119,7 +119,7 @@ test('workspace-tools jails paths strictly inside project root and supports read
 
 test('plan-engine validates sequentially, executes with backups, and supports one-click undo with modification guard', async () => {
   const root = makeTempWorkspace();
-  const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-agent-j-'));
+  const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-agent-j-'));
   try {
     const journal = new JournalStore(journalDir);
     const executor = new PlanExecutor(journal);
@@ -271,7 +271,7 @@ test('chat-client parses OpenAI SSE tool_calls, WebView fenced tools, and rotate
 
 test('AgentSession executes read -> propose_plan -> approve -> apply, short-circuits on reject, and compacts history', async () => {
   const root = makeTempWorkspace();
-  const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-agent-s-'));
+  const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-agent-s-'));
   try {
     const journal = new JournalStore(journalDir);
     const executor = new PlanExecutor(journal);
@@ -394,7 +394,7 @@ test('AgentSession executes read -> propose_plan -> approve -> apply, short-circ
 
 test('AgentController persists selected project dir, encrypts API keys via safeStorage, and reloads cleanly', () => {
   const root = makeTempWorkspace();
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-agent-ctrl-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-agent-ctrl-'));
   try {
     const fakeSafeStorage = {
       isEncryptionAvailable: () => true,
@@ -433,7 +433,7 @@ test('AgentController persists selected project dir, encrypts API keys via safeS
 test('AgentController keeps conversations separate by folder and restores a selected conversation', async () => {
   const firstFolder = makeTempWorkspace();
   const secondFolder = makeTempWorkspace();
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-agent-conversations-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-agent-conversations-'));
   let ctrl = null;
   let reloaded = null;
   let freshChats = 0;
@@ -516,7 +516,7 @@ test('AgentController keeps conversations separate by folder and restores a sele
 
 test('AgentController renames and deletes conversations only within their project folder', async () => {
   const root = makeTempWorkspace();
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-agent-conversation-actions-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-agent-conversation-actions-'));
   let ctrl = null;
   try {
     ctrl = new AgentController({ dataDir });
@@ -580,7 +580,7 @@ test('AgentController renames and deletes conversations only within their projec
 
 test('AgentController closes the project folder but keeps it in recents', () => {
   const root = makeTempWorkspace();
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-agent-close-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-agent-close-'));
   try {
     const ctrl = new AgentController({ dataDir });
     ctrl.selectDirectory(root);
@@ -664,7 +664,7 @@ test('multi-ai-router parses provider roles, falls back when Claude is resting, 
 
 test('AgentSession supports generate_image, autoApplySafeEdits, approval-gated run_command, and plain code-block recovery', async () => {
   const root = makeTempWorkspace();
-  const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-agent-multi-'));
+  const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-agent-multi-'));
   try {
     const journal = new JournalStore(journalDir);
     const executor = new PlanExecutor(journal);
@@ -760,7 +760,7 @@ test('AgentSession supports generate_image, autoApplySafeEdits, approval-gated r
 
 test('AgentController direct-chat bridge stages code blocks from left AI tab for 1-click approval', async () => {
   const root = makeTempWorkspace();
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-agent-direct-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-agent-direct-'));
   try {
     const ctrl = new AgentController({ dataDir });
     ctrl.selectDirectory(root);
@@ -803,7 +803,7 @@ test('Regression: parseWebAgentResponse handles bare fences, unclosed/raw JSON, 
 
   // 4. Plan engine accepts ChatGPT-style { type, path, content } aliases and executes cleanly
   const root = makeTempWorkspace();
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-agent-reg-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-agent-reg-'));
   try {
     const validated = validatePlan({
       summary: 'ChatGPT alias plan',
@@ -869,7 +869,7 @@ test('Regression: parseWebAgentResponse handles bare fences, unclosed/raw JSON, 
 
 test('Direct-Chat Native Agent seeds the first turn, frames later requests, runs tools, and resets on new chat', async () => {
   const root = makeTempWorkspace();
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-agent-direct-loop-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-agent-direct-loop-'));
   try {
     const followUps = [];
     const ctrl = new AgentController({
@@ -1001,7 +1001,7 @@ test('Token-Saver pre-packs mentioned files, compacts verbose tool results, and 
 
 test('document-tools parses and exports .docx, .xlsx, .pptx, and .pdf locally without external deps and supports Undo', async () => {
   const root = makeTempWorkspace();
-  const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-doc-j-'));
+  const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-doc-j-'));
   try {
     // 1. Export .docx via plan-engine (with simulation, backup, and 1-click undo)
     const journal = new JournalStore(journalDir);
@@ -1090,12 +1090,12 @@ test('document-tools parses and exports .docx, .xlsx, .pptx, and .pdf locally wi
 
 test('Bridge refusal detection self-heals on Claude "regular chat" response, deduplicates prompt, and attach_files queues web uploads', async () => {
   const root = makeTempWorkspace();
-  const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-refusal-j-'));
+  const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-refusal-j-'));
   try {
     fs.writeFileSync(path.join(root, 'Chapter1.docx'), buildDocxBufferFromText('# Chapter 1\n\nThesis review target content.'));
 
     // Exact Claire refusal phrase triggers detector cleanly
-    const clairesRefusal = "It looks like this message came from your AI Account Hub, but I'm in the regular Claude chat, so I can't reach your local folder or run the `agent_tool` commands. The uploads folder here is still empty. If you'd rather use the Hub, the `agent_tool` block won't run in this chat, so you'd need to send the request through the Hub itself.";
+    const clairesRefusal = "It looks like this message came from your Knitz, but I'm in the regular Claude chat, so I can't reach your local folder or run the `agent_tool` commands. The uploads folder here is still empty. If you'd rather use the Hub, the `agent_tool` block won't run in this chat, so you'd need to send the request through the Hub itself.";
     assert.equal(isBridgeRefusalReply(clairesRefusal), true);
     assert.equal(isBridgeRefusalReply('```agent_tool\n{"tool_calls":[{"name":"read_document","arguments":{"path":"Chapter1.docx"}}]}\n```'), false);
 
@@ -1154,7 +1154,7 @@ test('Bridge refusal detection self-heals on Claude "regular chat" response, ded
     // Also test Direct-Chat mode self-healing refusal nudge + attach_files forwarding
     const directCalls = [];
     const ctrl = new AgentController({
-      dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-direct-att-')),
+      dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-direct-att-')),
       injectDirectFollowUp: async (payload) => {
         directCalls.push(payload);
         return { ok: true, viewKey: payload.viewKey, providerId: payload.providerId, providerName: 'Claude' };
@@ -1190,7 +1190,7 @@ test('Bridge refusal detection self-heals on Claude "regular chat" response, ded
 
 test('Direct-Chat Native Agent rotates cleanly on rate limit, shares ContextEngine handoff & created files, and guards against double-rotation', async () => {
   const root = makeTempWorkspace();
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-agent-rot-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-agent-rot-'));
   try {
     const followUps = [];
     const syncedCalls = [];
@@ -1304,7 +1304,7 @@ test('AgentSession queues, summarizes, validates, and removes manual Web AI atta
 
 test('AgentController queues picked files and pasted images for the Web AI chat composer', () => {
   const root = makeTempWorkspace();
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-agent-uploads-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-agent-uploads-'));
   try {
     const previewDataUrl = 'data:image/png;base64,AAAA';
     const controller = new AgentController({
@@ -1353,8 +1353,8 @@ test('AgentController queues picked files and pasted images for the Web AI chat 
 });
 
 test('Agent edits keep Windows line breaks and the BOM, and never touch a file changed while waiting', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-crlf-'));
-  const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-crlf-journal-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-crlf-'));
+  const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-crlf-journal-'));
   try {
     const file = path.join(root, 'notes.txt');
     fs.writeFileSync(file, '\uFEFFline one\r\nline two\r\nline three\r\n', 'utf8');
@@ -1411,7 +1411,7 @@ test('Agent edits keep Windows line breaks and the BOM, and never touch a file c
 
 test('AgentController.editAndResendMessage truncates turn history and resends edited prompt', async () => {
   const root = makeTempWorkspace();
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-agent-edit-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-agent-edit-'));
   try {
     const controller = new AgentController({ dataDir });
     controller.selectDirectory(root);
@@ -1499,7 +1499,7 @@ test('buildUnifiedDiffRows and AgentController.getTransactionDiff cover all diff
   assert.equal(trunc.rows.length, 10);
 
   const root = makeTempWorkspace();
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-diff-edge-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-diff-edge-'));
   try {
     const controller = new AgentController({ dataDir });
     controller.selectDirectory(root);
@@ -1596,7 +1596,7 @@ test('buildUnifiedDiffRows and AgentController.getTransactionDiff cover all diff
 test('AgentController covers pinning, queues, config, direct helpers, approvals, and undo', async () => {
   const root = makeTempWorkspace();
   const root2 = makeTempWorkspace();
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-ctrl-cov-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-ctrl-cov-'));
   try {
     const controller = new AgentController({ dataDir });
     controller.selectDirectory(root);
@@ -1710,7 +1710,7 @@ test('AgentController covers pinning, queues, config, direct helpers, approvals,
 
 test('plan-engine validates and undoes move, rename, copy, delete, create_folder, and error paths', async () => {
   const root = makeTempWorkspace();
-  const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-plan-ops-'));
+  const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-plan-ops-'));
   try {
     const executor = new PlanExecutor(new JournalStore(journalDir));
     fs.writeFileSync(path.join(root, 'alpha.txt'), 'alpha content\n', 'utf8');
@@ -1764,7 +1764,7 @@ test('plan-engine validates and undoes move, rename, copy, delete, create_folder
 
 test('AgentSession covers read/list/search/info/find/unknown tools and plan rejection', async () => {
   const root = makeTempWorkspace();
-  const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-sess-cov-'));
+  const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-sess-cov-'));
   try {
     fs.writeFileSync(path.join(root, 'sample.js'), 'const greeting = "hello world";\nconsole.log(greeting);\n', 'utf8');
     let step = 0;
@@ -1812,7 +1812,7 @@ test('AgentSession covers read/list/search/info/find/unknown tools and plan reje
 
 test('read-only code-assist turns withhold mutating tools and block tool and code-block writes', async () => {
   const root = makeTempWorkspace();
-  const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-readonly-'));
+  const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-readonly-'));
   const original = 'keep this file unchanged\n';
   fs.writeFileSync(path.join(root, 'README.md'), original, 'utf8');
   try {
@@ -2010,7 +2010,7 @@ test('Commands on Windows return non-English text without garbling it', { skip: 
 
 test('Agent folders are ordered by the last real work, not by opening them', () => {
   const { AgentController } = require('../src/agent/agent-controller');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-order-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-order-'));
   const a = path.join(root, 'a'); const b = path.join(root, 'b'); const c = path.join(root, 'c');
   for (const d of [a, b, c]) fs.mkdirSync(d);
   const agent = new AgentController({ dataDir: path.join(root, 'data'), getRoster: () => ({}), getActiveWebViewLabel: () => 'x' });

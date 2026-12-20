@@ -289,7 +289,7 @@ function shouldStopAfterCleanPlan(toolCalls = [], toolResults = [], { tokenSaver
 
 /**
  * Detect false refusals where Claude/ChatGPT/Gemini mistakenly thinks the user pasted
- * `[AI Account Hub]` into a regular standalone web chat instead of recognizing the live desktop bridge.
+ * `[Knitz]` into a regular standalone web chat instead of recognizing the live desktop bridge.
  */
 function isBridgeRefusalReply(text = '') {
   const s = String(text || '');
@@ -301,8 +301,8 @@ function isBridgeRefusalReply(text = '') {
     /(?:can['’]?t|cannot|unable\s+to)\s+(?:reach|access|run|see)[^.\n]{0,60}\b(?:local\s+folder|agent_tool|your\s+repo|commands?\s+from\s+this\s+chat)/i,
     /doesn['’]?t\s+give\s+me\s+local\s+access/i,
     /uploads?\s+folder\s+here\s+is\s+(?:still\s+)?empty/i,
-    /send\s+(?:the\s+)?request\s+through\s+(?:the\s+)?hub\s+itself/i,
-    /pasted\s+(?:this\s+)?from\s+(?:your\s+)?ai\s+account\s+hub/i
+    /send\s+(?:the\s+)?request\s+through\s+(?:the\s+)?(?:hub|knitz)\s+itself/i,
+    /pasted\s+(?:this\s+)?from\s+(?:your\s+)?knitz/i
   ];
   return patterns.some((re) => re.test(s));
 }

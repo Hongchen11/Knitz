@@ -14,7 +14,7 @@ before(async () => {
 
 const sha256 = 'a'.repeat(64);
 const asset = {
-  name: 'AI-Account-Hub-Setup-1.2.0.exe',
+  name: 'Knitz-Setup-1.2.0.exe',
   browser_download_url: 'https://example.test/setup.exe',
   size: 1048576,
   sha256,
@@ -25,7 +25,7 @@ test('a checksum row offers a copy button with an accessible label', () => {
   assert.match(html, new RegExp(`<code>${sha256}</code>`));
   assert.match(html, /class="copy-hash"/);
   assert.match(html, new RegExp(`data-copy="${sha256}"`));
-  assert.match(html, /aria-label="Copy SHA-256 checksum for AI-Account-Hub-Setup-1\.2\.0\.exe"/);
+  assert.match(html, /aria-label="Copy SHA-256 checksum for Knitz-Setup-1\.2\.0\.exe"/);
 });
 
 test('a row without a checksum has no copy button', () => {
@@ -107,7 +107,7 @@ test('the page exposes Open Graph and Twitter card metadata', () => {
   const html = readFileSync(join(__dirname, '..', 'site', 'index.html'), 'utf8');
   assert.match(html, /<meta property="og:type" content="website">/);
   assert.match(html, /<meta name="twitter:card" content="summary_large_image">/);
-  assert.match(html, /<meta name="twitter:title" content="AI Account Hub">/);
+  assert.match(html, /<meta name="twitter:title" content="Knitz">/);
   assert.match(html, /<meta name="twitter:description" content="[^"]+">/);
   assert.match(html, /<meta name="twitter:image" content="images\/app-window\.png">/);
 });

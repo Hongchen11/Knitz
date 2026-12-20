@@ -1,6 +1,6 @@
-# How to install AI Account Hub on Windows
+# How to install Knitz on Windows
 
-> **Use at your own risk.** AI Account Hub is provided as is, without warranty. Read the [disclaimer](../DISCLAIMER.md).
+> **Use at your own risk.** Knitz is provided as is, without warranty. Read the [disclaimer](../DISCLAIMER.md).
 
 This takes a few minutes. You don't need to know anything about computers. Do one step, look at the picture, then do the next one.
 
@@ -8,10 +8,10 @@ When you see a **red box** in a picture, that is where you click.
 
 ## Step 1: Download the app
 
-1. Open the **[download page](https://hubforge-labs.github.io/ai-account-hub/)**.
+1. Open the **[download page](https://hubforge-labs.github.io/Knitz/)**.
 2. Click the blue **Download for Windows** button. The download starts right away.
 
-<img src="images/windows-1-download.png" width="850" alt="The AI Account Hub download page with the blue Download for Windows button inside a red box">
+<img src="images/windows-1-download.png" width="850" alt="The Knitz download page with the blue Download for Windows button inside a red box">
 
 > **Your browser says the file is not commonly downloaded?** Click the three dots `...` next to the file and choose **Keep**.
 
@@ -58,7 +58,7 @@ It shows the folder where the app will go. **You don't need to change anything.*
 
 A green bar fills up. Wait for it. When it is done, click **Finish**.
 
-The app opens by itself. Next time, open it from the **AI Account Hub** icon on your Desktop or in your Start menu.
+The app opens by itself. Next time, open it from the **Knitz** icon on your Desktop or in your Start menu.
 
 The app opens on your whole screen. To make it a normal window, press `F11`.
 
@@ -69,7 +69,7 @@ The app opens on your whole screen. To make it a normal window, press `F11`.
 ## If something goes wrong
 
 **The download did not start.**
-Go to the [download page](https://hubforge-labs.github.io/ai-account-hub/), scroll to **AI Account Hub downloads**, and click the file name marked **Recommended**.
+Go to the [download page](https://hubforge-labs.github.io/Knitz/), scroll to **Knitz downloads**, and click the file name marked **Recommended**.
 
 **The blue message only has a "Don't run" button.**
 Click **More info** first. The **Run anyway** button appears after that.
@@ -78,10 +78,10 @@ Click **More info** first. The **Run anyway** button appears after that.
 Open the file again (Step 2). You can start over as many times as you want.
 
 **I want to remove the app.**
-Click the Start button, type `Add or remove programs`, open it, find **AI Account Hub**, and click **Uninstall**.
+Click the Start button, type `Add or remove programs`, open it, find **Knitz**, and click **Uninstall**.
 
 **I'm still stuck.**
-[Tell us what you see](https://github.com/hubforge-labs/ai-account-hub/issues/new?template=bug_report.yml). A photo of your screen helps a lot.
+[Tell us what you see](https://github.com/hubforge-labs/Knitz/issues/new?template=bug_report.yml). A photo of your screen helps a lot.
 
 ---
 

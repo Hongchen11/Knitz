@@ -26,7 +26,7 @@ const FLATPAK_IDS = {
 };
 
 const SNAP_BIN_DIRS = ['/snap/bin', '/var/lib/snapd/snap/bin'];
-const PROFILE_FOLDER = 'ai-account-hub-signin';
+const PROFILE_FOLDER = 'knitz-signin';
 
 function whichSync(cmd) {
   try {

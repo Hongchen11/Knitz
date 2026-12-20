@@ -160,12 +160,12 @@ function selectReadyProvider(roster = {}, preferredOrder = PROVIDER_ORDER_CODING
   return {
     providerId: null,
     fellBackFrom: firstChoice || null,
-    reason: 'No signed-in ready AI accounts are available in AI Account Hub.'
+    reason: 'No signed-in ready AI accounts are available in Knitz.'
   };
 }
 
 function formatRosterForPrompt(roster = {}) {
-  const lines = ['Available teammate AIs in AI Account Hub right now:'];
+  const lines = ['Available teammate AIs in Knitz right now:'];
   for (const pid of ALL_PROVIDER_IDS) {
     const r = roster[pid];
     if (!r) continue;

@@ -138,7 +138,7 @@ test('Alt+4, Alt+5 and Alt+6 open DeepSeek, Qwen and Grok', () => {
 });
 
 test('saved data from the three-AI version upgrades cleanly', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-upgrade-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-upgrade-'));
   try {
     const file = path.join(dir, 'state.json');
     const oldUsage = { timestamps: [Date.now() - 1000], lastUsedAt: Date.now() - 1000, cooldownUntil: null, cooldownReason: null, remoteUsage: null };
@@ -183,7 +183,7 @@ test('saved data from the three-AI version upgrades cleanly', () => {
 });
 
 test('the new AIs rotate accounts like the others once signed in', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aihub-rotate-new-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-rotate-new-'));
   try {
     const store = new AccountStore(path.join(dir, 'state.json'));
     const a = store.state.accounts[0];

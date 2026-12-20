@@ -10,13 +10,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, '_site');
 const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
-const repo = process.env.GITHUB_REPOSITORY || 'hubforge-labs/ai-account-hub';
+const repo = process.env.GITHUB_REPOSITORY || 'hubforge-labs/Knitz';
 const repoUrl = `https://github.com/${repo}`;
 const docsUrl = `${repoUrl}/blob/main/docs`;
 
 
 async function fetchLatestRelease() {
-  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'ai-account-hub-site-build' };
+  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'knitz-site-build' };
   if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers });
   if (!res.ok) throw new Error(`GitHub API answered ${res.status} ${res.statusText}`);

@@ -2,7 +2,7 @@
 node_modules/
 dist/
 *.log
-AI-Account-Hub.desktop
+Knitz.desktop
 _site/
 src/generated/
 coverage/
