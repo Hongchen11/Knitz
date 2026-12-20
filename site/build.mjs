@@ -1,6 +1,8 @@
 // Builds the download site into _site/.
 // Reads the latest GitHub release (version, date, files, sizes, checksums, notes)
 // and writes it into site/index.html. Run: node site/build.mjs
+// With --offline it makes no network calls and previews with the
+// package.json version and placeholder release metadata instead.
 import { readFile, writeFile, mkdir, cp, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -121,18 +123,26 @@ export function fileRow({ platform, note, asset, fallbackName }) {
             </tr>`;
 }
 
-async function main() {
+async function main(argv = process.argv.slice(2)) {
+  const unknown = argv.filter((arg) => arg !== '--offline');
+  if (unknown.length) {
+    throw new Error(`Unknown option ${unknown.join(', ')}. Usage: node site/build.mjs [--offline]`);
+  }
+  const offline = argv.includes('--offline');
+
   let release = null;
-  try {
-    release = await fetchLatestRelease();
-  } catch (err) {
-    if (process.env.CI) throw err;
-    console.warn(`Could not read the latest release (${err.message}). Building with package.json only.`);
+  if (!offline) {
+    try {
+      release = await fetchLatestRelease();
+    } catch (err) {
+      if (process.env.CI) throw err;
+      console.warn(`Could not read the latest release (${err.message}). Building with package.json only.`);
+    }
   }
 
   const assets = release?.assets || [];
   const files = classify(assets);
-  const sums = await fetchChecksums(files.sums);
+  const sums = offline ? {} : await fetchChecksums(files.sums);
   for (const a of assets) {
     const digest = typeof a.digest === 'string' && a.digest.startsWith('sha256:') ? a.digest.slice(7) : null;
     a.sha256 = digest || sums[a.name] || null;
@@ -202,7 +212,7 @@ async function main() {
     ),
   );
   await writeFile(join(out, '.nojekyll'), '');
-  console.log(`Built _site for version ${version}${release ? '' : ' (no release data)'}.`);
+  console.log(`Built _site for version ${version}${release ? '' : offline ? ' (offline, no release data)' : ' (no release data)'}.`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

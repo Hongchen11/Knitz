@@ -2,7 +2,8 @@
 
 const { before, test } = require('node:test');
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
+const { execFileSync } = require('node:child_process');
+const { existsSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
 let fileRow;
@@ -62,5 +63,32 @@ test('the footer links back to the top', () => {
   assert.match(
     html,
     /<footer[\s\S]*<a class="back-to-top" href="#top">Back to top<\/a>[\s\S]*<\/footer>/
+  );
+});
+
+test('--offline builds _site from package.json without the GitHub API', () => {
+  const root = join(__dirname, '..');
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  // CI=1 makes the default build fail hard when the API is unreachable, so a
+  // passing run here proves --offline never reaches for the network. The
+  // bogus repository would 404 if it did.
+  const out = execFileSync(process.execPath, ['site/build.mjs', '--offline'], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, CI: '1', GITHUB_REPOSITORY: 'no-such-owner/no-such-repo' },
+  });
+  assert.match(out, /offline, no release data/);
+  assert.ok(existsSync(join(root, '_site', 'index.html')));
+  const release = JSON.parse(readFileSync(join(root, '_site', 'release.json'), 'utf8'));
+  assert.equal(release.version, pkg.version);
+  assert.equal(release.published_at, null);
+  assert.deepEqual(release.files, []);
+});
+
+test('an unknown option fails with usage instead of building', () => {
+  const root = join(__dirname, '..');
+  assert.throws(
+    () => execFileSync(process.execPath, ['site/build.mjs', '--offlien'], { cwd: root, encoding: 'utf8' }),
+    /Unknown option --offlien\. Usage: node site\/build\.mjs \[--offline\]/
   );
 });

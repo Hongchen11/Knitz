@@ -45,7 +45,7 @@ New to Git or GitHub? Video walkthrough: [How to contribute on GitHub (YouTube)]
 
 ### Run Locally
 
-You can edit `docs/` and `site/` without starting Electron. For a quick preview, open `site/index.html` in a browser. To see the generated site with release details, run `node site/build.mjs` from the repository root and open `_site/index.html`.
+You can edit `docs/` and `site/` without starting Electron. For a quick preview, open `site/index.html` in a browser. To see the generated site with release details, run `node site/build.mjs` from the repository root and open `_site/index.html`. Without network access (or to avoid GitHub API rate limits), `node site/build.mjs --offline` builds the same preview from the `package.json` version with placeholder release metadata.
 
 `npm test` and `npm run typecheck` also run without `npm start`. Install the project dependencies first for those checks. To run the desktop app itself, use the commands below.
 
