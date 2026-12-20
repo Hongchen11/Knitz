@@ -1780,6 +1780,26 @@ kbd {
   font-size: 12px;
 }
 
+.provider-setup-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.provider-setup-row #btn-connect-services {
+  flex: 4 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.provider-setup-row .setup-skip-btn {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  padding: 0 6px;
+}
+
 .provider-connect-list {
   display: flex;
   flex-direction: column;

@@ -1363,6 +1363,37 @@ test('Project lifecycle contract: projects unmount on exit/tab-leave, never auto
   assert.match(bannerBody, /activeMode === 'project'/);
 });
 
+test('Setup callout skip persists across restarts and Agent topbar only shows in the Agent tab', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-skip-setup-'));
+  try {
+    const store = new AccountStore(path.join(dir, 'state.json'));
+    assert.equal(store.state.preferences.hideSetupCallout, false);
+    store.updatePreferences({ hideSetupCallout: 'true' });
+    assert.equal(store.state.preferences.hideSetupCallout, false);
+    store.updatePreferences({ hideSetupCallout: true });
+    assert.equal(store.state.preferences.hideSetupCallout, true);
+
+    const reloaded = new AccountStore(path.join(dir, 'state.json'));
+    assert.equal(reloaded.state.preferences.hideSetupCallout, true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'index.html'), 'utf8');
+  const styles = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'styles.css'), 'utf8');
+  const renderer = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'renderer.js'), 'utf8');
+
+  assert.match(html, /class="provider-setup-row"[\s\S]*id="btn-connect-services"[\s\S]*id="btn-skip-setup-callout"[^>]*>Skip<\/button>/);
+  assert.match(styles, /\.provider-setup-row #btn-connect-services\s*\{[^}]*flex:\s*4 1 0/);
+  assert.match(styles, /\.provider-setup-row \.setup-skip-btn\s*\{[^}]*flex:\s*1 1 0/);
+  assert.match(renderer, /hideSetupCallout\s*=\s*Boolean\(snapshot\.preferences && snapshot\.preferences\.hideSetupCallout\)/);
+  assert.match(renderer, /ssoConnectCalloutEl\.classList\.toggle\('hidden',\s*hideSetupCallout \|\|/);
+  assert.match(renderer, /\$\('btn-skip-setup-callout'\)\.addEventListener\('click',[\s\S]*?updatePreferences\(\{\s*hideSetupCallout:\s*true\s*\}\)/);
+
+  assert.match(renderer, /const showTopBar = isAgentTab && isDirectMode && hasDir/);
+  assert.match(renderer, /const directArmed = isAgentTab && isDirectMode && hasDir && st\.directAgentEnabled !== false/);
+});
+
 test('UI renderer suppresses empty fenced code blocks', () => {
   const renderer = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'renderer.js'), 'utf8');
   const start = renderer.indexOf('function renderCodeBlock(');

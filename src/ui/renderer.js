@@ -931,7 +931,8 @@ function escapeHtml(str) {
       : 0;
     const showConnectServices = connectedProviderCount > 0 && connectedProviderCount < enabledProviders.length;
     const showSsoCallout = ssoPendingLogins > 0 && !ssoBatchState.active;
-    ssoConnectCalloutEl.classList.toggle('hidden', !showConnectServices && !showSsoCallout);
+    const hideSetupCallout = Boolean(snapshot.preferences && snapshot.preferences.hideSetupCallout);
+    ssoConnectCalloutEl.classList.toggle('hidden', hideSetupCallout || (!showConnectServices && !showSsoCallout));
     $('sso-connect-title').textContent = showConnectServices
       ? `Finish setting up ${activeAcct.label}`
       : 'Google SSO Ready';
@@ -1682,6 +1683,9 @@ function escapeHtml(str) {
   $('btn-add-account').addEventListener('click', () => openSignInModal());
   $('btn-confirm-add-account').addEventListener('click', confirmSignIn);
   $('btn-connect-services').addEventListener('click', openConnectServicesModal);
+  $('btn-skip-setup-callout').addEventListener('click', () => {
+    window.aiHub.updatePreferences({ hideSetupCallout: true });
+  });
   $('connect-services-list').addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-connect-provider]');
     if (!btn) return;
@@ -2552,6 +2556,7 @@ function escapeHtml(str) {
       && activeSidebarTab === 'agent'
       && agentState.transport !== 'api'
       && !vis.showWorkspace;
+    const isAgentTab = activeSidebarTab === 'agent';
     agentChatModeToggleBtn.classList.toggle('hidden', !showDirectModeControls);
     btnAgentTopToggle.classList.toggle('hidden', !showDirectModeControls);
     const isDirectAgentEnabled = Boolean(agentState && agentState.directAgentEnabled !== false);
@@ -2581,8 +2586,8 @@ function escapeHtml(str) {
     const hasDir = Boolean(st.workspaceDir);
     const isDirectMode = vis.isDirectMode;
 
-    // 0. Direct-Chat Slim Top Bar + Drop-down Approval Dock (shown right above native Claude/ChatGPT/Gemini)
-    const showTopBar = isDirectMode && hasDir;
+    // 0. Direct-Chat Slim Top Bar + Drop-down Approval Dock (shown only in the Agent tab above native AI chats)
+    const showTopBar = isAgentTab && isDirectMode && hasDir;
     const prevTopBarHidden = agentTopBarEl.classList.contains('hidden');
     agentTopBarEl.classList.toggle('hidden', !showTopBar);
     if (prevTopBarHidden !== !showTopBar) {
@@ -2616,7 +2621,7 @@ function escapeHtml(str) {
       });
     }
 
-    const directArmed = isDirectMode && hasDir && st.directAgentEnabled !== false;
+    const directArmed = isAgentTab && isDirectMode && hasDir && st.directAgentEnabled !== false;
     const showTopPlan = directArmed && Boolean(st.pendingPlan);
     const showTopCmd = directArmed && Boolean(st.pendingCommand);
     const showTopDraft = directArmed && Boolean(st.detectedDirectDraft && !st.pendingPlan && !st.busy);
