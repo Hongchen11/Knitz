@@ -41,6 +41,22 @@ test('the copy label escapes the asset name', () => {
   assert.match(html, /aria-label="Copy SHA-256 checksum for setup&quot;&lt;&amp;&gt;\.exe"/);
 });
 
+test('the header exposes an accessible mobile navigation toggle', () => {
+  const html = readFileSync(join(__dirname, '..', 'site', 'index.html'), 'utf8');
+  assert.match(
+    html,
+    /<button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Open menu">/
+  );
+  assert.match(html, /<nav class="nav-links" id="primary-nav" aria-label="Main">/);
+});
+
+test('the mobile navigation closes on link clicks and Escape', () => {
+  const js = readFileSync(join(__dirname, '..', 'site', 'main.js'), 'utf8');
+  assert.match(js, /nav\.classList\.toggle\('is-open', open\)/);
+  assert.match(js, /event\.key === 'Escape'/);
+  assert.match(js, /setOpen\(false\);\n      toggle\.focus\(\);/);
+});
+
 test('the footer links back to the top', () => {
   const html = readFileSync(join(__dirname, '..', 'site', 'index.html'), 'utf8');
   assert.match(
