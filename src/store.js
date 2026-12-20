@@ -294,7 +294,8 @@ class AccountStore {
         autoConnectSso: true,
         syncAccountSwitchAcrossProviders: false,
         hideSetupCallout: false,
-        signInBrowser: 'auto'
+        signInBrowser: 'auto',
+        skippedUpdateVersion: ''
       },
       providerSettings,
       accounts: [firstAccount]

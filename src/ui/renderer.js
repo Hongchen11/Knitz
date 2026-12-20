@@ -736,6 +736,10 @@ function escapeHtml(str) {
     const returnFocus = modalReturnFocusEl;
     modalReturnFocusEl = null;
     if (returnFocus && returnFocus.isConnected && typeof returnFocus.focus === 'function') returnFocus.focus();
+    if (pendingAutoUpdatePrompt) {
+      pendingAutoUpdatePrompt = false;
+      requestAnimationFrame(() => maybeAutoOpenUpdateModal(latestAppUpdateStatus));
+    }
   }
 
   function getActiveAccount(snap = snapshot) {
@@ -1434,37 +1438,205 @@ function escapeHtml(str) {
     const acct = getActiveAccount();
     if (acct) startSignIn(acct.id);
   });
+  let latestAppUpdateStatus = { available: false, state: 'hidden' };
+  const promptedUpdateKeysThisSession = new Set();
+  let pendingAutoUpdatePrompt = false;
+
+  function formatVersionLabel(ver, fallback = '') {
+    const raw = String(ver || '').trim();
+    if (!raw) return fallback;
+    if (/^\d+\.\d+\.\d+/.test(raw)) return `v${raw}`;
+    return raw;
+  }
+
+  function formatUpdateReleaseDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return `Released ${d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}`;
+  }
+
+  function updateSettingsSummaryText(status = latestAppUpdateStatus) {
+    const summaryEl = $('settings-update-summary');
+    if (!summaryEl) return;
+    const cur = formatVersionLabel(status.currentVersion, 'current');
+    if (status.available && status.state !== 'hidden') {
+      const target = formatVersionLabel(status.version, 'a newer release');
+      summaryEl.textContent = status.state === 'downloading'
+        ? `Current version: ${cur} — Downloading ${target} (${Number(status.percent) || 0}%)…`
+        : `Current version: ${cur} — ${target} is ready to view and install.`;
+    } else {
+      summaryEl.textContent = `Current version: ${cur} — Automatically checks for updates and shows what changed.`;
+    }
+  }
+
+  function renderAppUpdateModal(status = latestAppUpdateStatus) {
+    const titleEl = $('modal-app-update-title');
+    const subtitleEl = $('modal-app-update-subtitle');
+    const currentVerEl = $('app-update-current-ver');
+    const targetVerEl = $('app-update-target-ver');
+    const dateEl = $('app-update-date');
+    const progressWrapEl = $('app-update-progress-wrap');
+    const progressLabelEl = $('app-update-progress-label');
+    const progressPctEl = $('app-update-progress-pct');
+    const progressFillEl = $('app-update-progress-fill');
+    const errorEl = $('app-update-error');
+    const notesEl = $('app-update-notes');
+    const releaseLinkEl = $('app-update-release-link');
+    const modeHintEl = $('app-update-mode-hint');
+    const confirmBtn = $('btn-app-update-confirm');
+    const skipBtn = $('btn-app-update-skip');
+    if (!titleEl || !confirmBtn || !notesEl) return;
+
+    const targetLabel = formatVersionLabel(status.version, 'New version');
+    const currentLabel = formatVersionLabel(status.currentVersion, 'Current');
+    currentVerEl.textContent = currentLabel;
+    targetVerEl.textContent = targetLabel;
+
+    const formattedDate = formatUpdateReleaseDate(status.releaseDate);
+    dateEl.textContent = formattedDate || (status.releaseName && status.mode === 'source' ? status.releaseName : '');
+    dateEl.classList.toggle('hidden', !dateEl.textContent);
+
+    if (status.state === 'downloaded') {
+      titleEl.textContent = `Update Ready — ${targetLabel}`;
+      subtitleEl.textContent = 'Downloaded in the background. Review the fixes and improvements below, then restart whenever you are ready.';
+    } else if (status.state === 'downloading') {
+      titleEl.textContent = `Downloading Update — ${targetLabel}`;
+      subtitleEl.textContent = 'You can keep working while the update downloads in the background.';
+    } else if (status.mode === 'manual') {
+      titleEl.textContent = `New Version Available — ${targetLabel}`;
+      subtitleEl.textContent = 'A newer release of Knitz is ready with the updates below.';
+    } else {
+      titleEl.textContent = `New Update Available — ${targetLabel}`;
+      subtitleEl.textContent = 'Review the latest fixes, improvements, and patches before updating.';
+    }
+
+    const isDownloading = status.state === 'downloading';
+    const pct = Math.max(0, Math.min(100, Number(status.percent) || 0));
+    progressWrapEl.classList.toggle('hidden', !isDownloading);
+    if (isDownloading) {
+      progressLabelEl.textContent = 'Downloading update in the background…';
+      progressPctEl.textContent = `${pct}%`;
+      progressFillEl.style.width = `${pct}%`;
+    }
+
+    const hasError = status.state === 'error' && Boolean(status.message);
+    errorEl.classList.toggle('hidden', !hasError);
+    errorEl.textContent = hasError ? `Update download encountered an issue: ${status.message}` : '';
+
+    const releaseUrl = typeof status.releaseUrl === 'string' && /^https:\/\//i.test(status.releaseUrl)
+      ? status.releaseUrl
+      : 'https://github.com/hubforge-labs/Knitz/releases/latest';
+    releaseLinkEl.href = releaseUrl;
+
+    const notesMd = String(status.releaseNotes || '').trim();
+    if (notesMd) {
+      notesEl.innerHTML = renderRichText(notesMd);
+    } else {
+      notesEl.innerHTML = '<p class="update-notes-empty">Includes bug fixes, stability improvements, and patches. Click "Full release notes" above for the complete GitHub changelog.</p>';
+    }
+
+    if (status.mode === 'source') {
+      modeHintEl.textContent = 'Fast-forwards your local main branch and restarts Knitz. Your accounts and projects stay intact.';
+    } else if (status.canInstallInPlace === false || status.mode === 'manual') {
+      modeHintEl.textContent = 'This portable or archive build opens the direct package download. Install the Windows Setup (.exe) or Linux AppImage once to get one-click automatic updates inside the app.';
+    } else {
+      modeHintEl.textContent = 'Updates install directly in place — no need to re-download from GitHub or the website. If you click Later, the update will automatically apply next time you close Knitz.';
+    }
+
+    const busy = ['checking', 'downloading', 'installing', 'restarting', 'updating'].includes(status.state);
+    confirmBtn.disabled = busy;
+    if (status.state === 'downloading') {
+      confirmBtn.textContent = `Downloading (${pct}%)…`;
+    } else if (['installing', 'restarting', 'updating'].includes(status.state)) {
+      confirmBtn.textContent = 'Restarting…';
+    } else if (status.state === 'error') {
+      confirmBtn.textContent = 'Retry Update';
+    } else if (status.canInstallInPlace === false || status.mode === 'manual') {
+      confirmBtn.textContent = 'Download Update';
+    } else if (status.mode === 'source') {
+      confirmBtn.textContent = 'Update & Restart';
+    } else {
+      confirmBtn.textContent = 'Restart & Update';
+    }
+
+    if (skipBtn) {
+      skipBtn.classList.toggle('hidden', Boolean(status.skipped) || busy);
+    }
+  }
+
+  function openAppUpdateModal() {
+    renderAppUpdateModal(latestAppUpdateStatus);
+    openModal('modal-app-update');
+  }
+
+  function shouldAutoPromptForUpdate(status) {
+    if (!status || !status.available || status.skipped) return false;
+    return ['downloaded', 'available', 'manual'].includes(status.state);
+  }
+
+  function maybeAutoOpenUpdateModal(status) {
+    if (!shouldAutoPromptForUpdate(status)) return;
+    const key = String(status.promptKey || status.version || 'available');
+    if (promptedUpdateKeysThisSession.has(key)) return;
+    if (activeModalId && activeModalId !== 'modal-app-update') {
+      pendingAutoUpdatePrompt = true;
+      return;
+    }
+    promptedUpdateKeysThisSession.add(key);
+    openAppUpdateModal();
+  }
+
   function renderAppUpdateStatus(status = {}) {
-    const show = Boolean(status.available) && status.state !== 'hidden' && status.state !== 'downloading';
+    latestAppUpdateStatus = status || { available: false, state: 'hidden' };
+    const show = Boolean(status.available) && status.state !== 'hidden';
     appUpdateBtn.classList.toggle('hidden', !show);
-    appUpdateBtn.disabled = ['checking', 'downloading', 'installing', 'restarting', 'updating'].includes(status.state);
+    const busyRestarting = ['installing', 'restarting', 'updating'].includes(status.state);
+    appUpdateBtn.disabled = busyRestarting;
+    const targetVer = formatVersionLabel(status.version);
+    const verSuffix = targetVer ? ` · ${targetVer}` : '';
+    const pct = Math.max(0, Math.min(100, Number(status.percent) || 0));
     const labels = {
-      available: 'Restart to update',
-      downloaded: 'Restart to update',
+      downloading: `Updating${verSuffix} (${pct}%)`,
+      available: `Update available${verSuffix}`,
+      downloaded: `Update ready${verSuffix}`,
+      manual: `Update available${verSuffix}`,
       installing: 'Restarting…',
       restarting: 'Restarting…',
       updating: 'Restarting…',
-      error: 'Retry update'
+      error: `Update retry${verSuffix}`
     };
-    const label = labels[status.state] || 'Restart to update';
-    const version = status.version ? ` to v${status.version}` : '';
+    const label = labels[status.state] || `Update ready${verSuffix}`;
     const span = appUpdateBtn.querySelector('span');
     if (span) span.textContent = label;
     appUpdateBtn.setAttribute('aria-label', label);
     appUpdateBtn.title = status.state === 'error'
-      ? `Update failed${version}. Click to retry.`
-      : `Restart Knitz to update${version}`;
+      ? 'Update encountered an issue. Click to view details and retry.'
+      : `See what's new${targetVer ? ` in ${targetVer}` : ''} and update Knitz`;
+
+    updateSettingsSummaryText(latestAppUpdateStatus);
+    if (activeModalId === 'modal-app-update') {
+      renderAppUpdateModal(latestAppUpdateStatus);
+    }
+    maybeAutoOpenUpdateModal(latestAppUpdateStatus);
   }
-  appUpdateBtn.addEventListener('click', async () => {
-    appUpdateBtn.disabled = true;
+
+  async function executeAppUpdateAction() {
+    const confirmBtn = $('btn-app-update-confirm');
+    if (confirmBtn) confirmBtn.disabled = true;
     try {
       const result = await window.knitz.runAppUpdate();
       if (!result || !result.ok) {
         showToast((result && result.error) || 'Could not update Knitz.', 'warning');
         return;
       }
-      if (result.updated) showToast('Update applied. Restarting Knitz…', 'success');
-      else if (!result.downloading && !result.installing && !result.checking && result.updated === false) {
+      if (result.openedExternal) {
+        closeModal();
+        showToast('Opened the update download in your browser.', 'info');
+      } else if (result.updated || result.installing) {
+        showToast('Applying update and restarting Knitz…', 'success');
+      } else if (!result.downloading && !result.checking && result.updated === false) {
+        closeModal();
         showToast('Knitz is already up to date.', 'info');
       }
     } catch (err) {
@@ -1472,7 +1644,44 @@ function escapeHtml(str) {
     } finally {
       const status = await window.knitz.getAppUpdateStatus().catch(() => null);
       if (status) renderAppUpdateStatus(status);
-      else appUpdateBtn.disabled = false;
+      else if (confirmBtn) confirmBtn.disabled = false;
+    }
+  }
+
+  appUpdateBtn.addEventListener('click', () => {
+    openAppUpdateModal();
+  });
+  $('btn-app-update-confirm').addEventListener('click', executeAppUpdateAction);
+  $('btn-app-update-skip').addEventListener('click', async () => {
+    const key = latestAppUpdateStatus.promptKey || latestAppUpdateStatus.version || '';
+    if (window.knitz.skipAppUpdateVersion) {
+      await window.knitz.skipAppUpdateVersion(key).catch(() => {});
+    }
+    closeModal();
+    showToast('Skipped this version. You can still check for updates anytime in Settings.', 'info');
+  });
+  $('btn-settings-check-updates').addEventListener('click', async () => {
+    const btn = $('btn-settings-check-updates');
+    if (!window.knitz.checkAppUpdates) return;
+    btn.disabled = true;
+    const prevText = btn.textContent;
+    btn.textContent = 'Checking…';
+    try {
+      const status = await window.knitz.checkAppUpdates();
+      if (status) renderAppUpdateStatus(status);
+      if (status && status.available && status.state !== 'hidden') {
+        openAppUpdateModal();
+      } else if (status && status.checkError) {
+        showToast(status.checkError, 'warning');
+      } else {
+        const ver = formatVersionLabel(status && status.currentVersion, 'the latest version');
+        showToast(`Knitz is up to date (${ver}).`, 'success');
+      }
+    } catch (err) {
+      showToast(`Could not check for updates: ${err instanceof Error ? err.message : String(err)}`, 'warning');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = prevText;
     }
   });
   window.knitz.onAppUpdateStatus(renderAppUpdateStatus);
@@ -1864,6 +2073,7 @@ function escapeHtml(str) {
     $('pref-collapse-ai-sidebar').checked = Boolean(snapshot.preferences.collapseAiSidebarByDefault !== false);
     $('pref-collapse-no-memory').checked = Boolean(snapshot.preferences.disableAiMemory !== false);
     $('pref-collapse-app-sidebar').checked = Boolean(snapshot.preferences.sidebarCollapsed);
+    updateSettingsSummaryText(latestAppUpdateStatus);
 
     const select = $('pref-signin-browser');
     select.innerHTML = '<option value="auto">Loading...</option>';

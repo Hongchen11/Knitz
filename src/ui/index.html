@@ -903,6 +903,13 @@
           </div>
           <button id="btn-settings-configure-api" class="banner-btn" type="button">Configure</button>
         </label>
+        <div class="setting-row">
+          <div>
+            <strong>App updates</strong>
+            <p id="settings-update-summary">Automatically checks for new releases and shows what changed before updating.</p>
+          </div>
+          <button id="btn-settings-check-updates" class="banner-btn" type="button">Check for updates</button>
+        </div>
         <details class="advanced-box">
           <summary>Advanced: message limit timing</summary>
           <p class="advanced-help">How long each AI makes you wait before your messages come back. You normally don't need to change this.</p>
@@ -1106,6 +1113,61 @@
         <button class="banner-btn" data-close-modal>Cancel</button>
         <button id="btn-test-agent-api" class="banner-btn" type="button">Test connection</button>
         <button id="btn-save-agent-api" class="banner-btn primary" type="button">Save &amp; use API</button>
+      </div>
+    </div>
+
+    <!-- App Update & Release Notes Prompt -->
+    <div id="modal-app-update" role="dialog" aria-modal="true" aria-labelledby="modal-app-update-title" class="modal-card hidden">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-app-update-title">New Update Available</h2>
+          <p id="modal-app-update-subtitle" class="modal-subtitle">Review the latest fixes, improvements, and patches before updating.</p>
+        </div>
+        <button class="icon-btn modal-close" data-close-modal aria-label="Close">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="update-version-bar">
+          <div class="update-version-flow">
+            <span id="app-update-current-ver" class="update-ver-pill">v1.3.1</span>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+              <polyline points="13 6 19 12 13 18"></polyline>
+            </svg>
+            <span id="app-update-target-ver" class="update-ver-pill target">New version</span>
+          </div>
+          <span id="app-update-date" class="update-release-date hidden"></span>
+        </div>
+
+        <div id="app-update-progress-wrap" class="update-progress-wrap hidden" role="status" aria-live="polite">
+          <div class="update-progress-meta">
+            <span id="app-update-progress-label">Downloading update in the background…</span>
+            <span id="app-update-progress-pct" class="mono-num">0%</span>
+          </div>
+          <div class="update-progress-track">
+            <div id="app-update-progress-fill" class="update-progress-fill"></div>
+          </div>
+        </div>
+
+        <div id="app-update-error" class="update-error-box hidden" role="alert"></div>
+
+        <div class="update-notes-box">
+          <div class="update-notes-header">
+            <span>What's new — fixes, improvements &amp; patches</span>
+            <a id="app-update-release-link" class="update-release-link" href="https://github.com/hubforge-labs/Knitz/releases/latest" target="_blank" rel="noopener noreferrer">Full release notes ↗</a>
+          </div>
+          <div id="app-update-notes" class="update-notes-body"></div>
+        </div>
+
+        <p id="app-update-mode-hint" class="field-hint update-mode-hint"></p>
+      </div>
+      <div class="modal-footer update-modal-footer">
+        <button id="btn-app-update-skip" class="link-btn" type="button">Skip this version</button>
+        <div class="update-modal-actions">
+          <button id="btn-app-update-later" class="banner-btn" data-close-modal type="button">Later</button>
+          <button id="btn-app-update-confirm" class="banner-btn primary" type="button">Restart &amp; Update</button>
+        </div>
       </div>
     </div>
   </div>

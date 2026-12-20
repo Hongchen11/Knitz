@@ -23,6 +23,7 @@
     "src/store.js",
     "src/ipc-guard.js",
     "src/web-security.js",
+    "src/update-service.js",
     "src/view-focus.js",
     "src/stream-parsing.js",
     "src/providers/selectors.js",

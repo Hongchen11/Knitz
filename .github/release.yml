@@ -1,0 +1,29 @@
+# Automatically organizes "Generate release notes" on GitHub Releases into clean sections
+# that also appear directly inside Knitz's in-app update prompt.
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+  categories:
+    - title: New Features
+      labels:
+        - enhancement
+        - feature
+    - title: Improvements
+      labels:
+        - improvement
+        - ux
+        - performance
+    - title: Fixes & Patches
+      labels:
+        - bug
+        - fix
+        - patch
+        - security
+    - title: Documentation
+      labels:
+        - documentation
+        - docs
+    - title: Other Changes
+      labels:
+        - "*"

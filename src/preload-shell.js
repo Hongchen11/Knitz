@@ -5,7 +5,9 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('knitz', {
   getSnapshot: () => ipcRenderer.invoke('knitz:get-snapshot'),
   getAppUpdateStatus: () => ipcRenderer.invoke('knitz:get-app-update-status'),
+  checkAppUpdates: () => ipcRenderer.invoke('knitz:check-app-updates'),
   runAppUpdate: () => ipcRenderer.invoke('knitz:run-app-update'),
+  skipAppUpdateVersion: (key) => ipcRenderer.invoke('knitz:skip-app-update', key),
   getPageHealth: () => ipcRenderer.invoke('knitz:get-page-health'),
   selectProvider: (providerId) => ipcRenderer.invoke('knitz:select-provider', providerId),
   selectAccount: (accountId, providerId) => ipcRenderer.invoke('knitz:select-account', { accountId, providerId }),

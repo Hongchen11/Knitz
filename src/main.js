@@ -97,7 +97,12 @@ const {
 const { isSameOrInside } = require('./agent/workspace-tools');
 const { inferMimeTypeFromFilename } = require('./stream-parsing');
 const { matchProviderMessageRequest } = require('./providers/requests');
-const { checkSourceUpdate, updateSourceCheckout } = require('./update-service');
+const {
+  checkSourceUpdate,
+  updateSourceCheckout,
+  normalizeReleaseNotes,
+  fetchLatestGithubRelease
+} = require('./update-service');
 const { usesPageAuth, hasPageVerdict, isConversationPath } = require('./providers/selectors');
 const {
   resolvePreloadPath,
@@ -146,10 +151,47 @@ const viewPool = new Map();
 const aiViewBindings = new Map();
 const SHELL_PAGE_PATH = path.join(__dirname, 'ui', 'index.html');
 const GITHUB_RELEASES_URL = 'https://github.com/hubforge-labs/Knitz/releases/latest';
-let appUpdateStatus = { available: false, state: 'hidden' };
+
+function isPortableBuild() {
+  return process.platform === 'win32'
+    && Boolean(process.env.PORTABLE_EXECUTABLE_DIR || process.env.PORTABLE_EXECUTABLE_FILE);
+}
+
+function supportsPackagedUpdates() {
+  if (process.platform === 'win32') {
+    return !isPortableBuild();
+  }
+  return process.platform === 'linux' && Boolean(process.env.APPIMAGE);
+}
+
+let appUpdateStatus = {
+  available: false,
+  state: 'hidden',
+  mode: app.isPackaged ? (supportsPackagedUpdates() ? 'packaged' : 'manual') : 'source',
+  currentVersion: app.getVersion(),
+  version: null,
+  releaseName: '',
+  releaseDate: '',
+  releaseNotes: '',
+  releaseUrl: GITHUB_RELEASES_URL,
+  downloadUrl: GITHUB_RELEASES_URL,
+  canInstallInPlace: !app.isPackaged || supportsPackagedUpdates(),
+  percent: 0,
+  skipped: false,
+  promptKey: null,
+  message: ''
+};
 let packagedUpdater = null;
 let packagedUpdateInfo = null;
 let appUpdateCheckInFlight = false;
+
+function getSkippedUpdateVersion() {
+  return (store && store.state && store.state.preferences && store.state.preferences.skippedUpdateVersion) || '';
+}
+
+function isUpdateKeySkipped(key) {
+  return Boolean(key && getSkippedUpdateVersion() === String(key));
+}
 
 function bindAiWebContents(webContents, accountId, providerId) {
   if (!webContents || webContents.isDestroyed()) return;
@@ -161,10 +203,31 @@ function bindAiWebContents(webContents, accountId, providerId) {
 }
 
 function publishAppUpdateStatus(status) {
-  appUpdateStatus = { ...appUpdateStatus, ...status };
+  appUpdateStatus = { ...appUpdateStatus, currentVersion: app.getVersion(), ...status };
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('knitz:app-update-status', appUpdateStatus);
   }
+}
+
+async function enrichReleaseNotesFromGithub(expectedVersion) {
+  try {
+    const gh = await fetchLatestGithubRelease({
+      currentVersion: app.getVersion(),
+      platform: process.platform,
+      isPortable: isPortableBuild(),
+      isAppImage: Boolean(process.env.APPIMAGE)
+    });
+    if (!gh.ok || !gh.releaseNotes) return;
+    if (expectedVersion && gh.version && gh.version !== expectedVersion) return;
+    if (!appUpdateStatus.releaseNotes) {
+      publishAppUpdateStatus({
+        releaseNotes: gh.releaseNotes,
+        releaseName: appUpdateStatus.releaseName || gh.releaseName || '',
+        releaseDate: appUpdateStatus.releaseDate || gh.releaseDate || '',
+        releaseUrl: gh.releaseUrl || appUpdateStatus.releaseUrl
+      });
+    }
+  } catch (_) { /* best-effort release notes enrichment */ }
 }
 
 function getPackagedUpdater() {
@@ -172,37 +235,78 @@ function getPackagedUpdater() {
   const { autoUpdater } = require('electron-updater');
   packagedUpdater = autoUpdater;
   packagedUpdater.autoDownload = true;
-  packagedUpdater.autoInstallOnAppQuit = false;
+  packagedUpdater.autoInstallOnAppQuit = true;
   packagedUpdater.allowPrerelease = false;
+  packagedUpdater.fullChangelog = true;
   packagedUpdater.on('update-available', (info) => {
     packagedUpdateInfo = info;
-    publishAppUpdateStatus({
-      available: false,
-      mode: 'packaged',
-      state: 'downloading',
-      percent: 0,
-      version: info && info.version ? info.version : null
-    });
-  });
-  packagedUpdater.on('update-not-available', () => {
-    packagedUpdateInfo = null;
-    publishAppUpdateStatus({ available: false, mode: 'packaged', state: 'hidden' });
-  });
-  packagedUpdater.on('download-progress', (progress) => {
-    publishAppUpdateStatus({
-      available: false,
-      mode: 'packaged',
-      state: 'downloading',
-      percent: Math.round(Number(progress && progress.percent) || 0)
-    });
-  });
-  packagedUpdater.on('update-downloaded', (info) => {
+    const version = info && info.version ? String(info.version).replace(/^v/i, '') : null;
+    const notes = normalizeReleaseNotes(info && info.releaseNotes);
+    const releaseUrl = version
+      ? `https://github.com/hubforge-labs/Knitz/releases/tag/v${version}`
+      : GITHUB_RELEASES_URL;
+    const skipped = isUpdateKeySkipped(version);
+    packagedUpdater.autoInstallOnAppQuit = !skipped;
     publishAppUpdateStatus({
       available: true,
       mode: 'packaged',
-      state: 'downloaded',
-      version: info && info.version ? info.version : null
+      canInstallInPlace: true,
+      state: 'downloading',
+      percent: 0,
+      version,
+      releaseName: (info && typeof info.releaseName === 'string' && info.releaseName) || '',
+      releaseDate: (info && typeof info.releaseDate === 'string' && info.releaseDate) || '',
+      releaseNotes: notes,
+      releaseUrl,
+      downloadUrl: releaseUrl,
+      promptKey: version,
+      skipped,
+      message: ''
     });
+    if (!notes && version) {
+      enrichReleaseNotesFromGithub(version);
+    }
+  });
+  packagedUpdater.on('update-not-available', () => {
+    packagedUpdateInfo = null;
+    publishAppUpdateStatus({ available: false, mode: 'packaged', state: 'hidden', percent: 0, message: '' });
+  });
+  packagedUpdater.on('download-progress', (progress) => {
+    publishAppUpdateStatus({
+      available: true,
+      mode: 'packaged',
+      state: 'downloading',
+      percent: Math.max(0, Math.min(100, Math.round(Number(progress && progress.percent) || 0)))
+    });
+  });
+  packagedUpdater.on('update-downloaded', (info) => {
+    packagedUpdateInfo = info || packagedUpdateInfo;
+    const version = (info && info.version ? String(info.version).replace(/^v/i, '') : null) || appUpdateStatus.version;
+    const notes = normalizeReleaseNotes(info && info.releaseNotes) || appUpdateStatus.releaseNotes || '';
+    const releaseUrl = version
+      ? `https://github.com/hubforge-labs/Knitz/releases/tag/v${version}`
+      : appUpdateStatus.releaseUrl || GITHUB_RELEASES_URL;
+    const skipped = isUpdateKeySkipped(version);
+    packagedUpdater.autoInstallOnAppQuit = !skipped;
+    publishAppUpdateStatus({
+      available: true,
+      mode: 'packaged',
+      canInstallInPlace: true,
+      state: 'downloaded',
+      percent: 100,
+      version,
+      releaseName: (info && typeof info.releaseName === 'string' && info.releaseName) || appUpdateStatus.releaseName || '',
+      releaseDate: (info && typeof info.releaseDate === 'string' && info.releaseDate) || appUpdateStatus.releaseDate || '',
+      releaseNotes: notes,
+      releaseUrl,
+      downloadUrl: releaseUrl,
+      promptKey: version,
+      skipped,
+      message: ''
+    });
+    if (!notes && version) {
+      enrichReleaseNotesFromGithub(version);
+    }
   });
   packagedUpdater.on('error', (err) => {
     console.warn('[updates] Packaged update failed:', err && err.message ? err.message : err);
@@ -216,37 +320,104 @@ function getPackagedUpdater() {
   return packagedUpdater;
 }
 
-function supportsPackagedUpdates() {
-  if (process.platform === 'win32') {
-    return !process.env.PORTABLE_EXECUTABLE_DIR && !process.env.PORTABLE_EXECUTABLE_FILE;
+async function checkForAppUpdates({ manual = false } = {}) {
+  if (appUpdateCheckInFlight) return { ...appUpdateStatus, checkInFlight: true };
+  if (manual && store && getSkippedUpdateVersion()) {
+    store.updatePreferences({ skippedUpdateVersion: '' });
+    if (packagedUpdater) packagedUpdater.autoInstallOnAppQuit = true;
+    if (appUpdateStatus.skipped) publishAppUpdateStatus({ skipped: false });
+    broadcastSnapshot();
   }
-  return process.platform === 'linux' && Boolean(process.env.APPIMAGE);
-}
-
-async function checkForAppUpdates() {
-  if (appUpdateCheckInFlight) return;
+  if (manual && app.isPackaged && supportsPackagedUpdates() && appUpdateStatus.state === 'downloaded' && appUpdateStatus.available) {
+    publishAppUpdateStatus({ skipped: false });
+    return { ...appUpdateStatus };
+  }
   appUpdateCheckInFlight = true;
   try {
     if (!app.isPackaged) {
-      const result = await checkSourceUpdate(app.getAppPath());
+      const result = await checkSourceUpdate(app.getAppPath(), { includeDetails: true });
+      if (!result.ok) {
+        publishAppUpdateStatus({ available: false, mode: 'source', state: 'hidden' });
+        return { ...appUpdateStatus, checkError: result.error };
+      }
+      const promptKey = result.available ? (result.targetCommit || 'source-main') : null;
+      const skipped = !manual && isUpdateKeySkipped(promptKey);
       publishAppUpdateStatus({
-        available: Boolean(result.ok && result.available),
+        available: Boolean(result.available),
         mode: 'source',
-        state: result.ok && result.available ? 'available' : 'hidden'
+        canInstallInPlace: true,
+        state: result.available ? 'available' : 'hidden',
+        version: result.available
+          ? (result.targetCommit ? `main@${result.targetCommit.slice(0, 7)}` : 'latest main')
+          : null,
+        releaseName: result.available && result.commitCount
+          ? `${result.commitCount} new commit${result.commitCount === 1 ? '' : 's'} on main`
+          : '',
+        releaseDate: '',
+        releaseNotes: result.releaseNotes || '',
+        releaseUrl: 'https://github.com/hubforge-labs/Knitz/commits/main',
+        downloadUrl: GITHUB_RELEASES_URL,
+        promptKey,
+        skipped,
+        message: ''
       });
-      return;
+      return { ...appUpdateStatus };
     }
     if (!supportsPackagedUpdates()) {
-      publishAppUpdateStatus({ available: false, mode: 'packaged', state: 'hidden' });
-      return;
+      const gh = await fetchLatestGithubRelease({
+        currentVersion: app.getVersion(),
+        platform: process.platform,
+        isPortable: isPortableBuild(),
+        isAppImage: Boolean(process.env.APPIMAGE)
+      });
+      if (!gh.ok) {
+        publishAppUpdateStatus({ available: false, mode: 'manual', canInstallInPlace: false, state: 'hidden' });
+        return { ...appUpdateStatus, checkError: gh.error };
+      }
+      const skipped = !manual && isUpdateKeySkipped(gh.version);
+      publishAppUpdateStatus({
+        available: Boolean(gh.available),
+        mode: 'manual',
+        canInstallInPlace: false,
+        state: gh.available ? 'manual' : 'hidden',
+        percent: gh.available ? 100 : 0,
+        version: gh.available ? gh.version : null,
+        releaseName: gh.releaseName || '',
+        releaseDate: gh.releaseDate || '',
+        releaseNotes: gh.releaseNotes || '',
+        downloadUrl: gh.downloadUrl || GITHUB_RELEASES_URL,
+        releaseUrl: gh.releaseUrl || GITHUB_RELEASES_URL,
+        promptKey: gh.available ? gh.version : null,
+        skipped,
+        message: ''
+      });
+      return { ...appUpdateStatus };
     }
     await getPackagedUpdater().checkForUpdates();
+    return { ...appUpdateStatus };
   } catch (err) {
-    console.warn('[updates] Could not check for app updates:', err && err.message ? err.message : err);
-    publishAppUpdateStatus({ available: false, state: 'hidden' });
+    const errMsg = err && err.message ? err.message : String(err);
+    console.warn('[updates] Could not check for app updates:', errMsg);
+    if (!appUpdateStatus.available) {
+      publishAppUpdateStatus({ available: false, state: 'hidden' });
+    }
+    return { ...appUpdateStatus, checkError: errMsg };
   } finally {
     appUpdateCheckInFlight = false;
   }
+}
+
+function skipAppUpdateVersion(key) {
+  const targetKey = String(key || appUpdateStatus.promptKey || appUpdateStatus.version || '').trim();
+  if (store) {
+    store.updatePreferences({ skippedUpdateVersion: targetKey });
+    broadcastSnapshot();
+  }
+  if (packagedUpdater && targetKey && targetKey === appUpdateStatus.promptKey) {
+    packagedUpdater.autoInstallOnAppQuit = false;
+  }
+  publishAppUpdateStatus({ skipped: Boolean(targetKey) });
+  return { ok: true, skippedVersion: targetKey, status: { ...appUpdateStatus } };
 }
 
 async function runAppUpdate() {
@@ -270,13 +441,23 @@ async function runAppUpdate() {
   }
 
   if (!supportsPackagedUpdates()) {
-    return {
-      ok: false,
-      error: `This portable build cannot install updates in place. Download the latest installer from ${GITHUB_RELEASES_URL}.`
-    };
+    const targetUrl = appUpdateStatus.downloadUrl || appUpdateStatus.releaseUrl || GITHUB_RELEASES_URL;
+    if (!isSafeExternalUrl(targetUrl)) {
+      return { ok: false, error: 'Blocked unsafe update URL.' };
+    }
+    try {
+      await shell.openExternal(targetUrl);
+      return { ok: true, openedExternal: true, url: targetUrl };
+    } catch (err) {
+      return {
+        ok: false,
+        error: `Could not open browser for download (${err && err.message ? err.message : 'unknown error'}). Visit ${GITHUB_RELEASES_URL}.`
+      };
+    }
   }
 
   const updater = getPackagedUpdater();
+  updater.autoInstallOnAppQuit = true;
   if (appUpdateStatus.state === 'downloaded') {
     publishAppUpdateStatus({ state: 'installing' });
     updater.quitAndInstall(false, true);
@@ -286,7 +467,7 @@ async function runAppUpdate() {
     return { ok: true, state: appUpdateStatus.state };
   }
   if (packagedUpdateInfo) {
-    publishAppUpdateStatus({ available: true, mode: 'packaged', state: 'downloading', percent: 0 });
+    publishAppUpdateStatus({ available: true, mode: 'packaged', state: 'downloading', percent: 0, message: '' });
     await updater.downloadUpdate();
     return { ok: true, downloading: true };
   }
@@ -2293,7 +2474,9 @@ function registerIpcHandlers() {
 
   ipc.handle('knitz:get-snapshot', () => store.getSnapshot());
   ipc.handle('knitz:get-app-update-status', () => appUpdateStatus);
+  ipc.handle('knitz:check-app-updates', () => checkForAppUpdates({ manual: true }));
   ipc.handle('knitz:run-app-update', () => runAppUpdate());
+  ipc.handle('knitz:skip-app-update', (_e, key) => skipAppUpdateVersion(key));
 
   ipc.handle('knitz:get-page-health', () => getPageHealthSnapshot());
 
@@ -4436,14 +4619,16 @@ app.whenReady().then(() => {
   registerIpcHandlers();
   createMainWindow();
 
-  const initialUpdateCheck = setTimeout(() => {
-    checkForAppUpdates();
-  }, 8_000);
-  initialUpdateCheck.unref();
-  const updateCheckTicker = setInterval(() => {
-    checkForAppUpdates();
-  }, 6 * 60 * 60 * 1000);
-  updateCheckTicker.unref();
+  if (!IS_TEST_SMOKE) {
+    const initialUpdateCheck = setTimeout(() => {
+      checkForAppUpdates();
+    }, 8_000);
+    initialUpdateCheck.unref();
+    const updateCheckTicker = setInterval(() => {
+      checkForAppUpdates();
+    }, 6 * 60 * 60 * 1000);
+    updateCheckTicker.unref();
+  }
 
   const ticker = setInterval(() => {
     broadcastSnapshot();
