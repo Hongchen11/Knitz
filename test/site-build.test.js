@@ -111,3 +111,9 @@ test('the page exposes Open Graph and Twitter card metadata', () => {
   assert.match(html, /<meta name="twitter:description" content="[^"]+">/);
   assert.match(html, /<meta name="twitter:image" content="images\/app-window\.png">/);
 });
+
+test('the footer links to support email and security policy', () => {
+  const html = readFileSync(join(__dirname, '..', 'site', 'index.html'), 'utf8');
+  assert.match(html, /<footer[\s\S]*<a href="mailto:support@hubforge\.tech">Email support<\/a>[\s\S]*<\/footer>/);
+  assert.match(html, /<footer[\s\S]*<a href="\{\{repo_url\}\}\/blob\/main\/SECURITY\.md">Security policy<\/a>[\s\S]*<\/footer>/);
+});

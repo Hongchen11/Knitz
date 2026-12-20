@@ -83,6 +83,8 @@ Something not working? [Report a problem](https://github.com/hubforge-labs/ai-ac
 
 Want the app to do something new? [Suggest an idea](https://github.com/hubforge-labs/ai-account-hub/issues/new?template=feature_request.yml).
 
+Need to reach us privately (support, security, or conduct)? Email [support@hubforge.tech](mailto:support@hubforge.tech) or see [SECURITY.md](SECURITY.md).
+
 ---
 
 <p align="center">
