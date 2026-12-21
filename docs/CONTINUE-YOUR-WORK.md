@@ -6,6 +6,14 @@ We will use an example: **you are making a website for your bakery.**
 
 The pictures show sample accounts and a sample project. Where a picture says "The real Claude website opens here", you will see Claude itself.
 
+## Table of Contents
+
+- [Step 1: Open Projects](#step-1-open-projects)
+- [Step 2: Make a project, or open one](#step-2-make-a-project-or-open-one)
+- [Step 3: Check what it remembered (if you want)](#step-3-check-what-it-remembered-if-you-want)
+- [Step 4: Out of messages? Continue somewhere else](#step-4-out-of-messages-continue-somewhere-else)
+- [Common questions](#common-questions)
+
 ## Step 1: Open Projects
 
 Click **Projects** on the left, next to **Accounts**. A project is like a folder for one job. It remembers what you made.
