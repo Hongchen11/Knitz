@@ -6,6 +6,15 @@ This page is for Linux users and developers.
 
 On Windows and just want to use the app? Follow the [simple steps](../README.md#get-started) instead.
 
+## Table of Contents
+
+- [Ready-made downloads](#ready-made-downloads)
+- [Updating the app](#updating-the-app)
+- [Run from the source code](#run-from-the-source-code)
+- [Google sign-in](#google-sign-in)
+- [Where your data is saved](#where-your-data-is-saved)
+- [Tests and packages](#tests-and-packages)
+
 ## Ready-made downloads
 
 Get them from the [download page](https://hubforge-labs.github.io/Knitz/). It always has the latest version, with file sizes and SHA-256 checksums. Older versions are on the [releases page](https://github.com/hubforge-labs/Knitz/releases). You don't need Node.js, npm or Python for these.

@@ -8,6 +8,18 @@ The **Agent** lets Claude, ChatGPT or Gemini read the files in one folder on you
 
 The AI can only touch files inside the folder you choose. Nothing else on your computer.
 
+## Table of Contents
+
+- [Step 1: Choose a folder](#step-1-choose-a-folder)
+- [Step 2: Chat like you always do](#step-2-chat-like-you-always-do)
+- [Step 3 (optional): Use Agent chat](#step-3-optional-use-agent-chat)
+- [Step 4: Choose what the Agent may do](#step-4-choose-what-the-agent-may-do)
+- [Check a change, then keep it or undo it](#check-a-change-then-keep-it-or-undo-it)
+- [When the Agent wants to run a command](#when-the-agent-wants-to-run-a-command)
+- [Edit or copy a message you sent](#edit-or-copy-a-message-you-sent)
+- [Something is not working?](#something-is-not-working)
+- [For advanced users](#for-advanced-users)
+
 ## Step 1: Choose a folder
 
 1. Click the **Agent** tab on the left, next to **Projects**. This opens **Agent chat** automatically.
