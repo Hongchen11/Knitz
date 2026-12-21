@@ -2,6 +2,17 @@
 
 FreeLLMAPI is a unified inference gateway that provides an OpenAI-compatible API for various LLMs. You can use it as a custom API transport for the Knitz Agent.
 
+## Table of Contents
+
+- [Before You Begin](#before-you-begin)
+- [How It Works](#how-it-works)
+- [Setup Steps](#setup-steps)
+- [Available Models](#available-models)
+- [Troubleshooting](#troubleshooting)
+- [API Preset Details](#api-preset-details)
+- [Advanced Configuration](#advanced-configuration)
+- [Browser-Based AI (Alternative)](#browser-based-ai-alternative)
+
 ## Before You Begin
 
 **First, install FreeLLMAPI on your computer.** See [FREELLMAPI-INSTALL.md](./FREELLMAPI-INSTALL.md) for detailed installation instructions covering Docker and Node.js setup, configuration, and troubleshooting.
