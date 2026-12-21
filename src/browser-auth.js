@@ -257,12 +257,13 @@ function shouldHandOffGoogleAuthToFirefox(rawUrl, { hasGoogleCookies = false } =
 }
 
 class BrowserAuthManager {
-  constructor({ dataDir, getElectronSession, onSync, onStateChange }) {
+  constructor({ dataDir, getElectronSession, onSync, onStateChange, spawnImpl = spawn }) {
     this.dataDir = dataDir;
     this.authRootDir = path.join(dataDir, 'firefox-auth');
     this.getElectronSession = getElectronSession;
     this.onSync = onSync;
     this.onStateChange = onStateChange;
+    this.spawnImpl = typeof spawnImpl === 'function' ? spawnImpl : spawn;
     this.activeJob = null;
     this._switchingAccounts = false;
   }
@@ -423,7 +424,7 @@ class BrowserAuthManager {
         MOZ_NO_REMOTE: '1',
         MOZ_DISABLE_AUTO_SAFE_MODE: '1'
       };
-      proc = spawn(
+      proc = this.spawnImpl(
         firefoxBin,
         [
           // On Windows firefox.exe is a launcher that otherwise exits at once, long before sign-in is done
@@ -438,7 +439,7 @@ class BrowserAuthManager {
       const args = useNamedFlag
         ? ['-P', chosenProfile.name, ...urls]
         : ['--profile', profileDir, ...urls];
-      proc = spawn(firefoxBin, args, {
+      proc = this.spawnImpl(firefoxBin, args, {
         env: { ...process.env },
         stdio: 'ignore',
         detached: false

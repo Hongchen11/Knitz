@@ -358,6 +358,7 @@ test('a flagged command needs a second confirmation before it runs, and is audit
 /* ---------- Firefox sign-in consent & repo hygiene ---------- */
 
 test('BrowserAuthManager.launchSignIn defaults to an isolated blank profile unless real Firefox profile access is explicitly approved', async () => {
+  const { EventEmitter } = require('node:events');
   const { BrowserAuthManager } = require('../src/browser-auth');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-ff-consent-'));
   try {
@@ -365,20 +366,32 @@ test('BrowserAuthManager.launchSignIn defaults to an isolated blank profile unle
     const realProfileDir = path.join(root, 'real-firefox-profile');
     fs.mkdirSync(realProfileDir, { recursive: true });
 
-    // Create a tiny fake executable script that stays alive briefly then exits cleanly
-    const fakeBin = path.join(root, process.platform === 'win32' ? 'fake-ff.cmd' : 'fake-ff.sh');
-    if (process.platform === 'win32') {
-      fs.writeFileSync(fakeBin, '@echo off\r\nexit /b 0\r\n');
-    } else {
-      fs.writeFileSync(fakeBin, '#!/bin/sh\nsleep 0.2\n', { mode: 0o755 });
-    }
+    const fakeBin = path.join(root, 'firefox-bin');
+    fs.writeFileSync(fakeBin, 'stub');
+
+    const spawnedArgs = [];
+    const fakeSpawn = (_bin, args) => {
+      spawnedArgs.push(args);
+      const proc = new EventEmitter();
+      proc.pid = 999999;
+      proc.exitCode = null;
+      proc.kill = () => {
+        if (proc.exitCode === null) {
+          proc.exitCode = 0;
+          proc.emit('close', 0);
+        }
+      };
+      queueMicrotask(() => proc.emit('spawn'));
+      return proc;
+    };
 
     const syncedDirs = [];
     const mgr = new BrowserAuthManager({
       dataDir,
       getElectronSession: () => null,
       onSync: () => {},
-      onStateChange: () => {}
+      onStateChange: () => {},
+      spawnImpl: fakeSpawn
     });
     mgr._syncFromProfile = async (job) => {
       syncedDirs.push(job.profileDir);
@@ -399,7 +412,8 @@ test('BrowserAuthManager.launchSignIn defaults to an isolated blank profile unle
     });
     assert.match(statusDefault.profileName, /^Isolated /);
     assert.ok(syncedDirs.every((d) => d !== realProfileDir), 'must never sync from unapproved real Firefox profile');
-    await mgr.finishActiveSignIn({ closeBrowser: true });
+    assert.ok(!spawnedArgs.at(-1).includes(realProfileDir), 'must not pass real Firefox profile to spawn');
+    await mgr.finishActiveSignIn({ closeBrowser: false });
 
     // Declining confirmUserProfileImport also falls back to the isolated blank profile
     syncedDirs.length = 0;
@@ -415,7 +429,8 @@ test('BrowserAuthManager.launchSignIn defaults to an isolated blank profile unle
     assert.equal(promptCalls, 1);
     assert.match(statusDeclined.profileName, /^Isolated /);
     assert.ok(syncedDirs.every((d) => d !== realProfileDir));
-    await mgr.finishActiveSignIn({ closeBrowser: true });
+    assert.ok(!spawnedArgs.at(-1).includes(realProfileDir));
+    await mgr.finishActiveSignIn({ closeBrowser: false });
 
     // Approving confirmUserProfileImport uses the requested real profile
     syncedDirs.length = 0;
@@ -426,7 +441,8 @@ test('BrowserAuthManager.launchSignIn defaults to an isolated blank profile unle
     });
     assert.equal(statusApproved.profileName, 'default-release');
     assert.ok(syncedDirs.includes(realProfileDir));
-    await mgr.finishActiveSignIn({ closeBrowser: true });
+    assert.ok(spawnedArgs.at(-1).includes(realProfileDir));
+    await mgr.finishActiveSignIn({ closeBrowser: false });
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
