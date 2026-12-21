@@ -342,10 +342,19 @@ class BrowserAuthManager {
 
   /**
    * Launch Firefox for sign-in using either:
-   * - customFirefoxProfile: { name, dir } (one of the user's real Firefox profiles!), OR
+   * - customFirefoxProfile: { name, dir } (one of the user's real Firefox profiles — only used
+   *   when `allowUserProfileImport` is true or `confirmUserProfileImport` returns true), OR
    * - null (a dedicated isolated blank profile managed by Knitz).
    */
-  async launchSignIn({ account, targetProvider = 'gemini', mode = 'all', customFirefoxProfile = null, browser = null }) {
+  async launchSignIn({
+    account,
+    targetProvider = 'gemini',
+    mode = 'all',
+    customFirefoxProfile = undefined,
+    allowUserProfileImport = false,
+    confirmUserProfileImport = null,
+    browser = null
+  }) {
     if (browser && browser.engine === 'chromium') {
       return this._launchChromiumSignIn({ account, targetProvider, mode, browser });
     }
@@ -356,8 +365,20 @@ class BrowserAuthManager {
       throw e;
     }
 
-    const chosenProfile = customFirefoxProfile || account.firefoxProfile || null;
-    const isUserProfile = Boolean(chosenProfile && chosenProfile.dir && fs.existsSync(chosenProfile.dir));
+    let chosenProfile = customFirefoxProfile !== undefined
+      ? customFirefoxProfile
+      : (account.firefoxProfile || null);
+    let isUserProfile = Boolean(chosenProfile && chosenProfile.dir && fs.existsSync(chosenProfile.dir));
+    if (isUserProfile && !allowUserProfileImport) {
+      const requestedName = chosenProfile.name || path.basename(chosenProfile.dir);
+      const allowed = typeof confirmUserProfileImport === 'function'
+        ? Boolean(await confirmUserProfileImport({ account, profile: chosenProfile, profileName: requestedName }))
+        : false;
+      if (!allowed) {
+        chosenProfile = null;
+        isUserProfile = false;
+      }
+    }
     const profileDir = isUserProfile
       ? chosenProfile.dir
       : this.ensureCleanManagedProfile(account.id, browser);

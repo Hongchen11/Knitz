@@ -101,6 +101,7 @@ const {
   checkSourceUpdate,
   updateSourceCheckout,
   normalizeReleaseNotes,
+  sanitizeReleaseName,
   fetchLatestGithubRelease
 } = require('./update-service');
 const { usesPageAuth, hasPageVerdict, isConversationPath } = require('./providers/selectors');
@@ -222,7 +223,7 @@ async function enrichReleaseNotesFromGithub(expectedVersion) {
     if (!appUpdateStatus.releaseNotes) {
       publishAppUpdateStatus({
         releaseNotes: gh.releaseNotes,
-        releaseName: appUpdateStatus.releaseName || gh.releaseName || '',
+        releaseName: appUpdateStatus.releaseName || sanitizeReleaseName(gh.releaseName, gh.version) || '',
         releaseDate: appUpdateStatus.releaseDate || gh.releaseDate || '',
         releaseUrl: gh.releaseUrl || appUpdateStatus.releaseUrl
       });
@@ -254,7 +255,7 @@ function getPackagedUpdater() {
       state: 'downloading',
       percent: 0,
       version,
-      releaseName: (info && typeof info.releaseName === 'string' && info.releaseName) || '',
+      releaseName: sanitizeReleaseName(info && info.releaseName, version || ''),
       releaseDate: (info && typeof info.releaseDate === 'string' && info.releaseDate) || '',
       releaseNotes: notes,
       releaseUrl,
@@ -295,7 +296,7 @@ function getPackagedUpdater() {
       state: 'downloaded',
       percent: 100,
       version,
-      releaseName: (info && typeof info.releaseName === 'string' && info.releaseName) || appUpdateStatus.releaseName || '',
+      releaseName: sanitizeReleaseName(info && info.releaseName, version || '') || appUpdateStatus.releaseName || '',
       releaseDate: (info && typeof info.releaseDate === 'string' && info.releaseDate) || appUpdateStatus.releaseDate || '',
       releaseNotes: notes,
       releaseUrl,
@@ -347,15 +348,11 @@ async function checkForAppUpdates({ manual = false } = {}) {
         mode: 'source',
         canInstallInPlace: true,
         state: result.available ? 'available' : 'hidden',
-        version: result.available
-          ? (result.targetCommit ? `main@${result.targetCommit.slice(0, 7)}` : 'latest main')
-          : null,
-        releaseName: result.available && result.commitCount
-          ? `${result.commitCount} new commit${result.commitCount === 1 ? '' : 's'} on main`
-          : '',
+        version: result.available && result.targetVersion ? result.targetVersion : null,
+        releaseName: '',
         releaseDate: '',
         releaseNotes: result.releaseNotes || '',
-        releaseUrl: 'https://github.com/hubforge-labs/Knitz/commits/main',
+        releaseUrl: '',
         downloadUrl: GITHUB_RELEASES_URL,
         promptKey,
         skipped,
@@ -382,7 +379,7 @@ async function checkForAppUpdates({ manual = false } = {}) {
         state: gh.available ? 'manual' : 'hidden',
         percent: gh.available ? 100 : 0,
         version: gh.available ? gh.version : null,
-        releaseName: gh.releaseName || '',
+        releaseName: sanitizeReleaseName(gh.releaseName, gh.version || ''),
         releaseDate: gh.releaseDate || '',
         releaseNotes: gh.releaseNotes || '',
         downloadUrl: gh.downloadUrl || GITHUB_RELEASES_URL,
@@ -981,7 +978,7 @@ async function refreshAccountAuthStatus(accountId) {
   }
 }
 
-async function startBrowserSignIn({ accountId, targetProvider = null, mode = 'all', customFirefoxProfile = undefined, browserId = null }) {
+async function startBrowserSignIn({ accountId, targetProvider = null, mode = 'all', customFirefoxProfile = undefined, allowUserProfileImport = false, browserId = null }) {
   const pid = targetProvider || store.getActiveProvider();
   const acct = store.getAccountById(accountId) || store.getActiveAccount(pid);
   if (!acct || !browserAuth) return null;
@@ -1001,10 +998,11 @@ async function startBrowserSignIn({ accountId, targetProvider = null, mode = 'al
     sendToast(`${choice.preferredName || 'The browser you picked'} isn't on this computer anymore, so ${browser.name} is used instead.`, 'info');
   }
 
+  // Default to an isolated blank Knitz profile instead of silently reading the user's real Firefox profile.
   const chosenProfile = browser.engine === 'firefox'
     ? (customFirefoxProfile !== undefined
       ? customFirefoxProfile
-      : (acct.firefoxProfile || findDefaultReleaseFirefoxProfile() || null))
+      : (acct.firefoxProfile || null))
     : null;
 
   // Exit fullscreen temporarily so the Firefox window opens visibly above Knitz
@@ -1029,6 +1027,8 @@ async function startBrowserSignIn({ accountId, targetProvider = null, mode = 'al
       targetProvider: pid,
       mode,
       customFirefoxProfile: chosenProfile,
+      allowUserProfileImport: Boolean(allowUserProfileImport),
+      confirmUserProfileImport: ({ profileName }) => confirmFirefoxProfileSignIn(profileName, acct.label),
       browser
     });
     sendToast(browser.engine === 'chromium'
@@ -1361,8 +1361,9 @@ function attachLoadFailurePage(webContents, providerId, { viewKey = null, accoun
   let provisionalTimer = null;
   let stopLoadTimer = null;
   let lastHttpUrl = /^https?:/i.test(initialUrl || '') ? initialUrl : '';
+  const webContentsId = webContents.id;
   if (lastHttpUrl) {
-    retryUrlByWebContentsId.set(webContents.id, lastHttpUrl);
+    retryUrlByWebContentsId.set(webContentsId, lastHttpUrl);
   }
 
   const clearTimers = () => {
@@ -1464,7 +1465,7 @@ function attachLoadFailurePage(webContents, providerId, { viewKey = null, accoun
 
   webContents.on('destroyed', () => {
     clearTimers();
-    retryUrlByWebContentsId.delete(webContents.id);
+    retryUrlByWebContentsId.delete(webContentsId);
     if (isPopup) {
       clearWebContentsConnectivityError({ isPopup: true });
     }
@@ -1765,8 +1766,9 @@ function getOrCreateView(providerId, account, initialUrl = null) {
     }
   });
 
+  const viewWebContentsId = view.webContents.id;
   view.webContents.on('destroyed', () => {
-    readyWebContentsIds.delete(view.webContents.id);
+    readyWebContentsIds.delete(viewWebContentsId);
   });
 
   mainWindow.contentView.addChildView(view);
@@ -2463,6 +2465,21 @@ async function confirmFirefoxGoogleImport(accountCount) {
   return response === 0;
 }
 
+async function confirmFirefoxProfileSignIn(profileName, accountLabel) {
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: 'question',
+    buttons: ['Use clean sign-in window', 'Use my Firefox profile'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+    title: 'Use your Firefox profile to sign in?',
+    message: `Use your Firefox profile for ${accountLabel || 'this account'}?`,
+    detail: `Opening your Firefox profile (${profileName}) will copy any existing Google, Claude, and ChatGPT sign-in cookies from that profile into Knitz. Choose "Use clean sign-in window" to sign in from an isolated blank profile instead.`
+  });
+  return response === 1;
+}
+
 function registerIpcHandlers() {
   // Every channel below goes through the sender guard: knitz:* and agent:* only from the shell UI,
   // ai-view:* only from a known AI view, for its own account. See src/ipc-guard.js.
@@ -2790,7 +2807,8 @@ function registerIpcHandlers() {
       accountId: acct.id,
       targetProvider: pid,
       mode,
-      customFirefoxProfile: firefoxProfileRef
+      customFirefoxProfile: firefoxProfileRef,
+      allowUserProfileImport: true
     });
 
     return {

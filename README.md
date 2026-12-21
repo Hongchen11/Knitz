@@ -39,6 +39,8 @@
 
 When one AI runs out of messages in the middle of your work, open another account or another AI and click **Continue here**. It gets your goal, your files and the unfinished answer, and carries on.
 
+> **Note on AI terms of service:** Switching between multiple accounts to get past message or rate limits may break an AI provider's terms of use (for example, OpenAI's terms prohibit circumventing rate limits) and could get your accounts limited or banned. Check each service's terms before using account switching this way — you are responsible for how you use your accounts. See the [disclaimer](DISCLAIMER.md).
+
 <p>
   <img src="site/images/app-handoff.png" width="900" alt="ChatGPT is open and says: Claude's last answer was cut off. We saved what was written so far. Buttons: Continue here and Dismiss">
 </p>

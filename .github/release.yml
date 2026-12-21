@@ -1,11 +1,24 @@
-# Automatically organizes "Generate release notes" on GitHub Releases into clean sections
-# that also appear directly inside Knitz's in-app update prompt.
+# Organizes "Generate release notes" on GitHub Releases into clean, user-facing sections.
+# Tip: For the best in-app update experience, copy the plain-language summary from
+# docs/WHATS-NEW.md into the top of the GitHub Release description — Knitz will show
+# that user-friendly summary directly in the update window.
 changelog:
   exclude:
     labels:
       - ignore-for-release
+      - chore
+      - ci
+      - dependencies
+      - documentation
+      - docs
+      - internal
+      - site
+      - tests
+    authors:
+      - github-actions[bot]
+      - dependabot[bot]
   categories:
-    - title: New Features
+    - title: What's New
       labels:
         - enhancement
         - feature
@@ -14,16 +27,12 @@ changelog:
         - improvement
         - ux
         - performance
-    - title: Fixes & Patches
+    - title: Bug Fixes
       labels:
         - bug
         - fix
         - patch
         - security
-    - title: Documentation
-      labels:
-        - documentation
-        - docs
     - title: Other Changes
       labels:
         - "*"

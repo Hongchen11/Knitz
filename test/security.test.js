@@ -354,3 +354,101 @@ test('a flagged command needs a second confirmation before it runs, and is audit
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+/* ---------- Firefox sign-in consent & repo hygiene ---------- */
+
+test('BrowserAuthManager.launchSignIn defaults to an isolated blank profile unless real Firefox profile access is explicitly approved', async () => {
+  const { BrowserAuthManager } = require('../src/browser-auth');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-ff-consent-'));
+  try {
+    const dataDir = path.join(root, 'data');
+    const realProfileDir = path.join(root, 'real-firefox-profile');
+    fs.mkdirSync(realProfileDir, { recursive: true });
+
+    // Create a tiny fake executable script that stays alive briefly then exits cleanly
+    const fakeBin = path.join(root, process.platform === 'win32' ? 'fake-ff.cmd' : 'fake-ff.sh');
+    if (process.platform === 'win32') {
+      fs.writeFileSync(fakeBin, '@echo off\r\nexit /b 0\r\n');
+    } else {
+      fs.writeFileSync(fakeBin, '#!/bin/sh\nsleep 0.2\n', { mode: 0o755 });
+    }
+
+    const syncedDirs = [];
+    const mgr = new BrowserAuthManager({
+      dataDir,
+      getElectronSession: () => null,
+      onSync: () => {},
+      onStateChange: () => {}
+    });
+    mgr._syncFromProfile = async (job) => {
+      syncedDirs.push(job.profileDir);
+    };
+
+    const account = {
+      id: 'acct_1',
+      label: 'Work',
+      partition: 'persist:acct_1',
+      authStatus: {},
+      firefoxProfile: { name: 'default-release', dir: realProfileDir }
+    };
+
+    // Without allowUserProfileImport or confirmation, launchSignIn must NOT use the real profile
+    const statusDefault = await mgr.launchSignIn({
+      account,
+      browser: { id: 'firefox', name: 'Firefox', engine: 'firefox', path: fakeBin }
+    });
+    assert.match(statusDefault.profileName, /^Isolated /);
+    assert.ok(syncedDirs.every((d) => d !== realProfileDir), 'must never sync from unapproved real Firefox profile');
+    await mgr.finishActiveSignIn({ closeBrowser: true });
+
+    // Declining confirmUserProfileImport also falls back to the isolated blank profile
+    syncedDirs.length = 0;
+    let promptCalls = 0;
+    const statusDeclined = await mgr.launchSignIn({
+      account,
+      confirmUserProfileImport: async () => {
+        promptCalls += 1;
+        return false;
+      },
+      browser: { id: 'firefox', name: 'Firefox', engine: 'firefox', path: fakeBin }
+    });
+    assert.equal(promptCalls, 1);
+    assert.match(statusDeclined.profileName, /^Isolated /);
+    assert.ok(syncedDirs.every((d) => d !== realProfileDir));
+    await mgr.finishActiveSignIn({ closeBrowser: true });
+
+    // Approving confirmUserProfileImport uses the requested real profile
+    syncedDirs.length = 0;
+    const statusApproved = await mgr.launchSignIn({
+      account,
+      confirmUserProfileImport: async () => true,
+      browser: { id: 'firefox', name: 'Firefox', engine: 'firefox', path: fakeBin }
+    });
+    assert.equal(statusApproved.profileName, 'default-release');
+    assert.ok(syncedDirs.includes(realProfileDir));
+    await mgr.finishActiveSignIn({ closeBrowser: true });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('security hygiene: supported Electron version, no silent Firefox profile fallback, updated repo links, and README rate-limit notice', () => {
+  const root = path.join(__dirname, '..');
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const electronMajor = Number(String(pkg.devDependencies.electron || '').replace(/^[^0-9]*/, '').split('.')[0]);
+  assert.ok(electronMajor >= 43, `expected supported Electron major >= 43, got ${pkg.devDependencies.electron}`);
+
+  const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  const startSignInBlock = /async function startBrowserSignIn[\s\S]*?^}/m.exec(mainJs);
+  assert.ok(startSignInBlock, 'startBrowserSignIn found');
+  assert.doesNotMatch(startSignInBlock[0], /findDefaultReleaseFirefoxProfile/, 'startBrowserSignIn must not silently fall back to the default Firefox profile');
+
+  const securityMd = fs.readFileSync(path.join(root, 'SECURITY.md'), 'utf8');
+  const conductMd = fs.readFileSync(path.join(root, 'CODE_OF_CONDUCT.md'), 'utf8');
+  const readmeMd = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  assert.doesNotMatch(securityMd, /ai-account-hub|AI Account Hub/i);
+  assert.match(securityMd, /hubforge-labs\/Knitz\/security\/advisories\/new/);
+  assert.doesNotMatch(conductMd, /ai-account-hub/i);
+  assert.match(conductMd, /hubforge-labs\/Knitz\/security\/advisories\/new/);
+  assert.match(readmeMd, /OpenAI.*rate limits|circumventing rate limits/i);
+});

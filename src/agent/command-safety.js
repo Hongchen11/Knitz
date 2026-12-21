@@ -146,19 +146,162 @@ function normalizePermissionMode(value, legacyAutoApply) {
   return legacyAutoApply ? 'allow_some' : 'supervised';
 }
 
-// Commands that 'allow_some' mode may run without asking: verification and read-only inspection.
+// Commands that 'allow_some' (Auto-edit) mode may run without asking: strictly read-only,
+// non-code-executing inspection confined to the project folder.
+// - File readers (cat, type, Get-Content) are intentionally excluded: the agent already has a
+//   jailed read_file tool and must ask before reading files through the shell.
+// - Script/test runners (npm test, npm run *, npx, tsc, node --test) are intentionally excluded
+//   because in Auto-edit mode the agent can modify package.json, tests, or source files first.
 const SAFE_COMMAND_ALLOWLIST = [
   /^git\s+(status|diff|log|show|rev-parse)(\s|$)/i,
-  /^npm\s+(test|t)(\s|$)/i,
-  /^npm\s+run\s+(test|typecheck|lint|build|build:preload|coverage)(\s|$)/i,
-  /^npx\s+tsc(\s|$)/i,
-  /^tsc(\s|$)/i,
-  /^node\s+(--test|--check)(\s|$)/i,
-  /^(ls|dir|pwd|cat|type|Get-ChildItem|Get-Content|Select-String|Get-Location)(\s|$)/i
+  /^node\s+--check(\s|$)/i,
+  /^(ls|dir|pwd|Get-ChildItem|Select-String|Get-Location)(\s|$)/i
 ];
 
 // Any chaining, piping, redirection, substitution or multi-line input disables the allowlist.
-const SHELL_CHAINING_RE = /[;&|<>\r\n\x60]|\$\(/;
+const SHELL_CHAINING_RE = /[;&|<>\r\n\x60]|\$\(|@\(/;
+
+// Arguments that can escape the workspace folder, expand environment variables, or access OS/PowerShell drives.
+const SHELL_ENV_EXPANSION_RE = /\$|%[^%\s]+%/;
+const PARENT_TRAVERSAL_RE = /(?:^|[\\/:])\.\.(?:[\\/]|$)/;
+const DRIVE_OR_SCHEME_RE = /^[A-Za-z][A-Za-z0-9_+-]*:/;
+
+// Git flags that can execute helpers, write files, or read outside the current repository.
+const UNSAFE_GIT_FLAGS = new Set([
+  '--no-index',
+  '--ext-diff',
+  '--textconv',
+  '--output',
+  '--git-dir',
+  '--work-tree',
+  '--exec-path',
+  '--config-env',
+  '--paginate',
+  '--pager',
+  '--upload-pack',
+  '--receive-pack',
+  '-c',
+  '-C'
+]);
+
+/**
+ * Split a single-line shell command into tokens while respecting single and double quotes.
+ * Returns `null` if quotes are unbalanced.
+ * @param {string} command
+ * @returns {string[] | null}
+ */
+function splitShellArgs(command) {
+  /** @type {string[]} */
+  const tokens = [];
+  let cur = '';
+  let quote = '';
+  let hasToken = false;
+
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i];
+    if (quote) {
+      if (ch === quote) {
+        quote = '';
+      } else {
+        cur += ch;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      hasToken = true;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (hasToken) {
+        tokens.push(cur);
+        cur = '';
+        hasToken = false;
+      }
+      continue;
+    }
+    cur += ch;
+    hasToken = true;
+  }
+  if (quote) return null;
+  if (hasToken) tokens.push(cur);
+  return tokens;
+}
+
+/**
+ * Check whether an argument could reference a path outside the current workspace or expand env vars.
+ * @param {string} arg
+ * @param {{ allowGitRevPath?: boolean }} [opts]
+ * @returns {boolean}
+ */
+function isUnsafeWorkspaceArg(arg, { allowGitRevPath = false } = {}) {
+  const s = String(arg || '');
+  if (!s) return false;
+  if (SHELL_ENV_EXPANSION_RE.test(s)) return true;
+  if (s.startsWith('~') || s.startsWith('/') || s.startsWith('\\')) return true;
+  if (PARENT_TRAVERSAL_RE.test(s)) return true;
+
+  // Check values inside --flag=value arguments as well
+  const eqIdx = s.startsWith('-') ? s.indexOf('=') : -1;
+  if (eqIdx > 0) {
+    const val = s.slice(eqIdx + 1);
+    if (val && isUnsafeWorkspaceArg(val, { allowGitRevPath })) return true;
+    return false;
+  }
+
+  if (allowGitRevPath && s.includes(':') && !/^[A-Za-z]:[\\/]/.test(s) && !/^[A-Za-z]:$/.test(s)) {
+    const colonIdx = s.indexOf(':');
+    const revPath = s.slice(colonIdx + 1);
+    if (revPath && isUnsafeWorkspaceArg(revPath, { allowGitRevPath: false })) return true;
+    return false;
+  }
+
+  if (DRIVE_OR_SCHEME_RE.test(s)) return true;
+  return false;
+}
+
+/**
+ * Validate arguments of an allowlisted read-only command to keep it strictly inside the workspace
+ * and free of code-execution flags.
+ * @param {string} command
+ * @returns {boolean}
+ */
+function areAllowlistArgsSafe(command) {
+  const tokens = splitShellArgs(command);
+  if (!tokens || tokens.length === 0) return false;
+  const cmd = tokens[0].toLowerCase();
+  const args = tokens.slice(1);
+
+  if (cmd === 'pwd' || cmd === 'get-location') {
+    return args.length === 0;
+  }
+
+  if (cmd === 'node') {
+    if (args.length < 2 || args[0] !== '--check') return false;
+    for (const arg of args.slice(1)) {
+      if (arg.startsWith('-')) return false;
+      if (isUnsafeWorkspaceArg(arg)) return false;
+    }
+    return true;
+  }
+
+  if (cmd === 'git') {
+    for (const arg of args.slice(1)) {
+      const flagName = arg.includes('=') ? arg.slice(0, arg.indexOf('=')) : arg;
+      if (UNSAFE_GIT_FLAGS.has(flagName) || UNSAFE_GIT_FLAGS.has(flagName.toLowerCase())) {
+        return false;
+      }
+      if (isUnsafeWorkspaceArg(arg, { allowGitRevPath: true })) return false;
+    }
+    return true;
+  }
+
+  // ls, dir, Get-ChildItem, Select-String
+  for (const arg of args) {
+    if (isUnsafeWorkspaceArg(arg)) return false;
+  }
+  return true;
+}
 
 /**
  * Decide whether a command may run without asking the user.
@@ -176,7 +319,10 @@ function decideCommandPolicy(mode, command, risk) {
   if (mode === 'allow_some') {
     if (SHELL_CHAINING_RE.test(text)) return { auto: false, reason: 'Chained or multi-line command needs approval' };
     if (SAFE_COMMAND_ALLOWLIST.some((re) => re.test(text))) {
-      return { auto: true, reason: 'Allow some: verification or read-only command' };
+      if (!areAllowlistArgsSafe(text)) {
+        return { auto: false, reason: 'Command arguments must stay inside the project folder' };
+      }
+      return { auto: true, reason: 'Allow some: read-only workspace inspection' };
     }
     return { auto: false, reason: 'Not on the allow-some list' };
   }
