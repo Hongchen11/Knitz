@@ -21,4 +21,4 @@ Maintainers may warn contributors, edit or remove comments and issues, or block 
 
 - **Private conduct reports:** Email [support@hubforge.tech](mailto:support@hubforge.tech) with details of the incident. Maintainers review reports confidentially.
 - **Abuse or harassment on GitHub:** Use GitHub's **Report abuse** option on the offending comment or issue, or open a report through GitHub Support.
-- **Security bugs:** Use [Private vulnerability reporting](https://github.com/hubforge-labs/ai-account-hub/security/advisories/new) under the **Security** tab or email [support@hubforge.tech](mailto:support@hubforge.tech) instead of opening a public issue.
+- **Security bugs:** Use [Private vulnerability reporting](https://github.com/hubforge-labs/Knitz/security/advisories/new) under the **Security** tab or email [support@hubforge.tech](mailto:support@hubforge.tech) instead of opening a public issue.
