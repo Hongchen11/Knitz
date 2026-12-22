@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """
-Fetches contributors from the GitHub API and updates the Contributors
-section in README.md between the CONTRIBUTORS:START / CONTRIBUTORS:END markers.
+Adds first-time contributors to the end of the Contributors section in
+README.md, between the CONTRIBUTORS:START / CONTRIBUTORS:END markers.
+
+The list is append-only: the order in README.md is kept as is, and nobody
+already listed is moved, rewritten or removed.
 
 Required env vars:
   GITHUB_TOKEN      - GitHub token with repo read access
@@ -87,108 +90,62 @@ def _get_with_retry(url: str, params: dict, max_retries: int = 5) -> requests.Re
     raise RuntimeError(f"Request to {url} failed after {max_retries} retries.")
 
 
+def _get_all(path: str, params: dict) -> list[dict]:
+    items: list[dict] = []
+    page = 1
+    while True:
+        resp = _get_with_retry(
+            f"https://api.github.com/repos/{REPO}/{path}",
+            params={**params, "per_page": 100, "page": page},
+        )
+        batch = resp.json()
+
+        if not isinstance(batch, list):
+            print(f"ERROR: Unexpected response from /{path}: {batch}", file=sys.stderr)
+            sys.exit(1)
+
+        if not batch:
+            return items
+
+        items.extend(batch)
+        page += 1
+
+
 def fetch_contributors() -> list[dict]:
-    # Pull from /contributors (commit-based, may lag a few minutes after a merge).
-    commit_contributors: dict[str, dict] = {}
-    page = 1
-    while True:
-        resp = _get_with_retry(
-            f"https://api.github.com/repos/{REPO}/contributors",
-            params={"per_page": 100, "page": page, "anon": "false"},
-        )
-        batch = resp.json()
+    """
+    Authors of PRs merged into main (oldest merge first), then anyone else
+    GitHub counts as a commit author. PRs come first because /contributors
+    can lag a few minutes behind a merge.
+    """
+    pulls = _get_all("pulls", {"state": "closed", "base": "main"})
+    merged_pulls = sorted(
+        (pr for pr in pulls if pr.get("merged_at")), key=lambda pr: pr["merged_at"]
+    )
+    users = [pr.get("user") or {} for pr in merged_pulls]
+    users += _get_all("contributors", {"anon": "false"})
 
-        if not isinstance(batch, list):
-            print(
-                f"ERROR: Unexpected response from /contributors: {batch}",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-
-        if not batch:
-            break
-
-        for c in batch:
-            login = c.get("login", "")
-            if login and not is_bot(c):
-                commit_contributors[login] = c
-        page += 1
-
-    # Also pull merged PR authors (real-time, no /contributors endpoint lag).
-    # This catches contributors whose commits haven't propagated to the
-    # /contributors endpoint yet (e.g. immediately after a first merge).
-    pr_contributors: dict[str, dict] = {}
-    page = 1
-    while True:
-        resp = _get_with_retry(
-            f"https://api.github.com/repos/{REPO}/pulls",
-            params={"state": "closed", "per_page": 100, "page": page},
-        )
-        batch = resp.json()
-
-        if not isinstance(batch, list):
-            print(
-                f"ERROR: Unexpected response from /pulls: {batch}",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-
-        if not batch:
-            break
-
-        for pr in batch:
-            if not pr.get("merged_at"):
-                continue
-            user = pr.get("user") or {}
-            login = user.get("login", "")
-            if not login or is_bot(user):
-                continue
-            if login not in pr_contributors and login not in commit_contributors:
-                pr_contributors[login] = {
-                    "login": login,
-                    "avatar_url": user.get("avatar_url", ""),
-                    "html_url": user.get("html_url", f"https://github.com/{login}"),
-                    "type": "User",
-                }
-        page += 1
-
-    # Merge: commit_contributors first (sorted by commit count), then any
-    # PR-only authors who aren't in the commit list yet.
-    merged = list(commit_contributors.values()) + list(pr_contributors.values())
-    return merged
+    unique: dict[str, dict] = {}
+    for user in users:
+        login = user.get("login", "")
+        if login and not is_bot(user):
+            unique.setdefault(login.lower(), user)
+    return list(unique.values())
 
 
-def build_html(contributors: list[dict]) -> str:
-    anchors: list[str] = []
-    for c in contributors:
-        if is_bot(c):
-            continue
-
-        login = c.get("login", "")
-        avatar = c.get("avatar_url", "")
-        profile = c.get("html_url", f"https://github.com/{login}")
-
-        if not login or not avatar:
-            print(f"WARNING: Skipping contributor with incomplete data: {c}")
-            continue
-
-        anchors.append(
-            f'<a href="{profile}" title="{login}">'
-            f'<img src="{avatar}&s={AVATAR_SIZE}" '
-            f'width="{AVATAR_SIZE}" height="{AVATAR_SIZE}" '
-            f'alt="{login}" style="border-radius:50%;margin:{AVATAR_MARGIN}px">'
-            f"</a>"
-        )
-
-    if not anchors:
-        print("WARNING: No valid contributors to render.", file=sys.stderr)
-        return '<p align="center">\n<!-- No contributors found -->\n</p>'
-
-    # No whitespace between anchors so GitHub doesn't render spaces between avatars.
-    return '<p align="center">\n' + "".join(anchors) + "\n</p>"
+def build_anchor(user: dict) -> str:
+    login = user["login"]
+    profile = user.get("html_url") or f"https://github.com/{login}"
+    return (
+        f'<a href="{profile}" title="{login}">'
+        f'<img src="{user["avatar_url"]}&s={AVATAR_SIZE}" '
+        f'width="{AVATAR_SIZE}" height="{AVATAR_SIZE}" '
+        f'alt="{login}" style="border-radius:50%;margin:{AVATAR_MARGIN}px">'
+        f"</a>"
+    )
 
 
-def update_readme(html: str) -> bool:
+def append_new_contributors(contributors: list[dict]) -> list[str]:
+    """Appends anyone not yet listed and returns their logins."""
     if not os.path.isfile(README_PATH):
         print(f"ERROR: README file not found at '{README_PATH}'.", file=sys.stderr)
         sys.exit(1)
@@ -196,60 +153,45 @@ def update_readme(html: str) -> bool:
     with open(README_PATH, "r", encoding="utf-8") as f:
         content = f.read()
 
-    if MARKER_START not in content or MARKER_END not in content:
-        print(
-            f"ERROR: Markers not found in {README_PATH}. "
-            "Add <!-- CONTRIBUTORS:START --> and <!-- CONTRIBUTORS:END -->.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    if content.index(MARKER_START) > content.index(MARKER_END):
-        print(
-            f"ERROR: CONTRIBUTORS:START appears after CONTRIBUTORS:END in {README_PATH}.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    pattern = re.compile(
-        re.escape(MARKER_START) + r".*?" + re.escape(MARKER_END),
-        re.DOTALL,
+    block = re.search(
+        re.escape(MARKER_START) + r"(.*?)" + re.escape(MARKER_END), content, re.DOTALL
     )
-    new_block = f"{MARKER_START}\n{html}\n{MARKER_END}"
-    new_content = pattern.sub(new_block, content)
+    if not block:
+        print(
+            f"ERROR: Add {MARKER_START} and {MARKER_END}, in that order, to {README_PATH}.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
-    if new_content == content:
-        print("No changes: README already up to date.")
-        return False
+    listed = {login.lower() for login in re.findall(r'<a [^>]*title="([^"]+)"', block[1])}
+    new = [
+        c for c in contributors
+        if c["login"].lower() not in listed and c.get("avatar_url")
+    ]
+    if not new:
+        return []
 
+    end_of_list = block[1].rfind("</p>")
+    if end_of_list == -1:
+        print(f"ERROR: No </p> inside the contributors block in {README_PATH}.", file=sys.stderr)
+        sys.exit(1)
+
+    # No whitespace between anchors so GitHub doesn't render spaces between avatars.
+    position = block.start(1) + len(block[1][:end_of_list].rstrip())
+    anchors = "".join(build_anchor(c) for c in new)
     with open(README_PATH, "w", encoding="utf-8") as f:
-        f.write(new_content)
+        f.write(content[:position] + anchors + content[position:])
 
-    return True
+    return [c["login"] for c in new]
 
 
 def main() -> None:
     print(f"Fetching contributors for {REPO}...")
-    contributors = fetch_contributors()
-    humans = [c for c in contributors if not is_bot(c)]
-    print(f"Found {len(humans)} human contributor(s).")
-    for c in humans:
-        print(f"  - {c['login']}")
-
-    if not humans:
-        print(
-            "WARNING: No human contributors found. README will not be updated.",
-            file=sys.stderr,
-        )
-        sys.exit(0)
-
-    html = build_html(contributors)
-    changed = update_readme(html)
-
-    if changed:
-        print(f"README updated with {len(humans)} contributor(s).")
+    added = append_new_contributors(fetch_contributors())
+    if added:
+        print(f"Added {len(added)} new contributor(s): {', '.join(added)}")
     else:
-        print("No update needed.")
+        print("No new contributors.")
 
 
 if __name__ == "__main__":
