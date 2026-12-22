@@ -37,6 +37,7 @@
     "src/safe-json.js",
     "src/connectivity-helper.js",
     "src/ui/activity-groups.js",
-    "src/agent/mission-state.js"
+    "src/agent/mission-state.js",
+    "src/sso-helper.js"
   ]
 }

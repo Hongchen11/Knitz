@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 const PROMPT_RETRY_COOLDOWN_MS = 1800;
@@ -9,6 +10,9 @@ const POPUP_CLOSE_IPC_GRACE_MS = 450;
  * Track how far an OAuth popup navigated so GIS `gis_transform` popups (which stay on
  * `accounts.google.com/gsi/transform` and postMessage the opener) and provider-callback
  * popups (e.g. `/login/popup-google-auth`) are both recognized as having completed the flow.
+ * @param {string} rawUrl
+ * @param {{ visitedGoogle?: boolean, completedTrip?: boolean }} [prevState]
+ * @returns {{ visitedGoogle: boolean, completedTrip: boolean, host: string, pathname: string }}
  */
 function classifyOAuthPopupNavigation(rawUrl, prevState = {}) {
   let visitedGoogle = Boolean(prevState && prevState.visitedGoogle);
@@ -38,6 +42,9 @@ function classifyOAuthPopupNavigation(rawUrl, prevState = {}) {
 /**
  * After OAuth cookies arrive, avoid interrupting a Claude view that has already navigated
  * past `/login` (e.g. `/new` or `/onboarding`), while still reloading views stuck on login/blank pages.
+ * @param {string} providerId
+ * @param {string | null | undefined} currentUrl
+ * @returns {boolean}
  */
 function shouldReloadProviderViewAfterOAuth(providerId, currentUrl) {
   if (!currentUrl || currentUrl === 'about:blank') return true;
@@ -56,6 +63,8 @@ function shouldReloadProviderViewAfterOAuth(providerId, currentUrl) {
 /**
  * Detect provider error banners indicating the Google OAuth popup window
  * failed to open (e.g. Claude's "Google didn't open. Press Continue with Google again.").
+ * @param {unknown} text
+ * @returns {boolean}
  */
 function isGooglePopupRetryPromptText(text) {
   if (!text) return false;
@@ -74,6 +83,9 @@ function isGooglePopupRetryPromptText(text) {
  *   1. One silent retry after 4.5s if the initial click hit an unhydrated SSR button and no popup opened.
  *   2. One prompt-driven retry after 1.8s if the page displays a "Google didn't open" retry message.
  *   Capped strictly so automation never loops indefinitely.
+ * @param {{ count?: number, lastClickedAt?: number, exhausted?: boolean, retriedForPrompt?: boolean } | null | undefined} prevState
+ * @param {{ now?: number, allowPopupRetry?: boolean, retryPromptVisible?: boolean }} [options]
+ * @returns {{ shouldClick: boolean, isRetry?: boolean, markPromptRetried?: boolean }}
  */
 function evaluateSsoStepAttempt(
   prevState,
