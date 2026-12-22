@@ -20,6 +20,11 @@ const LONG_COMMAND_CHARS = 400;
 // Each rule: [id, regex, human-readable reason]. Matched case-insensitively against the raw command.
 /** @type {Array<[string, RegExp, string]>} [id, pattern, reason shown to the user] */
 const HIGH_RISK_RULES = [
+  ['pipeline-delete', /\|\s*(remove-item|ri|rm|del|erase|rmdir|rd)\b/i, 'Deletes piped files'],
+  ['dotnet-delete', /\[(system\.)?io\.(file|directory)\]::delete/i, 'Deletes files through .NET'],
+  ['script-delete', /\b(rmSync|rmdirSync|unlinkSync|rmtree)\b/i, 'Deletes files from a script'],
+  ['encoded-command', /\b(powershell|pwsh)(\.exe)?\b[^\n]*\s-(e|ec|en|enc|encodedcommand)\b/i, 'Runs a hidden, encoded command'],
+  ['clear-content', /\b(clear-content|clc)\b/i, 'Erases file contents'],
   ['recursive-delete', /\brm\s+(-[a-z]*r[a-z]*f?|-[a-z]*f[a-z]*r|--recursive)\b/i, 'Deletes files recursively'],
   ['recursive-delete', /\brm\b[^|;&\n]*\s(-[a-z]*r[a-z]*|--recursive)\b/i, 'Deletes files recursively'],
   // PowerShell lets -Recurse be shortened to -r, -rec, ... and has several aliases for Remove-Item

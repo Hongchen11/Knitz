@@ -49,7 +49,14 @@ function sanitizeFilename(raw) {
     .slice(-2)
     .join('_')
     .replace(/[^a-zA-Z0-9._-]/g, '_');
-  return clean || 'artifact.txt';
+  let name = clean;
+  if (name.length > 120) {
+    const ext = (name.match(/\.[A-Za-z0-9]{1,10}$/) || [''])[0];
+    name = name.slice(0, 120 - ext.length) + ext;
+  }
+  name = name.replace(/\.+$/, '');
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name)) name = `_${name}`;
+  return name || 'artifact.txt';
 }
 
 function inferCanonicalArtifactMeta({ language = '', infoLine = '', code = '', explicitTitle = '', explicitFilename = '' }) {
