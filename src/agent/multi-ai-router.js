@@ -57,6 +57,10 @@ function parseProviderPreferencesFromPrompt(prompt = '') {
     .filter(Boolean);
 
   const genericMentions = [];
+  // "ask gemini to review this" names who should do the task, even without a coding keyword.
+  // A passing mention ("the gemini login is broken") must not switch providers.
+  const directedMentions = [];
+  const directiveRe = /(?<!\b(?:don['’]?t|do not|never)\s+)\b(?:use|ask|let|tell|switch\s+to|(?:send|give|pass|route)\s+(?:this|it|the\s+task)\s+to|(?:this|task)\s+is\s+for)\s+(claude|chatgpt|gpt|gemini|deepseek|qwen|grok)\b/i;
 
   for (const clause of clauses) {
     const providers = extractProvidersInOrder(clause);
@@ -104,9 +108,14 @@ function parseProviderPreferencesFromPrompt(prompt = '') {
       continue;
     }
 
+    const directed = clause.match(directiveRe);
+    if (directed) pushUnique(directedMentions, mapToken(directed[1]));
     for (const p of providers) pushUnique(genericMentions, p);
   }
 
+  if (codingPrefs.length === 0) {
+    for (const p of directedMentions) pushUnique(codingPrefs, p);
+  }
   const explicitCoding = codingPrefs.length > 0 ? codingPrefs[0] : null;
 
   if (codingPrefs.length === 0 && genericMentions.length > 0) {

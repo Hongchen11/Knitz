@@ -381,6 +381,55 @@ function extractBalancedJsonObject(str, startIdx) {
 }
 
 /**
+ * Repair minor formatting glitches commonly introduced by Web AI chat DOM scraping or LLMs:
+ * non-breaking spaces, trailing commas, and literal control characters inside JSON strings.
+ * Does NOT invent missing braces/keys — truncated JSON still fails cleanly.
+ */
+function repairCommonWebJson(str) {
+  const src = String(str || '').replace(/\u00A0/g, ' ');
+  let out = '';
+  let inStr = false;
+  let escaped = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (inStr) {
+      if (escaped) {
+        out += ch;
+        escaped = false;
+      } else if (ch === '\\') {
+        out += ch;
+        escaped = true;
+      } else if (ch === '"') {
+        out += ch;
+        inStr = false;
+      } else if (ch === '\n') {
+        out += '\\n';
+      } else if (ch === '\r') {
+        out += '\\r';
+      } else if (ch === '\t') {
+        out += '\\t';
+      } else {
+        out += ch;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+      out += ch;
+      continue;
+    }
+    // Drop trailing comma directly before } or ]
+    if (ch === ',') {
+      let j = i + 1;
+      while (j < src.length && /\s/.test(src[j])) j++;
+      if (src[j] === '}' || src[j] === ']') continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+/**
  * Parse a fenced ```agent_tool ... ``` (or bare JSON / code fence) tool block emitted by a Web AI session
  * into standard OpenAI-style tool_calls objects.
  */
@@ -389,10 +438,10 @@ function parseWebAgentResponse(rawText) {
   if (!text) return { content: '', toolCalls: null, parseError: null };
 
   const tryParseEnvelope = (str) => {
-    const clean = String(str || '').trim();
+    const clean = String(str || '').replace(/\u00A0/g, ' ').trim();
     if (!clean || (!clean.startsWith('{') && !clean.startsWith('['))) return null;
-    try {
-      const obj = JSON.parse(clean);
+    const parseCandidate = (candidateText) => {
+      const obj = JSON.parse(candidateText);
       if (obj && Array.isArray(obj.tool_calls) && obj.tool_calls.length > 0) {
         return obj.tool_calls;
       }
@@ -402,10 +451,18 @@ function parseWebAgentResponse(rawText) {
       if (Array.isArray(obj) && obj.length > 0 && obj[0] && typeof obj[0].name === 'string') {
         return obj;
       }
+      return null;
+    };
+    try {
+      return parseCandidate(clean);
     } catch (err) {
+      try {
+        const repaired = repairCommonWebJson(clean);
+        const recovered = parseCandidate(repaired);
+        if (recovered) return recovered;
+      } catch (_) {}
       return { __error: err.message };
     }
-    return null;
   };
 
   let parsed = null;
@@ -431,7 +488,7 @@ function parseWebAgentResponse(rawText) {
     }
   }
 
-  // 2. Fallback: unclosed ```agent_tool fence (e.g. missing trailing ```) OR raw {"tool_calls": ...} in text
+  // 2. Fallback: unclosed ```agent_tool fence (e.g. missing trailing ```) OR fence broken by inner ``` / trailing prose
   if (!parsed) {
     const unclosedMatch = text.match(/```agent_tool[ \t]*\r?\n([\s\S]+)$/i);
     if (unclosedMatch) {
@@ -441,10 +498,22 @@ function parseWebAgentResponse(rawText) {
       if (Array.isArray(candidate)) {
         parsed = candidate;
         matchedSpan = unclosedMatch[0];
-      } else if (candidate && candidate.__error) {
-        explicitError = candidate.__error;
       } else {
-        explicitError = 'Unclosed or truncated agent_tool JSON block';
+        const objIdx = body.indexOf('{');
+        const bal = objIdx >= 0 ? extractBalancedJsonObject(body, objIdx) : null;
+        if (bal) {
+          const balCandidate = tryParseEnvelope(bal.json);
+          if (Array.isArray(balCandidate)) {
+            parsed = balCandidate;
+            matchedSpan = unclosedMatch[0];
+          } else if (balCandidate && balCandidate.__error) {
+            explicitError = balCandidate.__error;
+          }
+        } else if (candidate && candidate.__error) {
+          explicitError = candidate.__error;
+        } else {
+          explicitError = 'Unclosed or truncated agent_tool JSON block';
+        }
       }
     }
   }
@@ -513,7 +582,13 @@ class WebViewChatClient {
     return String(text || '').replace(/^\[Workspace\][\s\S]*?\[\/Workspace\]\s*/i, '').trim();
   }
 
-  _buildWebPrompt(messages, needsSeed, { hasAttachments = false } = {}) {
+  _buildWebPrompt(messages, needsSeed, { hasAttachments = false, attachments = [] } = {}) {
+    const savedPaths = Array.isArray(attachments)
+      ? attachments.map((a) => a && a.relativePath).filter(Boolean)
+      : [];
+    const savedPathsNote = savedPaths.length > 0
+      ? `\n\n[Attached files saved in project: ${savedPaths.join(', ')}. To edit or return one, read/modify that local path via Knitz tools and call return_files — do NOT use /mnt/data/.]`
+      : '';
     if (!needsSeed) {
       const trailingTools = [];
       for (let i = messages.length - 1; i >= 0; i--) {
@@ -523,11 +598,12 @@ class WebViewChatClient {
       if (trailingTools.length > 0) {
         const blocks = trailingTools.map((m) => `${m.content}`).join('\n');
         return hasAttachments
-          ? `[Local Tool Result]\n${blocks}\n\nThe requested files are attached to this message. Read them and continue with \`\`\`agent_tool JSON or your answer.`
+          ? `[Local Tool Result]\n${blocks}${savedPathsNote}\n\nThe requested files are attached to this message. Read them and continue with \`\`\`agent_tool JSON or your answer.`
           : `[Local Tool Result]\n${blocks}\n\nContinue with the next \`\`\`agent_tool JSON block if needed, or reply briefly if done.`;
       }
       const lastUser = [...messages].reverse().find((m) => m.role === 'user');
-      return lastUser ? formatCurrentUserRequest(this._stripWorkspaceEnvelope(lastUser.content || '')) : '';
+      const userBody = lastUser ? formatCurrentUserRequest(this._stripWorkspaceEnvelope(lastUser.content || '')) : '';
+      return savedPathsNote ? `${userBody}${savedPathsNote}` : userBody;
     }
 
     const nonSystem = messages.filter((m) => m.role !== 'system');
@@ -570,6 +646,7 @@ class WebViewChatClient {
 
     const sections = [header];
     if (currentRequestBlock) sections.push(currentRequestBlock);
+    if (savedPathsNote) sections.push(savedPathsNote.trim());
     if (missionSummary) sections.push(`PRIOR MISSION SUMMARY (context only):\n${missionSummary}`);
     if (transcript) sections.push(`PRIOR CONVERSATION EXCERPTS (context only):\n${transcript}`);
     return sections.join('\n\n---\n');
@@ -611,7 +688,8 @@ class WebViewChatClient {
 
       const res = await this.sendPromptToWebView({
         buildPrompt: (viewKey) => this._buildWebPrompt(messages, this.seededViewKey !== viewKey, {
-          hasAttachments: Array.isArray(attachments) && attachments.length > 0
+          hasAttachments: Array.isArray(attachments) && attachments.length > 0,
+          attachments
         }),
         attachments,
         onStreamText,

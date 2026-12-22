@@ -132,8 +132,12 @@ const cmdCardKey = (m) => `${m.command || ''}|${m.exitCode}|${(m.output || '').l
   const agentDiffCloseBtn = $('btn-agent-diff-close');
   let agentStickToBottom = true;
   let agentDiffState = null; // { txId, summary, undone, linesAdded, linesRemoved, files, activeFile, loading, error }
+  let agentPreviewState = null; // { relativePath, filename, kind, mimeType, bytes, dataUrl, content, truncated, note, zoom, loading, error }
   let editingUserMsg = null; // { key, messageId, userOrdinal, draft, saving }
   let lastDiffConvId = null;
+  const returnedFilePreviewCache = new Map();
+  const fileContextMenuEl = $('file-context-menu');
+  let fileContextTarget = null; // { relativePath, isImage, previewSrc }
   agentSidebarListEl.addEventListener('toggle', (e) => {
     const group = e.target;
     if (!group || !group.matches || !group.matches('details[data-agent-sidebar-group]')) return;
@@ -457,9 +461,26 @@ function renderRichText(s) {
     quoteLines = [];
   };
 
-  for (const line of src.split('\n')) {
+  const lines = src.split('\n');
+  const isRow = (l) => /^\|.*\|$/.test(String(l || '').trim());
+  const isDivider = (l) => isRow(l) && /^[|:\- ]+$/.test(l.trim()) && l.includes('-');
+  const cellsOf = (l) => l.trim().slice(1, -1).split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+  const rowHtml = (l, tag) => `<tr>${cellsOf(l).map((c) => `<${tag}>${renderInlineMd(c)}</${tag}>`).join('')}</tr>`;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     const trimmed = line.trim();
     let m;
+    if (isRow(line) && isDivider(lines[i + 1])) {
+      flushPara();
+      flushQuote();
+      closeListTo(-1);
+      let body = '';
+      for (i += 2; i < lines.length && isRow(lines[i]); i++) body += rowHtml(lines[i], 'td');
+      i--;
+      html += `<div class="md-table-wrap"><table class="md-table"><thead>${rowHtml(line, 'th')}</thead><tbody>${body}</tbody></table></div>`;
+      continue;
+    }
     if (!trimmed) {
       flushPara();
       flushQuote();
@@ -1117,7 +1138,7 @@ function escapeHtml(str) {
     sidebarEl.classList.toggle('collapsed', Boolean(snapshot.preferences.sidebarCollapsed));
 
     searchWrapEl.classList.toggle('hidden', snapshot.accounts.length < 6 && !searchQuery);
-    tabAccountsCountEl.textContent = String(snapshot.accounts.length);
+    tabAccountsCountEl.textContent = String(snapshot.accounts.length).padStart(2, '0');
     tabAccountsCountEl.dataset.empty = String(snapshot.accounts.length <= 0);
 
     // Count accounts that have Google SSO cookies ready but still need Claude or ChatGPT login
@@ -1358,7 +1379,7 @@ function escapeHtml(str) {
   function renderProjectsTab() {
     const ctxSnap = snapshot && snapshot.context;
     const projects = ctxSnap && Array.isArray(ctxSnap.projects) ? ctxSnap.projects : [];
-    tabProjectsCountEl.textContent = String(projects.length);
+    tabProjectsCountEl.textContent = String(projects.length).padStart(2, '0');
     tabProjectsCountEl.dataset.empty = String(projects.length <= 0);
     const drawerTitleEl = $('sidebar-drawer-title');
     if (drawerTitleEl) {
@@ -1598,8 +1619,7 @@ function escapeHtml(str) {
     $('nav-new-chat').click();
   }
 
-  $('btn-sidebar-quick-new').addEventListener('click', triggerQuickFreshChat);
-  $('btn-rail-new-chat').addEventListener('click', triggerQuickFreshChat);
+  document.querySelectorAll('.js-new-chat').forEach((btn) => btn.addEventListener('click', triggerQuickFreshChat));
   $('btn-rail-switch').addEventListener('click', () => {
     $('btn-smart-next').click();
   });
@@ -2020,7 +2040,121 @@ function escapeHtml(str) {
     closeModal();
     showToast('Skipped this version. You can still check for updates anytime in Settings.', 'info');
   });
-  $('btn-settings-check-updates').addEventListener('click', async () => {
+  {
+  const status = (text) => { $('mcp-status').textContent = text; };
+  const button = (label, onClick) => {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'banner-btn';
+    el.textContent = label;
+    el.addEventListener('click', onClick);
+    return el;
+  };
+  let editing = null;
+  const fields = ['mcp-name', 'mcp-command', 'mcp-args', 'mcp-env'];
+  const form = document.querySelector('.mcp-custom');
+  const formTitle = form.querySelector('summary');
+  const addTitle = formTitle.textContent;
+  const stopEditing = () => {
+    if (editing === null) return;
+    editing = null;
+    fields.forEach((id) => { $(id).value = ''; });
+    formTitle.textContent = addTitle;
+    $('mcp-add').textContent = 'Add server';
+    $('mcp-cancel').style.display = 'none';
+    form.open = false;
+  };
+  const startEditing = async (name, focusId) => {
+    const res = await window.knitz.mcpGet(name);
+    if (!res.ok) return status(res.error);
+    const s = res.server;
+    editing = s.name;
+    $('mcp-name').value = s.name;
+    $('mcp-command').value = s.command;
+    $('mcp-args').value = s.args.join('\n');
+    $('mcp-env').value = s.envKeys.map((k) => k + '=').join('\n');
+    formTitle.textContent = 'Editing ' + s.name;
+    $('mcp-add').textContent = 'Save changes';
+    $('mcp-cancel').style.display = '';
+    form.open = true;
+    status(s.envKeys.length ? 'Leave a value after = empty to keep the saved one.' : '');
+    $(focusId).focus();
+  };
+  const show = (res, done = '') => {
+    if (!res.ok) return status(res.error);
+    status(done);
+    $('mcp-presets').replaceChildren(...res.presets.map((p) => {
+      const short = { 'Project files': 'Files', 'Sequential thinking': 'Thinking', 'Browser (Playwright)': 'Browser' }[p.label] || p.label;
+      const el = button(`+ ${short}`, async () => show(await window.knitz.mcpAdd({ name: p.id, command: p.command, args: p.args }), `Added ${p.label}.`));
+      el.disabled = res.servers.some((s) => s.name === p.id);
+      return el;
+    }));
+    $('mcp-list').replaceChildren(...res.servers.map((s) => {
+      const row = document.createElement('div');
+      row.className = 'mcp-row';
+      const dot = document.createElement('span');
+      dot.className = 'mcp-dot';
+      const state = document.createElement('span');
+      state.className = 'mcp-state';
+      state.textContent = 'Not tested';
+      const info = document.createElement('div');
+      info.className = 'mcp-info';
+      const title = document.createElement('strong');
+      title.textContent = s.name;
+      const launch = document.createElement('p');
+      const url = String(s.launch).match(/https?:\/\/([^\/\s]+)/);
+      launch.textContent = url ? url[1] : s.launch;
+      launch.title = s.launch;
+      const result = document.createElement('p');
+      result.setAttribute('role', 'status');
+      info.append(title, launch, result);
+      const actions = document.createElement('details');
+      actions.className = 'mcp-menu';
+      const more = document.createElement('summary');
+      more.textContent = '⋯';
+      more.setAttribute('aria-label', `Actions for ${s.name}`);
+      const menu = document.createElement('div');
+      menu.className = 'mcp-menu-pop';
+      actions.append(more, menu);
+      menu.append(
+        button('Test', async () => {
+          actions.open = false;
+          state.textContent = 'Connecting...';
+          result.textContent = '';
+          const r = await window.knitz.mcpTest(s.name);
+          const signIn = !r.ok && /401|unauthori[sz]ed|oauth|sign.?in|log.?in|auth/i.test(r.error);
+          state.textContent = r.ok ? 'Connected' : signIn ? 'Sign in needed' : 'Failed';
+          state.title = r.ok ? `${r.toolCount} tools` : r.error;
+          result.textContent = r.ok ? '' : r.error;
+          row.classList.toggle('attention', !r.ok);
+        }),
+        button('Rename', () => { actions.open = false; startEditing(s.name, 'mcp-name'); }),
+        button('Edit config', () => { actions.open = false; startEditing(s.name, 'mcp-command'); }),
+        button('Remove', async () => show(await window.knitz.mcpRemove(s.name), `Removed ${s.name}.`))
+      );
+      row.append(dot, info, state, actions);
+      return row;
+    }));
+  };
+  const lines = (id) => $(id).value.split('\n').map((l) => l.trim()).filter(Boolean);
+  $('btn-agent-top-mcp').addEventListener('click', async () => {
+    openModal('modal-mcp');
+    stopEditing();
+    show(await window.knitz.mcpList());
+  });
+  $('mcp-cancel').addEventListener('click', () => { stopEditing(); status(''); });
+  $('mcp-add').addEventListener('click', async () => {
+    const env = Object.fromEntries(lines('mcp-env').filter((l) => l.indexOf('=') > 0).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+    const server = { name: $('mcp-name').value, command: $('mcp-command').value, args: lines('mcp-args'), env };
+    const original = editing;
+    const res = original === null ? await window.knitz.mcpAdd(server) : await window.knitz.mcpUpdate(original, server);
+    if (res.ok && original !== null) stopEditing();
+    else if (res.ok) fields.forEach((id) => { $(id).value = ''; });
+    show(res, original === null ? 'Server added. Open the menu and press Test to check it.' : 'Changes saved. Press Test to check the server.');
+  });
+}
+
+$('btn-settings-check-updates').addEventListener('click', async () => {
     const btn = $('btn-settings-check-updates');
     if (!window.knitz.checkAppUpdates) return;
     btn.disabled = true;
@@ -2961,18 +3095,18 @@ function escapeHtml(str) {
   const AGENT_PERM_META = {
     supervised: {
       label: 'Ask first',
-      title: 'Ask first: the Agent asks before it changes a file or runs anything. Click to change.',
+      title: 'Ask first: asks before any change or command. Click to change.',
       icon: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>'
     },
     allow_some: {
       label: 'Auto-edit',
-      title: 'Auto-edit: the Agent changes files on its own and asks before most commands. Click to change.',
+      title: 'Auto-edit: edits files, asks before most commands. Click to change.',
       icon: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
     },
     turbo: {
       label: 'Full auto',
-      title: 'Full auto: the Agent does everything on its own, but still asks before risky steps. Click to change.',
-      icon: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>'
+      title: 'Full auto: runs alone, asks before risky steps. Click to change.',
+      icon: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9v3.5M12 15h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
     }
   };
 
@@ -3011,14 +3145,80 @@ function escapeHtml(str) {
     agentPromptInputEl.value = key ? (agentDrafts.get(key) || '') : '';
     agentPromptInputEl.dispatchEvent(new Event('input', { bubbles: true }));
   }
+  function formatFileSizeShort(bytes) {
+    const n = Number(bytes) || 0;
+    if (n <= 0) return '';
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
   function closeAgentDiffPanel() {
     agentDiffState = null;
+    agentPreviewState = null;
     if (agentDiffPanelEl) agentDiffPanelEl.classList.add('hidden');
     requestAnimationFrame(syncStageBounds);
   }
 
+  function renderAgentFilePreviewPanel() {
+    const ps = agentPreviewState;
+    if (!agentDiffPanelEl || !ps) return;
+    agentDiffPanelEl.classList.remove('hidden');
+    const title = ps.filename || (ps.relativePath ? ps.relativePath.split(/[\\/]/).pop() : 'Preview');
+    agentDiffPanelTitleEl.textContent = title || 'Preview';
+    agentDiffPanelTitleEl.title = ps.relativePath || title || 'Preview';
+    setHtml(agentDiffPanelStatsEl, ps.bytes ? `<span class="agent-file-sub mono-num">${escapeHtml(formatFileSizeShort(ps.bytes))}</span>` : '');
+    if (agentDiffUndoBtn) agentDiffUndoBtn.classList.add('hidden');
+    if (agentDiffPanelTabsEl) agentDiffPanelTabsEl.classList.add('hidden');
+
+    if (ps.loading) {
+      setHtml(agentDiffPanelBodyEl, '<div class="agent-diff-empty">Loading preview…</div>');
+      return;
+    }
+    if (ps.error) {
+      setHtml(agentDiffPanelBodyEl, `<div class="agent-diff-empty">${escapeHtml(ps.error)}</div>`);
+      return;
+    }
+
+    const isImage = ps.kind === 'image' && Boolean(ps.dataUrl);
+    const leftControls = isImage
+      ? ''
+      : `<div class="agent-preview-toolbar-group"><span class="agent-preview-meta">${escapeHtml(ps.mimeType || ps.kind || 'file')}</span></div>`;
+    const toolbar = `
+      <div class="agent-preview-toolbar">
+        ${leftControls}
+        <span class="agent-preview-meta mono-num">${escapeHtml(ps.relativePath || '')}</span>
+        <button class="agent-preview-btn" type="button" data-preview-action="more" title="More actions" aria-label="More actions" aria-haspopup="menu" style="margin-left:auto">⋯</button>
+      </div>`;
+
+    if (ps.kind === 'image' && ps.dataUrl) {
+      const style = ps.zoom != null ? ` style="width:${Math.max(48, Math.round((ps.naturalWidth || 640) * ps.zoom))}px;height:auto;"` : '';
+      setHtml(
+        agentDiffPanelBodyEl,
+        `${toolbar}<div class="agent-preview-stage" data-preview-context="1"><img class="agent-preview-img ${ps.zoom != null ? 'is-zoomed' : ''}" src="${escapeHtml(ps.dataUrl)}" alt="${escapeHtml(ps.relativePath || title)}"${style} /></div>`
+      );
+      return;
+    }
+    if ((ps.kind === 'document' || ps.kind === 'text') && typeof ps.content === 'string') {
+      const truncNote = ps.truncated ? `<div class="agent-diff-note">Preview truncated (${Math.max(0, Number(ps.totalChars) || ps.content.length)} characters total). Download or open in folder to view all.</div>` : '';
+      setHtml(
+        agentDiffPanelBodyEl,
+        `${toolbar}${truncNote}<pre class="agent-preview-text" data-preview-context="1">${escapeHtml(ps.content || '(Empty file)')}</pre>`
+      );
+      return;
+    }
+    setHtml(
+      agentDiffPanelBodyEl,
+      `${toolbar}<div class="agent-preview-binary" data-preview-context="1"><strong>${escapeHtml(title)}</strong><span>${escapeHtml(ps.note || 'Inline preview is not available for this file type.')}</span><span>Right-click or use the buttons above to download or show it in Explorer.</span></div>`
+    );
+  }
+
   function renderAgentDiffPanel() {
     if (!agentDiffPanelEl) return;
+    if (agentPreviewState) {
+      renderAgentFilePreviewPanel();
+      return;
+    }
     if (!agentDiffState) {
       agentDiffPanelEl.classList.add('hidden');
       return;
@@ -3124,6 +3324,7 @@ function escapeHtml(str) {
 
   async function openAgentDiffPanel(txId, focusFile = null) {
     if (!txId || !window.knitz.agentGetTxDiff) return;
+    agentPreviewState = null;
     agentDiffState = {
       txId,
       summary: 'Changes',
@@ -3175,7 +3376,7 @@ function escapeHtml(str) {
     const vis = getAgentWorkspaceVisibility();
     const curConvId = agentState ? (agentState.conversationId || null) : null;
     if (!vis.showWorkspace || (lastDiffConvId !== null && curConvId !== lastDiffConvId)) {
-      if (agentDiffState) closeAgentDiffPanel();
+      if (agentDiffState || agentPreviewState) closeAgentDiffPanel();
       if (editingUserMsg) editingUserMsg = null;
     }
     lastDiffConvId = curConvId;
@@ -3467,9 +3668,28 @@ function escapeHtml(str) {
                 </div>
               </div>`;
           }
+          const atts = Array.isArray(m.attachments) ? m.attachments : [];
+          const attHtml = atts.length > 0
+            ? `<div class="agent-user-attachments">${atts.map((att) => {
+                const name = String(att && att.filename || 'attachment');
+                const relPath = String(att && att.relativePath || '');
+                const isImg = /^image\//i.test(String(att && att.mimeType || '')) ||
+                  Boolean(att && att.previewDataUrl) ||
+                  /\.(?:png|jpe?g|gif|webp|bmp|svg)$/i.test(name);
+                const cached = relPath ? returnedFilePreviewCache.get(relPath) : null;
+                const src = (att && att.previewDataUrl) || (cached && cached.dataUrl) || '';
+                if (isImg && src) {
+                  return `<button class="agent-user-att-thumb-btn" type="button" data-file-preview="${escapeHtml(relPath)}" data-preview-src="${escapeHtml(src)}" data-file-is-image="1" title="${escapeHtml(name)} — Click to preview · Right-click for options"><img class="agent-user-att-thumb" src="${escapeHtml(src)}" alt="${escapeHtml(name)}" /></button>`;
+                }
+                if (relPath) {
+                  return `<button class="agent-user-att-chip is-clickable" type="button" data-file-preview="${escapeHtml(relPath)}" data-preview-src="" data-file-is-image="${isImg ? '1' : '0'}" ${isImg ? `data-user-att-path="${escapeHtml(relPath)}" data-user-att-image="1"` : ''} title="${escapeHtml(relPath)} — Click to preview · Right-click for options">${escapeHtml(name)}</button>`;
+                }
+                return `<span class="agent-user-att-chip" title="${escapeHtml(relPath || name)}">${escapeHtml(name)}</span>`;
+              }).join('')}</div>`
+            : '';
           const copyBtn = `<button class="agent-msg-copy-btn" type="button" data-msg-copy="${escapeHtml(m.text || '')}" title="Copy prompt" aria-label="Copy prompt"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="currentColor" stroke-width="1.8"/></svg></button>`;
           const editBtn = `<button class="agent-msg-edit-btn" type="button" data-user-edit-btn data-user-msg-id="${escapeHtml(msgId)}" data-user-ordinal="${userOrdinal}" data-user-msg-text="${escapeHtml(m.text || '')}" title="${st.busy ? 'Wait for the current response to finish' : 'Edit prompt'}" aria-label="Edit prompt" ${st.busy ? 'disabled' : ''}><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button>`;
-          return `<div class="agent-user-turn"><div class="agent-msg user">${escapeHtml(m.text)}</div><div class="agent-user-actions">${copyBtn}${editBtn}</div></div>`;
+          return `<div class="agent-user-turn">${attHtml}<div class="agent-msg user">${escapeHtml(m.text)}</div><div class="agent-user-actions">${copyBtn}${editBtn}</div></div>`;
         }
         if (m.role === 'plan_result') {
           const added = Math.max(0, Number(m.linesAdded) || 0);
@@ -3497,10 +3717,21 @@ function escapeHtml(str) {
           return `<div class="agent-msg plan_result agent-summary-bar ${m.undone ? 'is-undone' : ''}"><span class="agent-summary-text">${escapeHtml(headingText)}</span>${statsHtml}${actionHtml}</div>`;
         }
         if (m.role === 'image_result') {
+          const relPath = String(m.relativePath || '');
+          const isImg = /^image\//i.test(String(m.mimeType || '')) ||
+            Boolean(m.dataUrl) ||
+            /\.(?:png|jpe?g|gif|webp|bmp|svg)$/i.test(relPath);
+          const cached = relPath ? returnedFilePreviewCache.get(relPath) : null;
+          const previewSrc = m.dataUrl || (cached && cached.dataUrl) || '';
+          const sizeTxt = formatFileSizeShort(m.bytes);
+          const headHtml = `<div class="agent-file-head">${relPath ? fileBadgeHtml(relPath) : ''}<span class="agent-file-label">${escapeHtml(m.text)}</span>${sizeTxt ? `<span class="agent-file-sub mono-num">${escapeHtml(sizeTxt)}</span>` : ''}</div>`;
+          const bodyHtml = isImg && previewSrc
+            ? `<img class="agent-img-preview" src="${escapeHtml(previewSrc)}" alt="${escapeHtml(relPath || 'Returned image')}" />`
+            : (!isImg ? `<span class="agent-file-sub">Click to preview · Right-click for options</span>` : '');
           return `
-            <div class="agent-msg image_result">
-              <span>${escapeHtml(m.text)}</span>
-              ${m.dataUrl ? `<img class="agent-img-preview" src="${escapeHtml(m.dataUrl)}" alt="${escapeHtml(m.relativePath || 'Generated image')}" />` : ''}
+            <div class="agent-msg image_result" role="button" tabindex="0" data-file-preview="${escapeHtml(relPath)}" data-preview-src="${escapeHtml(previewSrc)}" data-returned-path="${escapeHtml(relPath)}" data-returned-is-image="${isImg ? '1' : '0'}" data-file-is-image="${isImg ? '1' : '0'}" title="Click to preview in right sidebar · Right-click for options">
+              ${headHtml}
+              ${bodyHtml}
             </div>`;
         }
         if (m.role === 'command_result') {
@@ -3552,6 +3783,7 @@ function escapeHtml(str) {
       const savedSelStart = hadEditFocus ? activeEditEl.selectionStart : null;
       const savedSelEnd = hadEditFocus ? activeEditEl.selectionEnd : null;
       setHtml(agentChatFeedEl, feedHtml);
+      hydrateReturnedImagePreviews();
       if (editingUserMsg) {
         const nextEditEl = agentChatFeedEl.querySelector('[data-user-edit-input]');
         if (nextEditEl) {
@@ -4416,27 +4648,29 @@ function escapeHtml(str) {
   async function attachImageFiles(images) {
     if (!images || images.length === 0) return;
     if (!agentState || !agentState.workspaceDir) {
-      showToast('Choose a folder first, then attach images.', 'warning');
+      showToast('Choose a folder first, then attach files.', 'warning');
       return;
     }
     if (agentState.transport === 'api') {
-      showToast('Image uploads are available in Web AI mode.', 'warning');
+      showToast('File uploads are available in Web AI mode.', 'warning');
       return;
     }
     if (images.length > 8 || images.reduce((sum, image) => sum + image.size, 0) > 25 * 1024 * 1024) {
-      showToast('Attach up to 8 images with a combined size of 25 MB or less.', 'warning');
+      showToast('Attach up to 8 files with a combined size of 25 MB or less.', 'warning');
       return;
     }
 
     try {
       const imagePayloads = await Promise.all(images.map(async (image) => {
         const dataUrl = await readBlobAsDataUrl(image);
-        const match = dataUrl.match(/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i);
-        if (!match) throw new Error('Could not read one of the images.');
+        const match = dataUrl.match(/^data:[^,]*;base64,(.+)$/i);
+        if (!match) throw new Error(`Could not read "${image.name || 'a file'}". Empty files and folders cannot be attached.`);
+        const mimeType = String(image.type || '').toLowerCase();
         return {
-          mimeType: match[1].toLowerCase(),
-          base64Data: match[2],
-          previewDataUrl: await createPastedImagePreview(dataUrl)
+          filename: image.name || '',
+          mimeType,
+          base64Data: match[1],
+          previewDataUrl: mimeType.startsWith('image/') ? await createPastedImagePreview(dataUrl) : null
         };
       }));
       const res = await window.knitz.agentQueuePastedImages(imagePayloads);
@@ -4445,23 +4679,23 @@ function escapeHtml(str) {
       if (res && !res.ok && res.error) showToast(res.error, 'warning');
       if (res && res.ok) {
         const queuedImages = (agentState && agentState.queuedAttachments || []).slice(-imagePayloads.length);
-        if (queuedImages.some((item) => !item.previewDataUrl)) {
+        if (queuedImages.some((item) => String(item.mimeType).startsWith('image/') && !item.previewDataUrl)) {
           showToast('Image attached, but its preview could not be generated.', 'warning');
         }
       }
     } catch (err) {
-      showToast(err.message || 'Could not attach the image.', 'warning');
+      showToast(err.message || 'Could not attach the file.', 'warning');
     }
   }
 
   agentPromptInputEl.addEventListener('paste', async (event) => {
     const items = Array.from((event.clipboardData && event.clipboardData.items) || []);
     let images = items
-      .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
+      .filter((item) => item.kind === 'file')
       .map((item) => item.getAsFile())
       .filter(Boolean);
     if (images.length === 0 && event.clipboardData && event.clipboardData.files) {
-      images = Array.from(event.clipboardData.files).filter((file) => file && String(file.type || '').startsWith('image/'));
+      images = Array.from(event.clipboardData.files).filter(Boolean);
     }
     if (images.length === 0) return;
 
@@ -4495,12 +4729,7 @@ function escapeHtml(str) {
       dragDepth = 0;
       agentComposerBoxEl.classList.remove('is-dragover');
       const dropped = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
-      const images = dropped.filter((f) => f && String(f.type || '').startsWith('image/'));
-      const nonImages = dropped.filter((f) => f && !String(f.type || '').startsWith('image/'));
-      if (images.length > 0) await attachImageFiles(images);
-      if (nonImages.length > 0) {
-        showToast('Use + → Files to attach non-image files.', 'info');
-      }
+      await attachImageFiles(dropped.filter(Boolean));
     });
   }
   agentSendBtn.addEventListener('click', () => sendAgentPrompt());
@@ -4613,7 +4842,277 @@ function escapeHtml(str) {
       submitEditedUserPrompt();
     }
   });
+  function hideFileContextMenu() {
+    if (fileContextMenuEl) fileContextMenuEl.classList.add('hidden');
+    fileContextTarget = null;
+  }
+
+  function showFileContextMenu(x, y, target) {
+    if (!fileContextMenuEl || !target || !target.relativePath) return;
+    fileContextTarget = target;
+    const items = [
+      ...(target.inPreview ? [] : [`<button class="file-context-menu-item" type="button" role="menuitem" data-ctx-action="preview">Preview in sidebar</button>`]),
+      ...(target.isImage ? [`<button class="file-context-menu-item" type="button" role="menuitem" data-ctx-action="copy-image">Copy image</button>`] : []),
+      `<button class="file-context-menu-item" type="button" role="menuitem" data-ctx-action="copy-path">Copy path</button>`,
+      `<div class="file-context-menu-sep" role="separator"></div>`,
+      `<button class="file-context-menu-item" type="button" role="menuitem" data-ctx-action="download">Download…</button>`,
+      `<button class="file-context-menu-item" type="button" role="menuitem" data-ctx-action="reveal">Show in folder</button>`
+    ];
+    setHtml(fileContextMenuEl, items.join(''));
+    fileContextMenuEl.classList.remove('hidden');
+    const rect = fileContextMenuEl.getBoundingClientRect();
+    const clampedX = Math.max(8, Math.min(x, window.innerWidth - rect.width - 8));
+    const clampedY = Math.max(8, Math.min(y, window.innerHeight - rect.height - 8));
+    fileContextMenuEl.style.left = `${clampedX}px`;
+    fileContextMenuEl.style.top = `${clampedY}px`;
+  }
+
+  async function openAgentFilePreview(relativePath, inlineSrc = '') {
+    if (!relativePath && !inlineSrc) return;
+    hideFileContextMenu();
+    agentDiffState = null;
+    const filename = relativePath ? relativePath.split(/[\\/]/).pop() : 'Preview';
+    const isLikelyImg = Boolean(inlineSrc) || /\.(?:png|jpe?g|gif|webp|bmp|svg)$/i.test(relativePath || '');
+    agentPreviewState = {
+      relativePath: relativePath || '',
+      filename,
+      kind: isLikelyImg ? 'image' : 'text',
+      mimeType: '',
+      bytes: 0,
+      dataUrl: inlineSrc || null,
+      content: null,
+      truncated: false,
+      totalChars: 0,
+      note: '',
+      zoom: null,
+      naturalWidth: 0,
+      loading: Boolean(relativePath && !inlineSrc),
+      error: null
+    };
+    renderAgentDiffPanel();
+    requestAnimationFrame(syncStageBounds);
+
+    if (!relativePath || !window.knitz.agentReadReturnedFile) return;
+    try {
+      const res = await window.knitz.agentReadReturnedFile(relativePath);
+      if (!agentPreviewState || agentPreviewState.relativePath !== relativePath) return;
+      if (!res || !res.ok) {
+        if (inlineSrc) {
+          agentPreviewState = { ...agentPreviewState, loading: false, error: null };
+        } else {
+          agentPreviewState = { ...agentPreviewState, loading: false, error: (res && res.error) || 'Could not load preview.' };
+        }
+      } else {
+        if (res.isImage && res.dataUrl) {
+          returnedFilePreviewCache.set(relativePath, { dataUrl: res.dataUrl, mimeType: res.mimeType });
+        }
+        agentPreviewState = {
+          relativePath: res.relativePath || relativePath,
+          filename: res.filename || filename,
+          kind: res.kind || (res.isImage ? 'image' : 'binary'),
+          mimeType: res.mimeType || '',
+          bytes: Number(res.bytes) || 0,
+          dataUrl: res.dataUrl || inlineSrc || null,
+          content: typeof res.content === 'string' ? res.content : null,
+          truncated: Boolean(res.truncated),
+          totalChars: Number(res.totalChars) || 0,
+          note: res.note || '',
+          zoom: null,
+          naturalWidth: 0,
+          loading: false,
+          error: null
+        };
+      }
+      renderAgentDiffPanel();
+      if (agentPreviewState && agentPreviewState.kind === 'image') {
+        const imgEl = agentDiffPanelBodyEl && agentDiffPanelBodyEl.querySelector('.agent-preview-img');
+        if (imgEl && imgEl.naturalWidth) {
+          agentPreviewState.naturalWidth = imgEl.naturalWidth;
+        } else if (imgEl) {
+          imgEl.addEventListener('load', () => {
+            if (agentPreviewState && agentPreviewState.relativePath === relativePath) {
+              agentPreviewState.naturalWidth = imgEl.naturalWidth || 0;
+            }
+          }, { once: true });
+        }
+      }
+    } catch (err) {
+      if (!agentPreviewState || agentPreviewState.relativePath !== relativePath) return;
+      agentPreviewState = { ...agentPreviewState, loading: false, error: (err && err.message) || 'Could not load preview.' };
+      renderAgentDiffPanel();
+    }
+  }
+
+  function hydrateReturnedImagePreviews() {
+    if (!window.knitz.agentReadReturnedFile) return;
+    const toLoad = [];
+    for (const card of agentChatFeedEl.querySelectorAll('.agent-msg.image_result[data-returned-is-image="1"]')) {
+      const relPath = card.getAttribute('data-returned-path') || '';
+      if (relPath && !card.querySelector('.agent-img-preview') && !returnedFilePreviewCache.has(relPath)) {
+        toLoad.push(relPath);
+      }
+    }
+    for (const chip of agentChatFeedEl.querySelectorAll('[data-user-att-image="1"][data-user-att-path]')) {
+      const relPath = chip.getAttribute('data-user-att-path') || '';
+      if (relPath && !returnedFilePreviewCache.has(relPath)) {
+        toLoad.push(relPath);
+      }
+    }
+    for (const relPath of toLoad) {
+      if (returnedFilePreviewCache.has(relPath)) continue;
+      returnedFilePreviewCache.set(relPath, { loading: true, dataUrl: '' });
+      window.knitz.agentReadReturnedFile(relPath).then((res) => {
+        if (res && res.ok && res.dataUrl) {
+          returnedFilePreviewCache.set(relPath, { dataUrl: res.dataUrl, mimeType: res.mimeType });
+          renderAgentUi();
+        } else {
+          returnedFilePreviewCache.set(relPath, { missing: true, dataUrl: '' });
+        }
+      }).catch(() => {
+        returnedFilePreviewCache.set(relPath, { missing: true, dataUrl: '' });
+      });
+    }
+  }
+
+  async function copyReturnedImageToClipboard(relPath) {
+    if (!relPath || !window.knitz.agentCopyReturnedImage) return;
+    const res = await window.knitz.agentCopyReturnedImage(relPath);
+    if (res && res.ok) showToast('Image copied to clipboard.', 'success');
+    else showToast((res && res.error) || 'Could not copy image.', 'warning');
+  }
+
+  async function downloadReturnedFile(relPath) {
+    if (!relPath || !window.knitz.agentSaveReturnedFile) return;
+    const res = await window.knitz.agentSaveReturnedFile(relPath);
+    if (res && res.ok) showToast(`Saved to ${res.savedPath}`, 'success');
+    else if (res && !res.canceled) showToast(res.error || 'Could not save file.', 'warning');
+  }
+
+  async function runFileAction(action, target) {
+    if (!target || !target.relativePath) return;
+    if (action === 'preview') {
+      openAgentFilePreview(target.relativePath, target.previewSrc || '');
+    } else if (action === 'copy-image') {
+      await copyReturnedImageToClipboard(target.relativePath);
+    } else if (action === 'copy-path') {
+      navigator.clipboard.writeText(target.relativePath)
+        .then(() => showToast('Path copied.', 'success'))
+        .catch(() => showToast('Could not copy path.', 'warning'));
+    } else if (action === 'download') {
+      await downloadReturnedFile(target.relativePath);
+    } else if (action === 'reveal') {
+      if (window.knitz.agentOpenInExplorer) window.knitz.agentOpenInExplorer(target.relativePath);
+    }
+  }
+
+  if (fileContextMenuEl) {
+    fileContextMenuEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ctx-action]');
+      if (!btn || !fileContextTarget) return;
+      const action = btn.getAttribute('data-ctx-action');
+      const target = fileContextTarget;
+      hideFileContextMenu();
+      runFileAction(action, target);
+    });
+    document.addEventListener('click', (e) => {
+      if (!fileContextMenuEl.classList.contains('hidden') && !e.target.closest('#file-context-menu')) {
+        hideFileContextMenu();
+      }
+    });
+    document.addEventListener('scroll', hideFileContextMenu, true);
+    window.addEventListener('blur', hideFileContextMenu);
+  }
+
+  if (agentDiffPanelBodyEl) {
+    agentDiffPanelBodyEl.addEventListener('click', (e) => {
+      if (!agentPreviewState) return;
+      const actionBtn = e.target.closest('[data-preview-action]');
+      if (actionBtn) {
+        // Keep the document click listener from closing the menu as soon as it opens.
+        e.stopPropagation();
+        const rect = actionBtn.getBoundingClientRect();
+        showFileContextMenu(rect.left, rect.bottom + 4, {
+          relativePath: agentPreviewState.relativePath,
+          isImage: agentPreviewState.kind === 'image',
+          previewSrc: agentPreviewState.dataUrl || '',
+          inPreview: true
+        });
+      }
+    });
+    // Mouse wheel zooms the image preview, keeping the point under the cursor in place.
+    agentDiffPanelBodyEl.addEventListener('wheel', (e) => {
+      const stage = e.target.closest('.agent-preview-stage');
+      const img = stage && stage.querySelector('.agent-preview-img');
+      if (!agentPreviewState || !img || !img.naturalWidth || !e.deltaY) return;
+      e.preventDefault();
+      const before = img.getBoundingClientRect();
+      const current = before.width / img.naturalWidth;
+      const next = e.deltaY < 0
+        ? Math.min(Math.max(4, current), current * 1.15)
+        : Math.max(Math.min(0.1, current), current / 1.15);
+      const fx = (e.clientX - before.left) / before.width;
+      const fy = (e.clientY - before.top) / before.height;
+      agentPreviewState.zoom = next;
+      agentPreviewState.naturalWidth = img.naturalWidth;
+      img.classList.add('is-zoomed');
+      img.style.width = `${Math.max(48, Math.round(img.naturalWidth * next))}px`;
+      img.style.height = 'auto';
+      const after = img.getBoundingClientRect();
+      stage.scrollLeft += after.left + fx * after.width - e.clientX;
+      stage.scrollTop += after.top + fy * after.height - e.clientY;
+      // The DOM no longer matches the cached markup, so the next render must not be skipped.
+      lastHtml.delete(agentDiffPanelBodyEl);
+    }, { passive: false });
+    agentDiffPanelBodyEl.addEventListener('dblclick', (e) => {
+      if (!agentPreviewState || !e.target.closest('.agent-preview-stage')) return;
+      agentPreviewState.zoom = null;
+      renderAgentFilePreviewPanel();
+    });
+    agentDiffPanelBodyEl.addEventListener('contextmenu', (e) => {
+      if (!agentPreviewState || !agentPreviewState.relativePath) return;
+      if (!e.target.closest('[data-preview-context]')) return;
+      e.preventDefault();
+      showFileContextMenu(e.clientX, e.clientY, {
+        relativePath: agentPreviewState.relativePath,
+        isImage: agentPreviewState.kind === 'image',
+        previewSrc: agentPreviewState.dataUrl || ''
+      });
+    });
+  }
+
+  agentChatFeedEl.addEventListener('contextmenu', (e) => {
+    const fileEl = e.target.closest('[data-file-preview]');
+    if (!fileEl) return;
+    const rel = fileEl.getAttribute('data-file-preview') || '';
+    if (!rel) return;
+    e.preventDefault();
+    showFileContextMenu(e.clientX, e.clientY, {
+      relativePath: rel,
+      isImage: fileEl.getAttribute('data-file-is-image') === '1',
+      previewSrc: fileEl.getAttribute('data-preview-src') || ''
+    });
+  });
+
+  agentChatFeedEl.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.agent-msg.image_result[data-file-preview]')) {
+      e.preventDefault();
+      openAgentFilePreview(
+        e.target.getAttribute('data-file-preview') || '',
+        e.target.getAttribute('data-preview-src') || ''
+      );
+    }
+  });
+
   agentChatFeedEl.addEventListener('click', (e) => {
+    const filePreviewBtn = e.target.closest('[data-file-preview]');
+    if (filePreviewBtn) {
+      e.preventDefault();
+      openAgentFilePreview(
+        filePreviewBtn.getAttribute('data-file-preview') || '',
+        filePreviewBtn.getAttribute('data-preview-src') || ''
+      );
+      return;
+    }
     const editBtn = e.target.closest('[data-user-edit-btn]');
     if (editBtn) {
       e.preventDefault();
@@ -4924,12 +5423,16 @@ function escapeHtml(str) {
     });
   }
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && fileContextMenuEl && !fileContextMenuEl.classList.contains('hidden')) {
+      hideFileContextMenu();
+      return;
+    }
     if (e.key === 'Escape' && editingUserMsg && !activeModalId) {
       editingUserMsg = null;
       renderAgentUi();
       return;
     }
-    if (e.key === 'Escape' && agentDiffState && !activeModalId) {
+    if (e.key === 'Escape' && (agentDiffState || agentPreviewState) && !activeModalId) {
       closeAgentDiffPanel();
     }
   });
@@ -6714,19 +7217,6 @@ function escapeHtml(str) {
   $('unified-history-search').addEventListener('input', (e) => {
     unifiedHistorySearchQuery = e.target.value || '';
     renderUnifiedHistoryTab();
-  });
-  $('btn-history-new-chat').addEventListener('click', async () => {
-    if (!window.knitz.unifiedNewChat) return;
-    if (unifiedState && unifiedState.showWebViewFallback && window.knitz.unifiedSetWebViewFallback) {
-      await window.knitz.unifiedSetWebViewFallback(false);
-    }
-    const st = await window.knitz.unifiedNewChat();
-    if (st) {
-      unifiedState = st;
-      unifiedStreamingDelta = null;
-      renderUnifiedChatUi();
-      $('unified-prompt-input').focus();
-    }
   });
   $('unified-history-list').addEventListener('click', async (e) => {
     const memBtn = e.target.closest('[data-history-memory]');

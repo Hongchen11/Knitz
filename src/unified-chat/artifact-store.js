@@ -422,7 +422,7 @@ function buildSandboxedPreviewHtml(meta, content) {
   const mime = String(meta && meta.mimeType || 'text/plain').toLowerCase();
   const title = escapeHtml(sanitizeDisplayUnicode(meta && (meta.title || meta.filename) || 'Artifact Preview'));
   const cspMeta = `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">`;
-  const uiFont = "system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans','Ubuntu','DejaVu Sans','Noto Color Emoji','Apple Color Emoji','Segoe UI Emoji',sans-serif";
+  const uiFont = "-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display',system-ui,'Segoe UI','Noto Sans','Ubuntu','DejaVu Sans','Noto Color Emoji','Apple Color Emoji','Segoe UI Emoji',sans-serif";
   const monoFont = "'Cascadia Mono','JetBrains Mono',Consolas,ui-monospace,SFMono-Regular,Menlo,'DejaVu Sans Mono','Noto Color Emoji',monospace";
 
   if (mime.startsWith('image/') && mime !== 'image/svg+xml') {

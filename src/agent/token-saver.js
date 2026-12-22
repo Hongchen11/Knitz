@@ -298,7 +298,10 @@ function isBridgeRefusalReply(text = '') {
   const patterns = [
     /i['’]?m\s+in\s+(?:the\s+)?regular\s+(?:claude|chatgpt|gemini)\s+chat/i,
     /agent_tool\b[^.\n]{0,80}\b(?:won['’]?t|will\s+not|can['’]?t|cannot|don['’]?t)\s+run\s+(?:in\s+this\s+chat|here)/i,
-    /(?:can['’]?t|cannot|unable\s+to)\s+(?:reach|access|run|see)[^.\n]{0,60}\b(?:local\s+folder|agent_tool|your\s+repo|commands?\s+from\s+this\s+chat)/i,
+    /(?:can['’]?t|cannot|unable\s+to)\s+(?:emit|output|send|use)\s+(?:an?\s+)?`?agent_tool`?\b/i,
+    /(?:can['’]?t|cannot|unable\s+to)\s+(?:reach|access|run|see|modify|edit)[^.\n]{0,80}\b(?:local\s+folder|agent_tool|your\s+repo|your\s+disk|commands?\s+from\s+this\s+chat)/i,
+    /(?:don['’]?t|do\s+not)\s+have\s+(?:a\s+)?(?:live\s+)?(?:desktop\s+bridge|local\s+filesystem|local\s+file|local\s+shell|filesystem\/shell|shell\s+tools?|disk|terminal|command)\b/i,
+    /\bno\s+(?:live\s+)?(?:desktop\s+bridge|local\s+(?:file|filesystem|shell|disk|terminal)\s+(?:access|tools?))\b/i,
     /doesn['’]?t\s+give\s+me\s+local\s+access/i,
     /uploads?\s+folder\s+here\s+is\s+(?:still\s+)?empty/i,
     /send\s+(?:the\s+)?request\s+through\s+(?:the\s+)?(?:hub|knitz)\s+itself/i,

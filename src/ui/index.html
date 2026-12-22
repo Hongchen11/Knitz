@@ -17,14 +17,14 @@
           <button id="btn-sidebar-brand" class="sidebar-rail-brand" type="button" title="Knitz — click to expand or collapse drawer (Alt+B)" aria-label="Knitz">
             <img src="../../icon.png" alt="" width="24" height="24" draggable="false" decoding="async" />
           </button>
-          <button id="btn-rail-new-chat" class="sidebar-rail-btn accent" type="button" title="New fresh chat">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-          </button>
         </div>
 
         <div class="sidebar-rail-sep" aria-hidden="true"></div>
 
         <div class="sidebar-mode-tabs" role="tablist" aria-orientation="vertical" aria-label="Sidebar sections">
+          <button id="tab-btn-agent" class="sidebar-mode-tab" role="tab" aria-selected="false" aria-controls="sidebar-pane-agent" tabindex="-1" title="Agent — let an AI read and edit files in a project folder">
+            <svg class="sidebar-tab-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+          </button>
           <button id="tab-btn-history" class="sidebar-mode-tab" role="tab" aria-selected="false" aria-controls="sidebar-pane-history" tabindex="-1" title="History &amp; independent memories">
             <svg class="sidebar-tab-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
             <span id="tab-history-count" class="count-chip mono-num">0</span>
@@ -37,15 +37,13 @@
             <svg class="sidebar-tab-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
             <span id="tab-projects-count" class="count-chip mono-num">0</span>
           </button>
-          <button id="tab-btn-agent" class="sidebar-mode-tab" role="tab" aria-selected="false" aria-controls="sidebar-pane-agent" tabindex="-1" title="Agent — let an AI read and edit files in a project folder">
-            <svg class="sidebar-tab-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
-          </button>
         </div>
 
         <div class="sidebar-rail-bottom">
           <button id="btn-rail-model" class="sidebar-rail-btn sidebar-rail-model-btn" type="button" title="Switch AI model">
             <span id="rail-model-icon" class="rail-model-icon" aria-hidden="true"></span>
           </button>
+          <div class="sidebar-rail-sep" aria-hidden="true"></div>
           <button id="btn-rail-switch" class="sidebar-rail-btn" type="button" title="Switch to next ready account (Ctrl+Tab)">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
           </button>
@@ -65,8 +63,8 @@
             <span id="sidebar-drawer-title" class="sidebar-drawer-title">Accounts</span>
           </div>
           <div class="sidebar-header-actions">
-            <button id="btn-sidebar-quick-new" class="icon-btn sidebar-quick-new-btn" type="button" title="New fresh chat">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+            <button id="btn-agent-search-toggle" class="icon-btn" type="button" title="Find a folder or chat" aria-label="Find a folder or chat" aria-expanded="false" aria-controls="agent-sidebar-search-wrap">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
             </button>
             <button id="btn-collapse-sidebar" class="icon-btn" type="button" title="Collapse sidebar (Alt+B)" aria-label="Collapse sidebar">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -89,6 +87,12 @@
         </div>
 
         <div id="sidebar-pane-accounts" role="tabpanel" aria-labelledby="tab-btn-accounts" class="sidebar-pane">
+        <div class="agent-panel-top">
+          <button class="agent-new-conv-btn js-new-chat" type="button" title="New fresh chat">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            <span>New chat</span>
+          </button>
+        </div>
         <div class="smart-switch-box">
           <button id="btn-smart-next" class="btn-primary-switch" title="Move to your next account that still has messages. Ctrl+Tab steps to the next account in list order">
             <span class="switch-icon" aria-hidden="true">
@@ -139,6 +143,12 @@
       </div>
 
       <div id="sidebar-pane-history" role="tabpanel" aria-labelledby="tab-btn-history" class="sidebar-pane hidden">
+        <div class="agent-panel-top">
+          <button class="agent-new-conv-btn js-new-chat" type="button" title="New fresh chat">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            <span>New chat</span>
+          </button>
+        </div>
         <div class="projects-intro">
           Every new chat starts completely fresh without AI memory. Each history entry keeps its own compacted memory so another session can continue it seamlessly.
         </div>
@@ -151,15 +161,15 @@
           <input id="unified-history-search" type="text" placeholder="Search history &amp; memories…" aria-label="Search chat history and memories" autocomplete="off" />
         </div>
         <div id="unified-history-list" class="accounts-list unified-history-list"></div>
-        <div class="sidebar-footer">
-          <button id="btn-history-new-chat" class="footer-main-btn" type="button" title="Start a brand-new chat with zero AI memory carryover">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-            <span>New fresh chat</span>
-          </button>
-        </div>
       </div>
 
       <div id="sidebar-pane-projects" role="tabpanel" aria-labelledby="tab-btn-projects" class="sidebar-pane hidden">
+        <div class="agent-panel-top">
+          <button class="agent-new-conv-btn js-new-chat" type="button" title="New fresh chat">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            <span>New chat</span>
+          </button>
+        </div>
         <div class="projects-intro">
           A project remembers your work (code, files and what you talked about), so any AI or account can pick up where you left off.
         </div>
@@ -174,13 +184,16 @@
       </div>
 
       <div id="sidebar-pane-agent" role="tabpanel" aria-labelledby="tab-btn-agent" class="sidebar-pane hidden">
+        <div class="agent-panel-mcp">
+          <button id="btn-agent-top-mcp" class="agent-new-conv-btn" type="button" title="Add extra tools for the Agent">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M17.5 3v7"/><path d="M14 6.5h7"/></svg>
+            <span>MCP tools</span>
+          </button>
+        </div>
         <div class="agent-panel-top">
           <button id="btn-agent-new-conversation" class="agent-new-conv-btn" type="button" title="Start a new Agent chat in the open folder">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
             <span>New chat</span>
-          </button>
-          <button id="btn-agent-search-toggle" class="agent-panel-icon-btn" type="button" title="Find a folder or chat" aria-label="Find a folder or chat" aria-expanded="false" aria-controls="agent-sidebar-search-wrap">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           </button>
         </div>
         <div id="agent-sidebar-search-wrap" class="agent-sidebar-search-wrap hidden">
@@ -522,15 +535,15 @@
                 <div class="agent-top-perm-pop" role="menu" aria-label="What the Agent may do">
                   <button type="button" role="menuitemradio" data-top-perm="supervised" aria-checked="true">
                     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-                    <span class="agent-perm-item-text"><span class="agent-perm-item-name">Ask first</span><span class="agent-perm-item-desc">Asks before it changes a file or runs anything</span></span>
+                    <span class="agent-perm-item-text"><span class="agent-perm-item-name">Ask first</span><span class="agent-perm-item-desc">Asks before any change or command</span></span>
                   </button>
                   <button type="button" role="menuitemradio" data-top-perm="allow_some" aria-checked="false">
                     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    <span class="agent-perm-item-text"><span class="agent-perm-item-name">Auto-edit</span><span class="agent-perm-item-desc">Changes files on its own, asks before most commands</span></span>
+                    <span class="agent-perm-item-text"><span class="agent-perm-item-name">Auto-edit</span><span class="agent-perm-item-desc">Edits files, asks before most commands</span></span>
                   </button>
                   <button type="button" role="menuitemradio" data-top-perm="turbo" aria-checked="false">
-                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-                    <span class="agent-perm-item-text"><span class="agent-perm-item-name">Full auto</span><span class="agent-perm-item-desc">Does everything on its own, still asks before risky steps</span></span>
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9v3.5M12 15h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <span class="agent-perm-item-text"><span class="agent-perm-item-name">Full auto</span><span class="agent-perm-item-desc">Runs alone, asks before risky steps</span></span>
                   </button>
                 </div>
               </details>
@@ -761,15 +774,15 @@
                         <div class="agent-composer-perm-pop" role="menu" aria-label="What the Agent may do">
                           <button type="button" role="menuitemradio" data-composer-perm="supervised" aria-checked="true">
                             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-                            <span class="agent-perm-item-text"><span class="agent-perm-item-name">Ask first</span><span class="agent-perm-item-desc">Asks before it changes a file or runs anything</span></span>
+                            <span class="agent-perm-item-text"><span class="agent-perm-item-name">Ask first</span><span class="agent-perm-item-desc">Asks before any change or command</span></span>
                           </button>
                           <button type="button" role="menuitemradio" data-composer-perm="allow_some" aria-checked="false">
                             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                            <span class="agent-perm-item-text"><span class="agent-perm-item-name">Auto-edit</span><span class="agent-perm-item-desc">Changes files on its own, asks before most commands</span></span>
+                            <span class="agent-perm-item-text"><span class="agent-perm-item-name">Auto-edit</span><span class="agent-perm-item-desc">Edits files, asks before most commands</span></span>
                           </button>
                           <button type="button" role="menuitemradio" data-composer-perm="turbo" aria-checked="false">
-                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-                            <span class="agent-perm-item-text"><span class="agent-perm-item-name">Full auto</span><span class="agent-perm-item-desc">Does everything on its own, still asks before risky steps</span></span>
+                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9v3.5M12 15h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            <span class="agent-perm-item-text"><span class="agent-perm-item-name">Full auto</span><span class="agent-perm-item-desc">Runs alone, asks before risky steps</span></span>
                           </button>
                         </div>
                       </details>
@@ -1040,6 +1053,7 @@
         <label id="pref-writing-style-custom-wrap" class="field-label">Extra style instructions (optional)
           <textarea id="pref-writing-style-custom" rows="2" maxlength="1200" placeholder="For example: Write in British English, avoid em-dashes, explain concepts simply"></textarea>
         </label>
+        <div id="theme-editor" class="theme-editor"></div>
         <div class="settings-toggles">
           <label class="setting-row">
             <div>
@@ -1135,6 +1149,37 @@
       <div class="modal-footer">
         <button class="banner-btn" data-close-modal>Cancel</button>
         <button id="btn-save-settings" class="banner-btn primary">Save</button>
+      </div>
+    </div>
+
+    <!-- MCP servers -->
+    <div id="modal-mcp" role="dialog" aria-modal="true" aria-labelledby="modal-mcp-title" class="modal-card hidden">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-mcp-title">MCP tools</h2>
+        </div>
+        <button class="icon-btn modal-close" data-close-modal aria-label="Close">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p id="mcp-status" role="status"></p>
+        <p class="mcp-label mcp-label-servers">Your servers</p>
+        <div id="mcp-list"></div>
+        <p class="mcp-label">Add a server</p>
+        <div id="mcp-presets" class="settings-inline-actions"></div>
+        <details class="mcp-custom">
+        <summary>+ Custom server</summary>
+        <div class="mcp-form">
+          <input id="mcp-name" type="text" placeholder="Name, e.g. my-tools" aria-label="Server name" />
+          <input id="mcp-command" type="text" placeholder="Command, e.g. npx or node" aria-label="Command" />
+          <textarea id="mcp-args" rows="3" placeholder="Arguments, one per line" aria-label="Arguments"></textarea>
+          <textarea id="mcp-env" rows="2" placeholder="Optional KEY=value, one per line (saved as plain text)" aria-label="Environment variables"></textarea>
+          <button id="mcp-add" class="banner-btn primary" type="button">Add server</button>
+<button id="mcp-cancel" class="banner-btn" type="button" style="display:none">Cancel</button>
+        </div>
+        </details>
+        <p class="mcp-note">The Agent asks before using any tool. Ready-made servers need Node.js and download on first use.</p>
       </div>
     </div>
 
@@ -1482,10 +1527,12 @@
     </div>
   </div>
 
+  <div id="file-context-menu" class="file-context-menu hidden" role="menu" aria-label="File actions"></div>
   <div id="toast-container" class="toast-container"></div>
 
   <script src="slash-menu.js"></script>
   <script src="activity-groups.js"></script>
   <script src="renderer.js"></script>
+  <script src="theme.js"></script>
 </body>
 </html>

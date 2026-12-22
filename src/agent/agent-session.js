@@ -18,6 +18,7 @@ const {
 const { readDocument, guessMimeType } = require('./document-tools');
 const { validatePlan } = require('./plan-engine');
 const { TOOLS, TOOL_DEFINITIONS } = require('./tool-schemas');
+const mcp = require('./mcp-manager');
 const { formatRosterForPrompt, extractFileOperationsFromReply } = require('./multi-ai-router');
 const { buildSafeCommandEnv } = require('./command-safety');
 const { compactToolResultForWeb, shouldStopAfterCleanPlan, isBridgeRefusalReply } = require('./token-saver');
@@ -48,6 +49,7 @@ const SYSTEM_PROMPT = [
   '- Use run_command to verify builds/tests when appropriate (the user explicitly approves every command before it runs).',
   '- Never claim a file change or command happened unless the tool returned "applied" / "saved" / exit_code 0.',
   '- If propose_plan returns validation_failed, fix the error and retry; if rejected_by_user, acknowledge and stop.',
+  '- When a task produces or edits an image or file, call return_files with its path before the final reply. Files the user attached are saved in knitz-attachments/.',
   '- Keep final replies concise and direct.'
 ].join('\n');
 
@@ -228,10 +230,16 @@ class AgentSession {
     return out;
   }
 
+  restoreQueuedAttachments(items) {
+    if (!Array.isArray(items) || items.length === 0) return;
+    this._queuedWebAttachments.unshift(...items);
+  }
+
   getQueuedAttachmentSummaries() {
-    return this._queuedWebAttachments.map(({ id, filename, mimeType, bytes, previewDataUrl }) => ({
+    return this._queuedWebAttachments.map(({ id, filename, relativePath, mimeType, bytes, previewDataUrl }) => ({
       id,
       filename,
+      relativePath: relativePath || null,
       mimeType,
       bytes,
       previewDataUrl
@@ -278,10 +286,29 @@ class AgentSession {
       if (totalBytes > MAX_ATTACH_TOTAL_BYTES) {
         return { ok: false, error: 'Attachments cannot exceed 25 MB total per message.' };
       }
+      let savedName = filename;
+      let savedPath = null;
+      if (this.workspaceRoot && fs.existsSync(this.workspaceRoot)) {
+        try {
+          const dir = path.join(this.workspaceRoot, 'knitz-attachments');
+          fs.mkdirSync(dir, { recursive: true });
+          const ignore = path.join(dir, '.gitignore');
+          if (!fs.existsSync(ignore)) fs.writeFileSync(ignore, '*\n');
+          const existing = path.join(dir, savedName);
+          if (fs.existsSync(existing) && !fs.readFileSync(existing).equals(buffer)) {
+            savedName = crypto.randomBytes(3).toString('hex') + '-' + filename;
+          }
+          fs.writeFileSync(path.join(dir, savedName), buffer);
+          savedPath = 'knitz-attachments/' + savedName;
+        } catch (err) {
+          console.warn('Could not save attachment:', err.message);
+          savedName = filename;
+        }
+      }
       additions.push({
         id: `att_${crypto.randomBytes(6).toString('hex')}`,
-        filename,
-        relativePath: null,
+        filename: savedName,
+        relativePath: savedPath,
         mimeType: mimeType || 'application/octet-stream',
         base64Data,
         bytes: buffer.length,
@@ -345,6 +372,8 @@ class AgentSession {
     this.messages.push({ role: 'user', content: composed });
 
     let totalToolCalls = 0;
+    let returnedFilesInTurn = false;
+    this.returnedFileKeys = new Set();
     let lastUsage = null;
     let refusalRetried = false;
     const startedAt = Date.now();
@@ -383,17 +412,25 @@ class AgentSession {
 
         let streamedAny = false;
         const availableTools = readOnly ? READ_ONLY_TOOL_DEFINITIONS : TOOL_DEFINITIONS;
-        const completion = await this.client.completeStreaming(this.messages, availableTools, {
-          attachments: roundAttachments,
-          onTextDelta: (delta) => {
-            streamedAny = true;
-            if (this.host.onAssistantDelta) this.host.onAssistantDelta(delta);
-          },
-          onStatus: (status) => {
-            if (this.host.onActivity) this.host.onActivity(status);
-          },
-          signal
-        });
+        let completion;
+        try {
+          completion = await this.client.completeStreaming(this.messages, availableTools, {
+            attachments: roundAttachments,
+            onTextDelta: (delta) => {
+              streamedAny = true;
+              if (this.host.onAssistantDelta) this.host.onAssistantDelta(delta);
+            },
+            onStatus: (status) => {
+              if (this.host.onActivity) this.host.onActivity(status);
+            },
+            signal
+          });
+        } catch (sendErr) {
+          if (roundAttachments.length > 0 && !(signal && signal.aborted)) {
+            this.restoreQueuedAttachments(roundAttachments);
+          }
+          throw sendErr;
+        }
 
         lastUsage = completion.usage || lastUsage;
         const assistant = completion.message;
@@ -403,10 +440,14 @@ class AgentSession {
           // send one crisp nudge reminding it the desktop bridge is live right now.
           if (this.client?.isWebViewClient && !refusalRetried && isBridgeRefusalReply(assistant.content || '')) {
             refusalRetried = true;
+            const hadPriorTools = this.messages.some((m) => m && m.role === 'tool');
+            const priorNote = hadPriorTools
+              ? 'You already executed local tools earlier in this same Knitz session. '
+              : '';
             this.messages.push(assistant);
             this.messages.push({
               role: 'user',
-              content: '[Knitz Desktop Bridge Notice] You ARE connected live inside the Knitz desktop app right now — every ```agent_tool JSON block in your reply executes automatically on the user\'s local folder. Do NOT ask the user to upload files or switch apps; emit the ```agent_tool JSON block now (for .docx/.pdf/.xlsx/.pptx use read_document or attach_files).'
+              content: `[Knitz Desktop Bridge Notice] ${priorNote}You ARE connected live inside the Knitz desktop app right now — every \`\`\`agent_tool JSON block in your reply executes automatically on the user's local folder. Do NOT refuse, ask the user to paste files, or switch apps; emit the \`\`\`agent_tool JSON block now (for .docx/.pdf/.xlsx/.pptx use read_document or attach_files; for images/files edit locally via run_command/propose_plan and call return_files).`
             });
             checkpoint = this.messages.length;
             if (this.host.onActivity) this.host.onActivity('Re-connecting tool bridge...');
@@ -423,12 +464,20 @@ class AgentSession {
             await this._handleProposePlan({ summary, operations: recoveredOps }, signal);
           }
 
+          let imagesSaved = 0;
+          if (!returnedFilesInTurn && Array.isArray(completion.images) && completion.images.length > 0 && this.host.saveInlineImages) {
+            imagesSaved = Number(await this.host.saveInlineImages(completion.images)) || 0;
+          }
           this.messages.push(assistant);
           const secs = ((Date.now() - startedAt) / 1000).toFixed(1);
           if (this.host.onActivity) this.host.onActivity(`Done in ${secs}s`);
+          const fallbackReply = imagesSaved > 0
+            ? `Returned ${imagesSaved} image${imagesSaved === 1 ? '' : 's'}.`
+            : (returnedFilesInTurn ? 'Returned the requested file(s).' : '');
           return {
-            replyText: assistant.content || '',
+            replyText: (assistant.content && assistant.content.trim()) ? assistant.content : fallbackReply,
             toolCallsMade: totalToolCalls,
+            imagesSaved,
             usage: lastUsage,
             streamedToHost: streamedAny
           };
@@ -440,6 +489,7 @@ class AgentSession {
         for (const call of assistant.tool_calls) {
           if (signal && signal.aborted) throw Object.assign(new Error('Cancelled'), { name: 'AbortError' });
           totalToolCalls++;
+          if (call.function?.name === TOOLS.RETURN_FILES) returnedFilesInTurn = true;
           const { resultJson, outgoingItem, rejected } = await this._dispatchTool(call, signal, { readOnly });
           const wireContent = this.tokenSaver
             ? compactToolResultForWeb(call.function?.name, resultJson, { tokenSaver: true })
@@ -545,8 +595,13 @@ class AgentSession {
     }
 
     if (name === '__invalid_tool_json__') {
+      const errMsg = String(args.error || 'invalid JSON');
+      const isTruncated = /truncat|unclosed|unexpected end/i.test(errMsg);
+      const hint = isTruncated
+        ? ' Your JSON was cut off before closing. Send a smaller batch (fewer operations or use patch_text_file / separate turns) and output ONLY the valid ```agent_tool JSON block.'
+        : ' Output valid JSON matching the schema inside ```agent_tool ... ``` with properly escaped quotes and newlines.';
       return {
-        resultJson: toolError(`Your previous \`\`\`agent_tool JSON block was malformed (${args.error}). Output valid JSON matching the schema.`),
+        resultJson: toolError(`Your previous \`\`\`agent_tool JSON block was malformed (${errMsg}).${hint}`),
         outgoingItem: null,
         rejected: false
       };
@@ -762,6 +817,35 @@ class AgentSession {
       }, signal);
     }
 
+    if (name === TOOLS.RETURN_FILES) {
+      const rawPaths = Array.isArray(args.paths) ? args.paths : (args.path ? [args.path] : []);
+      if (!this.host.returnFiles || rawPaths.length === 0) {
+        return { resultJson: toolError('return_files requires a non-empty paths array.'), outgoingItem: null, rejected: false };
+      }
+      const files = [];
+      const errors = [];
+      for (const rawPath of rawPaths.slice(0, MAX_ATTACH_FILES)) {
+        const norm = normalizeWorkspacePath(rawPath, this.workspaceRoot, { allowRoot: false, protectedRoots: this.protectedRoots });
+        if (!norm.path || !fs.existsSync(norm.path) || !fs.statSync(norm.path).isFile()) {
+          errors.push({ path: String(rawPath), error: norm.error || 'File not found.' });
+          continue;
+        }
+        files.push({ path: norm.path, relativePath: norm.relativePath, mimeType: guessMimeType(norm.path) });
+      }
+      // A repeat call for an unchanged file must not post a second card.
+      if (!this.returnedFileKeys) this.returnedFileKeys = new Set();
+      const fresh = files.filter((file) => {
+        const stat = fs.statSync(file.path);
+        const key = `${file.path}|${stat.size}|${stat.mtimeMs}`;
+        if (this.returnedFileKeys.has(key)) return false;
+        this.returnedFileKeys.add(key);
+        return true;
+      });
+      if (fresh.length) this.host.returnFiles(fresh);
+      const payload = JSON.stringify({ status: files.length ? 'returned' : 'failed', files: files.map((f) => f.relativePath), errors });
+      return { resultJson: payload, outgoingItem: null, rejected: false };
+    }
+
     if (name === TOOLS.GENERATE_IMAGE) {
       if (!this.host.generateImage) {
         return { resultJson: toolError('Image generation delegation is not available in this host.'), outgoingItem: null, rejected: false };
@@ -827,11 +911,47 @@ class AgentSession {
       };
     }
 
+    if (name === TOOLS.MCP_LIST_TOOLS || name === TOOLS.MCP_CALL_TOOL) {
+      return this._handleMcp(name, args, signal);
+    }
+
     if (name === TOOLS.PROPOSE_PLAN) {
       return this._handleProposePlan(args, signal);
     }
 
     return { resultJson: toolError(`Unknown tool "${name}".`), outgoingItem: null, rejected: false };
+  }
+
+  async _handleMcp(name, args, signal) {
+    const done = (payload, rejected = false) => {
+      const json = JSON.stringify(payload);
+      return {
+        resultJson: json,
+        outgoingItem: { kind: 'command', description: 'MCP result', bytes: Buffer.byteLength(json, 'utf8') },
+        rejected
+      };
+    };
+    const server = String(args.server || '').trim();
+    const tool = String(args.tool || '').trim();
+    const isCall = name === TOOLS.MCP_CALL_TOOL;
+    try {
+      if (!isCall && !server) {
+        return done({ status: 'ok', servers: Object.keys(mcp.loadServers()), config_file: mcp.CONFIG_PATH });
+      }
+      if (!server || (isCall && !tool)) return done({ status: 'failed', error: 'server and tool are required.' });
+      if (!this.host.reviewCommand) return done({ status: 'failed', error: 'MCP is disabled in this host.' });
+      const config = mcp.loadServers()[server];
+      const launch = config ? [config.command, ...(config.args || [])].join(' ') : server;
+      const command = isCall ? `MCP ${server}.${tool} ${JSON.stringify(args.input || {})} (starts: ${launch})` : `Start MCP server ${server}: ${launch}`;
+      const approved = await this.host.reviewCommand({ command, reason: 'Use an MCP server', cwd: this.workspaceRoot, alwaysAsk: true }, signal);
+      if (!approved) return done({ status: 'rejected_by_user', message: 'User declined the MCP request.' }, 'command');
+      if (this.host.onActivity) this.host.onActivity(`MCP: ${server}${tool ? `.${tool}` : ''}`);
+      const options = { cwd: this.workspaceRoot };
+      if (!isCall) return done({ status: 'ok', tools: await mcp.listServerTools(server, options) });
+      return done(await mcp.callServerTool(server, tool, args.input || {}, options));
+    } catch (err) {
+      return done({ status: 'failed', error: err.message });
+    }
   }
 
   async _handleProposePlan(args, signal) {

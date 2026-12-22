@@ -16,8 +16,11 @@ const TOOLS = {
   SEARCH_CODE: 'search_code',
   PROPOSE_PLAN: 'propose_plan',
   GENERATE_IMAGE: 'generate_image',
+  RETURN_FILES: 'return_files',
   ASK_PROVIDER: 'ask_provider',
-  RUN_COMMAND: 'run_command'
+  RUN_COMMAND: 'run_command',
+  MCP_LIST_TOOLS: 'mcp_list_tools',
+  MCP_CALL_TOOL: 'mcp_call_tool'
 };
 
 function defineTool(name, description, parameters) {
@@ -163,6 +166,17 @@ const TOOL_DEFINITIONS = [
     }
   ),
   defineTool(
+    TOOLS.RETURN_FILES,
+    'Show finished files to the user in the chat (images appear inline). Call this for every image or file the user asked you to create or edit.',
+    {
+      type: 'object',
+      properties: {
+        paths: { type: 'array', items: { type: 'string' }, description: 'Project-relative paths of the finished files.' }
+      },
+      required: ['paths']
+    }
+  ),
+  defineTool(
     TOOLS.GENERATE_IMAGE,
     'Ask Gemini or ChatGPT inside Knitz to generate a real image and save it directly into the project folder (e.g. "assets/hero.png"). Returns the saved relative path so you can reference it in HTML/CSS.',
     {
@@ -190,7 +204,7 @@ const TOOL_DEFINITIONS = [
   ),
   defineTool(
     TOOLS.RUN_COMMAND,
-    `Run a shell command inside the project folder using ${process.platform === 'win32' ? 'Windows PowerShell (use PowerShell syntax like Start-Process .\\index.html, not cmd start "")' : 'sh'} (e.g. "npm test", "npm run build", "git status"). Always asks the user for explicit approval before executing and returns stdout, stderr, and exit_code.`,
+    `Run a shell command inside the project folder using ${process.platform === 'win32' ? 'Windows PowerShell (emit PowerShell statements directly — do NOT wrap them in powershell -Command "..." because outer double quotes expand $variables; use Start-Process .\\index.html, not cmd start "")' : 'sh'} (e.g. "npm test", "npm run build", "git status"). Always asks the user for explicit approval before executing and returns stdout, stderr, and exit_code.`,
     {
       type: 'object',
       properties: {
@@ -234,6 +248,28 @@ const TOOL_DEFINITIONS = [
       },
       required: ['summary', 'operations']
     }
+  ),
+  defineTool(
+    TOOLS.MCP_LIST_TOOLS,
+    'List configured MCP servers. Pass server to list that server\'s tools and input schemas.',
+    {
+      type: 'object',
+      properties: { server: { type: 'string', description: 'Server name. Omit to list servers.' } },
+      required: []
+    }
+  ),
+  defineTool(
+    TOOLS.MCP_CALL_TOOL,
+    'Call a tool on a configured MCP server. The user approves each call.',
+    {
+      type: 'object',
+      properties: {
+        server: { type: 'string', description: 'Server name.' },
+        tool: { type: 'string', description: 'Tool name from mcp_list_tools.' },
+        input: { type: 'object', description: 'Tool arguments.' }
+      },
+      required: ['server', 'tool']
+    }
   )
 ];
 
@@ -274,6 +310,7 @@ function buildWebToolProtocolPrompt({
     '2. Batch multiple read/image calls in one tool_calls array to minimize turns. Prefer patch_text_file over rewriting whole existing files.',
     '3. For .docx, .xlsx, .pptx, or .pdf files: call read_document(path) to extract text locally — or call attach_files(paths) if you want the desktop bridge to upload those files straight into this chat UI natively!',
     '4. If the user asks for generated images (e.g. via Gemini or ChatGPT), call generate_image FIRST, wait for the saved relative_path, then reference it via propose_plan.',
+    'When a task produces or edits an image or file, call return_files with its path before your final reply (in the same batch as propose_plan if that is the last step). Files the user attached through Knitz are saved in knitz-attachments/.',
     '5. Never claim files were written or commands ran unless the tool returned status "applied" / "saved" / exit_code 0.',
     tokenSaver
       ? '6. TOKEN-SAVER MODE: Files pre-loaded above are already read — skip redundant reads. After a clean propose_plan/export_docx apply, the task ends automatically unless you set "continue_after": true.'

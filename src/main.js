@@ -10,6 +10,7 @@ const {
   session,
   shell,
   dialog,
+  clipboard,
   nativeImage,
   safeStorage
 } = require('electron');
@@ -717,7 +718,7 @@ function recordActiveProjectStateFromViews({ includeAllPoolViews = false } = {})
 
 function buildDarkAuthWaitingDataUrl(providerName, accountLabel) {
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-    html,body{margin:0;height:100%;background:#111214;color:#f2f3f5;font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center}
+    html,body{margin:0;height:100%;background:#111214;color:#f2f3f5;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif;display:flex;align-items:center;justify-content:center}
     .box{max-width:420px;padding:24px 28px;border-radius:10px;background:#1b1c20;border:1px solid rgba(255,255,255,0.08);text-align:center}
     h3{margin:0 0 8px;font-size:15px;font-weight:600}
     p{margin:0;font-size:13px;color:#a1a5b0;line-height:1.5}
@@ -4157,13 +4158,83 @@ function registerIpcHandlers() {
     if (!agentController) return false;
     const root = agentController.config.workspaceDir;
     if (!root) return false;
-    // Only folders inside the current project; shell.openPath would otherwise launch any file
-    const dir = typeof targetPath === 'string' && targetPath ? path.resolve(root, targetPath) : root;
-    if (!isSameOrInside(dir, root)) return false;
-    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return false;
-    await shell.openPath(dir);
+    // Only folders/files inside the current project; files are revealed in Explorer rather than executed
+    const target = typeof targetPath === 'string' && targetPath ? path.resolve(root, targetPath) : root;
+    if (!isSameOrInside(target, root) || !fs.existsSync(target)) return false;
+    const stat = fs.statSync(target);
+    if (stat.isFile()) {
+      shell.showItemInFolder(target);
+      return true;
+    }
+    if (!stat.isDirectory()) return false;
+    await shell.openPath(target);
     return true;
   });
+
+  ipc.handle('agent:read-returned-file', (_e, relativePath) => {
+    if (!agentController) return { ok: false, error: 'Agent is not initialized.' };
+    return agentController.readReturnedFile(relativePath);
+  });
+
+  ipc.handle('agent:copy-returned-image', (_e, relativePath) => {
+    if (!agentController) return { ok: false, error: 'Agent is not initialized.' };
+    const resolved = agentController.resolveReturnedFile(relativePath);
+    if (!resolved.ok) return resolved;
+    if (!resolved.isImage) return { ok: false, error: 'That file is not an image.' };
+    try {
+      const buf = fs.readFileSync(resolved.path);
+      const image = nativeImage.createFromBuffer(buf);
+      if (image.isEmpty()) return { ok: false, error: 'Could not decode image data.' };
+      clipboard.writeImage(image);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : 'Could not copy image.' };
+    }
+  });
+
+  ipc.handle('agent:save-returned-file', async (_e, relativePath) => {
+    if (!agentController) return { ok: false, error: 'Agent is not initialized.' };
+    const resolved = agentController.resolveReturnedFile(relativePath);
+    if (!resolved.ok) return resolved;
+    const prevOverlay = layoutMetrics.overlayOpen;
+    layoutMetrics.overlayOpen = true;
+    applyActiveViewBounds();
+    try {
+      const ext = path.extname(resolved.filename).replace(/^\./, '').toLowerCase();
+      const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+        title: 'Save file',
+        defaultPath: resolved.filename,
+        ...(ext ? { filters: [{ name: `${ext.toUpperCase()} file`, extensions: [ext] }, { name: 'All files', extensions: ['*'] }] } : {})
+      });
+      if (canceled || !filePath) return { ok: false, canceled: true };
+      fs.copyFileSync(resolved.path, filePath);
+      return { ok: true, savedPath: filePath };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : 'Could not save file.' };
+    } finally {
+      layoutMetrics.overlayOpen = prevOverlay;
+      applyActiveViewBounds();
+    }
+  });
+
+  const mcpReply = async (work) => {
+    const mcp = require('./agent/mcp-manager');
+    try {
+      const extra = await work(mcp);
+      return { ok: true, servers: mcp.describeServers(), presets: mcp.PRESETS, ...extra };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  };
+  ipc.handle('knitz:mcp-list', () => mcpReply(() => ({})));
+  ipc.handle('knitz:mcp-add', (_e, server) => mcpReply((mcp) => mcp.saveServer(server)));
+  ipc.handle('knitz:mcp-get', (_e, name) => mcpReply((mcp) => ({ server: mcp.getServer(String(name)) })));
+  ipc.handle('knitz:mcp-update', (_e, original, server) => mcpReply((mcp) => mcp.updateServer(String(original), server)));
+  ipc.handle('knitz:mcp-remove', (_e, name) => mcpReply((mcp) => mcp.removeServer(String(name))));
+  ipc.handle('knitz:mcp-test', (_e, name) => mcpReply(async (mcp) => {
+    const tools = await mcp.listServerTools(String(name), { cwd: require('os').tmpdir() });
+    return { toolCount: tools.length };
+  }));
 
   ipc.handle('agent:update-config', (_e, patch) => {
     return agentController ? agentController.updateConfig(patch) : null;
@@ -4755,6 +4826,11 @@ function initAgentController() {
 
       const entry = getOrCreateView(pid, acct);
       const viewKey = `${pid}::${acct.id}`;
+      // Keep hidden Agent WebContentsViews rendered offscreen while attaching/sending so Chromium doesn't pause React uploads
+      const needsOffscreenWake = !isLayoutReadyForActiveView(layoutMetrics) || viewKey !== activeViewKey;
+      if (needsOffscreenWake && !entry.view.webContents.isDestroyed()) {
+        parkViewOffscreenForBackground(entry.view);
+      }
 
       // Wait briefly if view just started loading or navigating to /new
       if (startNewChat || entry.view.webContents.isLoading()) {
@@ -4774,12 +4850,23 @@ function initAgentController() {
       const prompt = buildPrompt(viewKey);
 
       return new Promise((resolve) => {
+        const restoreVisibility = () => {
+          if (!needsOffscreenWake) return;
+          if (viewKey === activeViewKey && isLayoutReadyForActiveView(layoutMetrics)) {
+            applyActiveViewBounds();
+          } else if (!isViewActiveForUnifiedBackground(viewKey) && !entry.view.webContents.isDestroyed()) {
+            try { entry.view.setVisible(false); } catch (_) {}
+          }
+        };
+        const ackTimeoutMs = Array.isArray(attachments) && attachments.length > 0 ? 20000 : 9000;
         const timer = setTimeout(() => {
           pendingAgentSendAcks.delete(requestId);
+          restoreVisibility();
           resolve({ ok: false, error: `${PROVIDERS[pid].name} did not respond to prompt injection. Check the AI tab on the left.` });
-        }, 9000);
+        }, ackTimeoutMs);
         pendingAgentSendAcks.set(requestId, (ack) => {
           clearTimeout(timer);
+          restoreVisibility();
           resolve({
             ok: Boolean(ack.ok),
             error: ack.error || null,
@@ -4831,14 +4918,29 @@ function initAgentController() {
       const targetPid = targetEntry.providerId;
       const targetKey = `${targetEntry.providerId}::${targetEntry.accountId}`;
       const requestId = `agdir_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const needsOffscreenWake = !isLayoutReadyForActiveView(layoutMetrics) || targetKey !== activeViewKey;
+      if (needsOffscreenWake && !targetEntry.view.webContents.isDestroyed()) {
+        parkViewOffscreenForBackground(targetEntry.view);
+      }
 
       return new Promise((resolve) => {
+        const restoreVisibility = () => {
+          if (!needsOffscreenWake) return;
+          if (targetKey === activeViewKey && isLayoutReadyForActiveView(layoutMetrics)) {
+            applyActiveViewBounds();
+          } else if (!isViewActiveForUnifiedBackground(targetKey) && !targetEntry.view.webContents.isDestroyed()) {
+            try { targetEntry.view.setVisible(false); } catch (_) {}
+          }
+        };
+        const ackTimeoutMs = Array.isArray(attachments) && attachments.length > 0 ? 20000 : 12000;
         const timer = setTimeout(() => {
           pendingAgentSendAcks.delete(requestId);
+          restoreVisibility();
           resolve({ ok: false, error: 'Timed out returning tool result to AI chat.' });
-        }, 12_000);
+        }, ackTimeoutMs);
         pendingAgentSendAcks.set(requestId, (ack) => {
           clearTimeout(timer);
+          restoreVisibility();
           resolve({
             ok: Boolean(ack.ok),
             error: ack.error || null,
@@ -4850,7 +4952,6 @@ function initAgentController() {
         targetEntry.view.webContents.send('ai-view:agent-send', {
           requestId,
           prompt,
-          attachments,
           attachments,
           markSeeded,
           isDirectAgent: true,

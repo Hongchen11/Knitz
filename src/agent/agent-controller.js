@@ -17,7 +17,7 @@ const {
 const { buildWebToolProtocolPrompt } = require('./tool-schemas');
 const { expandCodeAssist } = require('./code-assist');
 const { MAX_ATTACH_FILES, MAX_ATTACH_TOTAL_BYTES, AgentSession } = require('./agent-session');
-const { guessMimeType } = require('./document-tools');
+const { readDocument, guessMimeType } = require('./document-tools');
 const { assessCommandRisk, CommandAuditLog, decideCommandPolicy, normalizePermissionMode, PERMISSION_MODES } = require('./command-safety');
 const {
   parseProviderPreferencesFromPrompt,
@@ -235,6 +235,14 @@ class AgentController {
     return messages.slice(-120).filter((message) => message && typeof message === 'object').map((message) => {
       const copy = { ...message };
       if (copy.role === 'image_result') delete copy.dataUrl;
+      if (copy.role === 'user' && Array.isArray(copy.attachments)) {
+        copy.attachments = copy.attachments.map((att) => {
+          if (!att || typeof att !== 'object') return att;
+          const clean = { ...att };
+          delete clean.previewDataUrl;
+          return clean;
+        });
+      }
       return copy;
     });
   }
@@ -965,10 +973,14 @@ class AgentController {
     let totalBytes = this._ensureSession().getQueuedAttachmentSummaries()
       .reduce((sum, item) => sum + (Number(item.bytes) || 0), 0);
     for (const image of images) {
-      const mimeType = String(image && image.mimeType || '').toLowerCase();
-      if (!validMimeTypes.has(mimeType)) {
+      const givenType = String(image && image.mimeType || '').toLowerCase();
+      const givenName = path.basename(String(image && image.filename || ''));
+      const isImage = validMimeTypes.has(givenType);
+      // Unnamed payloads are only accepted for clipboard images; other files need a name.
+      if (!isImage && !givenName) {
         return { ok: false, error: 'Pasted images must be PNG, JPEG, WebP, or GIF.', state: this.getState() };
       }
+      const mimeType = isImage ? givenType : guessMimeType(givenName);
       const base64Data = image && image.base64Data;
       if (typeof base64Data === 'string' &&
         /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64Data)) {
@@ -977,18 +989,24 @@ class AgentController {
           return { ok: false, error: 'Attachments cannot exceed 25 MB total per message.', state: this.getState() };
         }
       }
-      const extension = mimeType === 'image/jpeg' ? 'jpg' : mimeType.slice('image/'.length);
+      const nameExt = path.extname(givenName).replace(/^\./, '').toLowerCase();
+      const extension = isImage
+        ? (mimeType === 'image/jpeg' ? 'jpg' : mimeType.slice('image/'.length))
+        : (nameExt || (mimeType.startsWith('image/') ? mimeType.slice('image/'.length) : 'bin'));
       const rendererPreview = image && image.previewDataUrl;
       const hasRendererPreview = typeof rendererPreview === 'string' &&
         rendererPreview.length <= 512 * 1024 &&
         /^data:image\/(?:png|jpe?g|gif|webp);base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/i.test(rendererPreview);
       additions.push({
-        filename: `pasted-image-${crypto.randomBytes(3).toString('hex')}.${extension}`,
+        // Screenshots all arrive as "image.png", so give those a unique name.
+        filename: givenName && !/^image\.\w+$/i.test(givenName)
+          ? givenName
+          : `pasted-image-${crypto.randomBytes(3).toString('hex')}.${extension}`,
         mimeType,
         base64Data,
         previewDataUrl: hasRendererPreview
           ? rendererPreview
-          : (this.createAttachmentPreview && typeof base64Data === 'string' &&
+          : (isImage && this.createAttachmentPreview && typeof base64Data === 'string' &&
             base64Data.length <= Math.ceil(MAX_ATTACH_TOTAL_BYTES * 4 / 3) &&
             /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64Data)
             ? this.createAttachmentPreview(Buffer.from(base64Data, 'base64'), mimeType)
@@ -1115,6 +1133,175 @@ class AgentController {
     this._saveConfig();
     this._emitState();
     return this.getState();
+  }
+
+  resolveReturnedFile(relativePath) {
+    const root = this.config.workspaceDir;
+    if (!root) return { ok: false, error: 'Pick a project folder first.' };
+    if (typeof relativePath !== 'string' || !relativePath.trim()) {
+      return { ok: false, error: 'Missing file path.' };
+    }
+    const norm = normalizeWorkspacePath(relativePath, root, {
+      allowRoot: false,
+      protectedRoots: this.protectedRoots
+    });
+    if (!norm.path) return { ok: false, error: norm.error || 'Path is outside the project folder.' };
+    if (!fs.existsSync(norm.path)) return { ok: false, error: 'File no longer exists in the project.' };
+    const stat = fs.statSync(norm.path);
+    if (!stat.isFile()) return { ok: false, error: 'Path is not a file.' };
+    const mimeType = guessMimeType(norm.path);
+    return {
+      ok: true,
+      path: norm.path,
+      relativePath: norm.relativePath,
+      filename: path.basename(norm.path),
+      mimeType,
+      isImage: /^image\//i.test(mimeType),
+      bytes: stat.size
+    };
+  }
+
+  readReturnedFile(relativePath) {
+    const resolved = this.resolveReturnedFile(relativePath);
+    if (!resolved.ok) return resolved;
+    const ext = path.extname(resolved.filename).toLowerCase();
+    const maxDataUrlBytes = 12 * 1024 * 1024;
+    if (resolved.isImage) {
+      let dataUrl = null;
+      if (resolved.bytes <= maxDataUrlBytes) {
+        dataUrl = `data:${resolved.mimeType};base64,${fs.readFileSync(resolved.path).toString('base64')}`;
+      }
+      return {
+        ok: true,
+        kind: 'image',
+        relativePath: resolved.relativePath,
+        filename: resolved.filename,
+        mimeType: resolved.mimeType,
+        isImage: true,
+        bytes: resolved.bytes,
+        dataUrl
+      };
+    }
+    if (['.docx', '.xlsx', '.pptx', '.odt', '.pdf'].includes(ext)) {
+      const doc = readDocument(resolved.relativePath, this.config.workspaceDir, { startChar: 0, maxChars: 60_000 });
+      try {
+        const parsed = JSON.parse(doc.json);
+        if (parsed && !parsed.error && typeof parsed.content === 'string') {
+          return {
+            ok: true,
+            kind: 'document',
+            relativePath: resolved.relativePath,
+            filename: resolved.filename,
+            mimeType: resolved.mimeType,
+            isImage: false,
+            bytes: resolved.bytes,
+            content: parsed.content,
+            truncated: Boolean(parsed.truncated || parsed.has_more),
+            totalChars: Number(parsed.total_chars) || parsed.content.length
+          };
+        }
+        return {
+          ok: true,
+          kind: 'binary',
+          relativePath: resolved.relativePath,
+          filename: resolved.filename,
+          mimeType: resolved.mimeType,
+          isImage: false,
+          bytes: resolved.bytes,
+          note: (parsed && parsed.error) || 'Could not extract text from this document.'
+        };
+      } catch (_) {
+        return {
+          ok: true,
+          kind: 'binary',
+          relativePath: resolved.relativePath,
+          filename: resolved.filename,
+          mimeType: resolved.mimeType,
+          isImage: false,
+          bytes: resolved.bytes,
+          note: 'Could not extract text from this document.'
+        };
+      }
+    }
+    const textExts = new Set([
+      '.txt', '.md', '.markdown', '.csv', '.tsv', '.json', '.jsonl', '.xml', '.html', '.htm',
+      '.css', '.scss', '.less', '.js', '.mjs', '.cjs', '.jsx', '.ts', '.tsx', '.py', '.rb',
+      '.go', '.rs', '.java', '.kt', '.c', '.cpp', '.cc', '.h', '.hpp', '.cs', '.php', '.sql',
+      '.sh', '.bash', '.ps1', '.bat', '.cmd', '.yml', '.yaml', '.toml', '.ini', '.cfg', '.conf',
+      '.env', '.log', '.lua', '.luau', '.vue', '.svelte', '.diff', '.patch', '.gitignore'
+    ]);
+    const maxTextBytes = 512 * 1024;
+    if (resolved.bytes <= maxTextBytes) {
+      try {
+        const buf = fs.readFileSync(resolved.path);
+        const probe = buf.subarray(0, Math.min(buf.length, 8192));
+        const looksText = textExts.has(ext) || !probe.includes(0);
+        if (looksText) {
+          const fullText = buf.toString('utf8');
+          const maxChars = 120_000;
+          const truncated = fullText.length > maxChars;
+          return {
+            ok: true,
+            kind: 'text',
+            relativePath: resolved.relativePath,
+            filename: resolved.filename,
+            mimeType: resolved.mimeType,
+            isImage: false,
+            bytes: resolved.bytes,
+            content: truncated ? fullText.slice(0, maxChars) : fullText,
+            truncated,
+            totalChars: fullText.length
+          };
+        }
+      } catch (_) {}
+    }
+    return {
+      ok: true,
+      kind: 'binary',
+      relativePath: resolved.relativePath,
+      filename: resolved.filename,
+      mimeType: resolved.mimeType,
+      isImage: false,
+      bytes: resolved.bytes
+    };
+  }
+
+  _saveInlineResponseImages(images) {
+    if (!this.config.workspaceDir || !Array.isArray(images) || images.length === 0) return 0;
+    const dir = path.join(this.config.workspaceDir, 'knitz-attachments');
+    let saved = 0;
+    for (const img of images.slice(0, 4)) {
+      const dataUrl = img && typeof img.dataUrl === 'string' ? img.dataUrl : '';
+      const match = dataUrl.match(/^data:(image\/(?:png|jpe?g|gif|webp));base64,([A-Za-z0-9+/=]+)$/i);
+      if (!match) continue;
+      const mimeType = match[1].toLowerCase();
+      const buf = Buffer.from(match[2], 'base64');
+      if (buf.length === 0 || buf.length > 12 * 1024 * 1024) continue;
+      const ext = mimeType === 'image/jpeg' ? 'jpg' : mimeType.slice('image/'.length);
+      const filename = `ai-result-${crypto.randomBytes(3).toString('hex')}.${ext}`;
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+        const ignore = path.join(dir, '.gitignore');
+        if (!fs.existsSync(ignore)) fs.writeFileSync(ignore, '*\n');
+        fs.writeFileSync(path.join(dir, filename), buf);
+      } catch (_) {
+        continue;
+      }
+      const relativePath = `knitz-attachments/${filename}`;
+      this.messages.push({
+        id: `msg_${crypto.randomBytes(4).toString('hex')}`,
+        role: 'image_result',
+        text: relativePath,
+        relativePath,
+        mimeType,
+        bytes: buf.length,
+        dataUrl: buf.length <= 8 * 1024 * 1024 ? dataUrl : null,
+        timestamp: Date.now()
+      });
+      saved++;
+    }
+    if (saved > 0) this._emitState();
+    return saved;
   }
 
   refreshWorkspace() {
@@ -1574,11 +1761,15 @@ class AgentController {
       if (parsed.parseError) {
         if (round < 14 && this.injectDirectFollowUp) {
           this._directRoundByView.set(viewKey, round + 1);
+          const isTruncated = /truncat|unclosed|unexpected end/i.test(parsed.parseError);
+          const hint = isTruncated
+            ? ' Send a smaller batch (fewer operations or use patch_text_file / separate turns) and re-emit ONLY a valid ```agent_tool JSON block.'
+            : ' Re-emit ONLY a valid ```agent_tool JSON block with properly escaped quotes and newlines.';
           const sent = await this.injectDirectFollowUp({
             viewKey,
             providerId,
             accountId,
-            prompt: `[Local Tool Error] Your previous \`\`\`agent_tool JSON block was malformed (${parsed.parseError}). Re-emit ONLY a valid \`\`\`agent_tool JSON block.`,
+            prompt: `[Local Tool Error] Your previous \`\`\`agent_tool JSON block was malformed (${parsed.parseError}).${hint}`,
             badgeLabel: 'Knitz Agent: retrying malformed tool JSON'
           });
           if (sent && sent.ok) {
@@ -1655,6 +1846,9 @@ class AgentController {
             keepBusy = true;
             this.activity = `Waiting for ${providerName}...`;
             return { handled: true, toolCallsExecuted: toolResults.length };
+          }
+          if (attachments.length > 0 && typeof session.restoreQueuedAttachments === 'function') {
+            session.restoreQueuedAttachments(attachments);
           }
         }
         this.activity = 'Ready';
@@ -1823,13 +2017,13 @@ class AgentController {
     return normalizePermissionMode(this.config.permissionMode, Boolean(this.config.autoApplySafeEdits));
   }
 
-  _requestCommandApproval({ command, reason, cwd }, signal) {
+  _requestCommandApproval({ command, reason, cwd, alwaysAsk = false }, signal) {
     return new Promise((resolve) => {
       const cmdId = `cmd_${crypto.randomBytes(5).toString('hex')}`;
       const risk = assessCommandRisk(command);
       const mode = this._permissionMode();
       const policy = decideCommandPolicy(mode, command, risk);
-      if (policy.auto && !(signal && signal.aborted)) {
+      if (!alwaysAsk && policy.auto && !(signal && signal.aborted)) {
         this.commandAudit.record({ event: 'auto_approved', command, reason, cwd, risk: risk.level, mode, policy: policy.reason });
         resolve(true);
         return;
@@ -1991,6 +2185,8 @@ class AgentController {
         role: 'image_result',
         text: this.lastImagePreview.text,
         relativePath: norm.relativePath,
+        mimeType: mime,
+        bytes: imgBuf.length,
         dataUrl: this.lastImagePreview.dataUrl,
         timestamp: Date.now()
       });
@@ -2110,6 +2306,28 @@ class AgentController {
         this.messages.push(entry);
         this._emitState();
       },
+      returnFiles: (files) => {
+        for (const file of files) {
+          const stat = fs.statSync(file.path);
+          const isImage = /^image\//.test(file.mimeType);
+          let dataUrl = null;
+          if (isImage && stat.size <= 8 * 1024 * 1024) {
+            dataUrl = 'data:' + file.mimeType + ';base64,' + fs.readFileSync(file.path).toString('base64');
+          }
+          this.messages.push({
+            id: 'msg_' + crypto.randomBytes(4).toString('hex'),
+            role: 'image_result',
+            text: file.relativePath,
+            relativePath: file.relativePath,
+            mimeType: file.mimeType,
+            bytes: stat.size,
+            dataUrl,
+            timestamp: Date.now()
+          });
+        }
+        this._emitState();
+      },
+      saveInlineImages: (images) => this._saveInlineResponseImages(images),
       generateImage: (opts) => this._handleGenerateImage(opts),
       askProvider: (opts) => this._handleAskProvider(opts)
     };
@@ -2150,12 +2368,23 @@ class AgentController {
 
     this._refreshSummaryOnly();
     this.detectedDirectDraft = null;
-    this.messages.push({
+    const promptAttachments = this.session
+      ? this.session.getQueuedAttachmentSummaries().map(({ filename, relativePath, mimeType, bytes, previewDataUrl }) => ({
+          filename,
+          relativePath: relativePath || null,
+          mimeType: mimeType || 'application/octet-stream',
+          bytes: Number(bytes) || 0,
+          previewDataUrl: previewDataUrl || null
+        }))
+      : [];
+    const userMsg = {
       id: `msg_${crypto.randomBytes(4).toString('hex')}`,
       role: 'user',
       text: clean,
       timestamp: Date.now()
-    });
+    };
+    if (promptAttachments.length > 0) userMsg.attachments = promptAttachments;
+    this.messages.push(userMsg);
 
     // Smart Multi-AI Lead Router for Web AI mode: pick a ready account matching user preference (auto-fallback if Claude is resting!)
     if (this.config.transport === 'webview' && this.selectProviderAccountForAgent) {
@@ -2216,7 +2445,7 @@ class AgentController {
       this.messages.push({
         id: `msg_${crypto.randomBytes(4).toString('hex')}`,
         role: 'assistant',
-        text: res.replyText || '(Completed)',
+        text: res.replyText || (res.toolCallsMade > 0 ? `Done (${res.toolCallsMade} tool call${res.toolCallsMade === 1 ? '' : 's'}).` : '(Completed)'),
         toolCallsMade: res.toolCallsMade || 0,
         usage: res.usage || null,
         timestamp: Date.now()
