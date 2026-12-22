@@ -38,6 +38,8 @@
     "src/connectivity-helper.js",
     "src/ui/activity-groups.js",
     "src/agent/mission-state.js",
+    "src/ui/slash-menu.js",
+    "src/agent/code-assist.js",
     "src/sso-helper.js"
   ]
 }
