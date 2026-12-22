@@ -29,7 +29,16 @@ const { buildWebToolProtocolPrompt } = require('../src/agent/tool-schemas');
 test('writing-style normalizes presets, builds directives/prefixes, and strips wrappers cleanly', () => {
   assert.equal(DEFAULT_WRITING_STYLE_PRESET, 'knitz-default');
   assert.ok(WRITING_STYLE_PRESET_IDS.includes('knitz-default'));
+  assert.ok(WRITING_STYLE_PRESET_IDS.includes('academic'));
+  assert.ok(WRITING_STYLE_PRESET_IDS.includes('researcher'));
+  assert.ok(WRITING_STYLE_PRESET_IDS.includes('jolly'));
+  assert.ok(WRITING_STYLE_PRESET_IDS.includes('custom'));
   assert.ok(WRITING_STYLE_PRESET_IDS.includes('off'));
+
+  // 'default' alias normalizes to knitz-default; researcher and jolly produce distinct directives
+  assert.equal(normalizeWritingStyleConfig({ preset: 'default' }).preset, 'knitz-default');
+  assert.match(buildWritingStyleDirective({ preset: 'researcher' }), /evidence-driven researcher tone/i);
+  assert.match(buildWritingStyleDirective({ preset: 'jolly' }), /upbeat, cheerful/i);
 
   // Invalid preset falls back to knitz-default; long custom text is clamped
   const norm = normalizeWritingStyleConfig({

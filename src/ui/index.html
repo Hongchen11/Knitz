@@ -22,20 +22,23 @@
         <div class="sidebar-rail-sep" aria-hidden="true"></div>
 
         <div class="sidebar-mode-tabs" role="tablist" aria-orientation="vertical" aria-label="Sidebar sections">
-          <button id="tab-btn-agent" class="sidebar-mode-tab" role="tab" aria-selected="false" aria-controls="sidebar-pane-agent" tabindex="-1" title="Agent — let an AI read and edit files in a project folder">
-            <svg class="sidebar-tab-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
+          <button id="tab-btn-chat" class="sidebar-mode-tab active" role="tab" aria-selected="true" aria-controls="sidebar-pane-chat" tabindex="0" title="Unified Chat — AI models &amp; recent chats">
+            <svg class="sidebar-tab-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
           </button>
           <button id="tab-btn-history" class="sidebar-mode-tab" role="tab" aria-selected="false" aria-controls="sidebar-pane-history" tabindex="-1" title="History &amp; independent memories">
             <svg class="sidebar-tab-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
             <span id="tab-history-count" class="count-chip mono-num">0</span>
           </button>
-          <button id="tab-btn-accounts" class="sidebar-mode-tab active" role="tab" aria-selected="true" aria-controls="sidebar-pane-accounts" tabindex="0" title="Accounts">
+          <button id="tab-btn-accounts" class="sidebar-mode-tab" role="tab" aria-selected="false" aria-controls="sidebar-pane-accounts" tabindex="-1" title="Accounts">
             <svg class="sidebar-tab-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             <span id="tab-accounts-count" class="count-chip mono-num">1</span>
           </button>
           <button id="tab-btn-projects" class="sidebar-mode-tab" role="tab" aria-selected="false" aria-controls="sidebar-pane-projects" tabindex="-1" title="Projects">
             <svg class="sidebar-tab-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
             <span id="tab-projects-count" class="count-chip mono-num">0</span>
+          </button>
+          <button id="tab-btn-agent" class="sidebar-mode-tab" role="tab" aria-selected="false" aria-controls="sidebar-pane-agent" tabindex="-1" title="Agent — let an AI read and edit files in a project folder">
+            <svg class="sidebar-tab-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>
           </button>
         </div>
 
@@ -47,8 +50,8 @@
           <button id="btn-rail-switch" class="sidebar-rail-btn" type="button" title="Switch to next ready account (Ctrl+Tab)">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
           </button>
-          <button id="btn-open-settings" class="sidebar-rail-btn" type="button" title="Settings" aria-label="Settings">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          <button id="btn-rail-update" class="sidebar-rail-btn sidebar-rail-update-btn hidden" type="button" title="Update available — click to see what's new" aria-label="Update available">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><polyline points="21 3 21 9 15 9"></polyline></svg>
           </button>
           <button id="btn-rail-expand" class="sidebar-rail-btn sidebar-rail-expand-btn" type="button" title="Expand sidebar (Alt+B)" aria-label="Expand sidebar">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg>
@@ -60,7 +63,7 @@
       <div class="sidebar-drawer">
         <div class="sidebar-header sidebar-drawer-header">
           <div class="sidebar-drawer-heading">
-            <span id="sidebar-drawer-title" class="sidebar-drawer-title">Accounts</span>
+            <span id="sidebar-drawer-title" class="sidebar-drawer-title">Unified Chat</span>
           </div>
           <div class="sidebar-header-actions">
             <button id="btn-agent-search-toggle" class="icon-btn" type="button" title="Find a folder or chat" aria-label="Find a folder or chat" aria-expanded="false" aria-controls="agent-sidebar-search-wrap">
@@ -76,7 +79,7 @@
           </div>
         </div>
 
-        <div class="sidebar-section sidebar-model-section">
+        <div id="sidebar-model-section" class="sidebar-section sidebar-model-section">
           <details id="provider-picker" class="provider-picker">
             <summary id="provider-picker-summary" class="provider-picker-summary" aria-label="Choose an AI model">
               <span class="provider-picker-placeholder">Choose a model</span>
@@ -86,13 +89,20 @@
           </details>
         </div>
 
-        <div id="sidebar-pane-accounts" role="tabpanel" aria-labelledby="tab-btn-accounts" class="sidebar-pane">
-        <div class="agent-panel-top">
-          <button class="agent-new-conv-btn js-new-chat" type="button" title="New fresh chat">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-            <span>New chat</span>
-          </button>
+        <div id="sidebar-pane-chat" role="tabpanel" aria-labelledby="tab-btn-chat" class="sidebar-pane">
+          <div class="sidebar-pane-section sidebar-chat-history-section">
+            <div class="sidebar-section-heading">Chats</div>
+            <div id="unified-chat-sidebar-list" class="sidebar-simple-list"></div>
+          </div>
+          <div class="sidebar-footer">
+            <button id="btn-chat-tab-new-chat" class="footer-main-btn" type="button" title="Start a new chat">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              <span>New chat</span>
+            </button>
+          </div>
         </div>
+
+        <div id="sidebar-pane-accounts" role="tabpanel" aria-labelledby="tab-btn-accounts" class="sidebar-pane hidden">
         <div class="smart-switch-box">
           <button id="btn-smart-next" class="btn-primary-switch" title="Move to your next account that still has messages. Ctrl+Tab steps to the next account in list order">
             <span class="switch-icon" aria-hidden="true">
@@ -133,24 +143,11 @@
         </div>
 
         <div id="accounts-list" class="accounts-list"></div>
-
-        <div class="sidebar-footer">
-          <button id="btn-add-account" class="footer-main-btn" title="Add another account">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-            <span>Add account</span>
-          </button>
-        </div>
       </div>
 
       <div id="sidebar-pane-history" role="tabpanel" aria-labelledby="tab-btn-history" class="sidebar-pane hidden">
-        <div class="agent-panel-top">
-          <button class="agent-new-conv-btn js-new-chat" type="button" title="New fresh chat">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-            <span>New chat</span>
-          </button>
-        </div>
         <div class="projects-intro">
-          Every new chat starts completely fresh without AI memory. Each history entry keeps its own compacted memory so another session can continue it seamlessly.
+          Every new chat starts completely fresh without AI memory. Hover briefly for actions, or pause on an item to preview its summary.
         </div>
         <div id="history-active-memory-box" class="active-context-box history-active-memory-box"></div>
         <div id="unified-history-search-wrap" class="search-wrap">
@@ -160,16 +157,16 @@
           </svg>
           <input id="unified-history-search" type="text" placeholder="Search history &amp; memories…" aria-label="Search chat history and memories" autocomplete="off" />
         </div>
-        <div id="unified-history-list" class="accounts-list unified-history-list"></div>
+        <div id="unified-history-list" class="sidebar-simple-list unified-history-list"></div>
+        <div class="sidebar-footer">
+          <button id="btn-history-new-chat" class="footer-main-btn" type="button" title="Start a brand-new chat with zero AI memory carryover">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            <span>New fresh chat</span>
+          </button>
+        </div>
       </div>
 
       <div id="sidebar-pane-projects" role="tabpanel" aria-labelledby="tab-btn-projects" class="sidebar-pane hidden">
-        <div class="agent-panel-top">
-          <button class="agent-new-conv-btn js-new-chat" type="button" title="New fresh chat">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-            <span>New chat</span>
-          </button>
-        </div>
         <div class="projects-intro">
           A project remembers your work (code, files and what you talked about), so any AI or account can pick up where you left off.
         </div>
@@ -228,6 +225,15 @@
           </button>
         </div>
       </div>
+      <div class="sidebar-update-wrap">
+        <button id="top-app-update" class="sidebar-update-btn update-ready hidden" type="button" title="Restart Knitz to apply the available update" aria-label="Restart to update">
+          <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+            <polyline points="21 3 21 9 15 9"></polyline>
+          </svg>
+          <span>Restart to update</span>
+        </button>
+      </div>
       </div><!-- /.sidebar-drawer -->
     </aside>
 
@@ -237,35 +243,24 @@
       <div class="viewport-frame">
         <header id="topbar" class="topbar-breadcrumb">
           <div class="topbar-left">
-            <span class="topbar-crumb-sep" aria-hidden="true">/</span>
-
-            <div class="nav-cluster">
-              <button id="nav-back" class="icon-btn" title="Back">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="m15 18-6-6 6-6"></path>
-                </svg>
-              </button>
-              <button id="nav-forward" class="icon-btn" title="Forward">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="m9 18 6-6-6-6"></path>
-                </svg>
-              </button>
-              <button id="nav-reload" class="icon-btn" title="Reload page">
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path>
-                  <path d="M21 3v5h-5"></path>
-                </svg>
-              </button>
-            </div>
-
-            <button id="nav-new-chat" class="chip-btn ghost" title="Start a new chat">
-              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M5 12h14"></path>
-                <path d="M12 5v14"></path>
+            <button id="nav-reload" class="icon-btn topbar-reload-btn hidden" type="button" title="Reload page" aria-label="Reload page">
+              <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path>
+                <path d="M21 3v5h-5"></path>
               </svg>
-              <span>New chat</span>
             </button>
 
+            <!-- Non-agent project breadcrumb (Unified Chat & Website View) -->
+            <button id="top-project-pill" class="chip-btn top-project-pill non-agent-topbar-only" type="button" title="Open project workspace, files, scripts, uploads, and handoff prompt">
+              <span id="top-project-name">Project</span>
+              <span id="top-project-badge" class="top-project-badge mono-num hidden">0</span>
+              <svg class="top-project-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6"></path>
+              </svg>
+            </button>
+            <span class="topbar-crumb-sep non-agent-topbar-only" aria-hidden="true">/</span>
+
+            <!-- Unified Chat Left -->
             <details id="unified-chat-picker" class="unified-chat-picker unified-topbar-only hidden">
               <summary class="unified-chat-picker-btn" title="Switch or manage conversations">
                 <span id="unified-chat-title">New chat</span>
@@ -279,57 +274,127 @@
               <span id="topbar-live-status-text">Ready</span>
             </div>
 
-            <button id="btn-top-unified-toggle" class="chip-btn ghost hidden" type="button" title="Return to Knitz Unified Chat">
-              <span>Back to Knitz Chat</span>
-            </button>
-
-            <div class="active-context-pill">
+            <!-- Website View Left -->
+            <div class="active-context-pill webview-topbar-only">
               <strong id="top-provider-name">Claude</strong>
               <span class="sep">/</span>
               <span id="top-account-name" class="top-account-name">Account 1</span>
               <span id="top-usage-badge" class="top-usage-badge fresh">Ready</span>
             </div>
 
-            <div id="top-handoff-pill" class="top-handoff-pill hidden" role="status" aria-live="polite">
+            <button id="nav-new-chat" class="chip-btn ghost webview-topbar-only" type="button" title="Start a new chat">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14"></path>
+                <path d="M12 5v14"></path>
+              </svg>
+              <span>New chat</span>
+            </button>
+
+            <button id="btn-top-unified-toggle" class="chip-btn ghost webview-topbar-only hidden" type="button" title="Return to Knitz Unified Chat">
+              <span>Back to Knitz Chat</span>
+            </button>
+
+            <div id="top-handoff-pill" class="top-handoff-pill webview-topbar-only hidden" role="status" aria-live="polite">
               <span class="mini-spinner" aria-hidden="true"></span>
               <span id="top-handoff-label">Continuing...</span>
             </div>
-          </div>
 
-          <div class="topbar-center">
-            <button id="top-project-pill" class="chip-btn top-project-pill" type="button" title="Open project workspace, files, scripts, uploads, and handoff prompt">
-              <span id="top-project-name">Project</span>
-              <span id="top-project-badge" class="top-project-badge mono-num hidden">0</span>
-              <svg class="top-project-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="m6 9 6 6 6-6"></path>
-              </svg>
+            <!-- Agent Combined Left (styled like Unified Chat breadcrumb) -->
+            <button id="agent-top-folder" class="chip-btn ghost agent-top-folder-btn agent-topbar-only hidden" type="button" title="Open this folder">
+              <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+              <span id="agent-top-folder-label">No folder chosen</span>
             </button>
+            <span id="agent-top-stats" class="agent-top-stats mono-num agent-topbar-only hidden"></span>
+            <div id="agent-top-status-pill" class="topbar-live-status agent-topbar-only hidden" data-state="ready" role="status" aria-live="polite">
+              <span class="topbar-status-dot" aria-hidden="true"></span>
+              <span id="agent-top-status">Ready</span>
+            </div>
+            <span id="agent-top-api-provider" class="sso-pill agent-top-api-provider agent-topbar-only hidden"></span>
           </div>
 
           <div class="topbar-right">
-            <button id="top-google-sso" class="chip-btn attention hidden" title="Sign in to this account using your web browser">
+            <button id="top-google-sso" class="chip-btn attention hidden" type="button" title="Sign in to this account using your web browser">
               <span id="top-google-sso-label">Sign in</span>
             </button>
 
-            <button id="btn-agent-top-toggle" class="chip-btn ghost agent-top-mode-btn hidden" type="button" title="Pause the Agent" aria-pressed="true">
+            <!-- Agent Combined Right -->
+            <button id="btn-agent-top-undo" class="agent-top-icon-btn agent-topbar-only hidden" type="button" title="Undo the last file edit" aria-label="Undo the last file edit">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 14 4 9l5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 20v-7a4 4 0 0 0-4-4H4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button id="btn-agent-top-stop" class="agent-top-icon-btn agent-topbar-only hidden" type="button" title="Stop agent" aria-label="Stop agent">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>
+            </button>
+            <div id="agent-top-perm-wrap" class="agent-top-perm-wrap agent-topbar-only hidden" data-mode="supervised">
+              <details id="agent-top-perm-menu" class="agent-top-perm-menu">
+                <summary id="agent-top-perm-trigger" class="agent-top-perm-trigger" aria-label="What the Agent may do: Ask first" title="What the Agent may do on its own">
+                  <span id="agent-top-perm-icon" class="agent-composer-perm-icon" aria-hidden="true"></span>
+                  <span class="agent-perm-label">Ask first</span>
+                  <svg class="agent-composer-perm-chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </summary>
+                <div class="agent-top-perm-pop" role="menu" aria-label="What the Agent may do">
+                  <button type="button" role="menuitemradio" data-top-perm="supervised" aria-checked="true">
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                    <span class="agent-perm-item-text"><span class="agent-perm-item-name">Ask first</span><span class="agent-perm-item-desc">Asks before it changes a file or runs anything</span></span>
+                  </button>
+                  <button type="button" role="menuitemradio" data-top-perm="allow_some" aria-checked="false">
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <span class="agent-perm-item-text"><span class="agent-perm-item-name">Auto-edit</span><span class="agent-perm-item-desc">Changes files on its own, asks before most commands</span></span>
+                  </button>
+                  <button type="button" role="menuitemradio" data-top-perm="turbo" aria-checked="false">
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                    <span class="agent-perm-item-text"><span class="agent-perm-item-name">Full auto</span><span class="agent-perm-item-desc">Does everything on its own, still asks before risky steps</span></span>
+                  </button>
+                </div>
+              </details>
+            </div>
+            <button id="btn-agent-top-toggle" class="chip-btn ghost agent-top-mode-btn agent-topbar-only hidden" type="button" title="Pause the Agent" aria-pressed="true">
               <span id="agent-top-toggle-label">Agent on</span>
             </button>
-            <button id="btn-agent-chat-mode-toggle" class="chip-btn ghost hidden" type="button" title="Switch to Agent chat" aria-label="Switch to Agent chat">
+            <button id="btn-agent-chat-mode-toggle" class="chip-btn ghost agent-topbar-only hidden" type="button" title="Switch to Agent chat" aria-label="Switch to Agent chat">
               <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="3" y="3" width="18" height="18" rx="2"></rect>
                 <path d="M12 3v18"></path>
               </svg>
               <span>Agent chat</span>
             </button>
-
-            <button id="top-app-update" class="chip-btn update-ready hidden" type="button" title="Restart Knitz to apply the available update" aria-label="Restart to update">
-              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
-                <polyline points="21 3 21 9 15 9"></polyline>
-              </svg>
-              <span>Restart to update</span>
+            <button id="btn-agent-switch-direct" class="chip-btn ghost agent-topbar-only hidden" type="button" title="Close Agent chat and go back to chatting on the AI website">
+              <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+              <span id="agent-switch-direct-label">Back to website chat</span>
             </button>
+            <button id="btn-agent-toggle-split" class="chip-btn ghost agent-topbar-only hidden" type="button" title="Show or hide the AI website next to this chat" aria-pressed="false">
+              <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M12 3v18"></path></svg>
+              <span id="agent-toggle-split-label">Show website</span>
+            </button>
+            <details id="agent-top-settings-menu" class="bar-menu agent-top-settings-menu agent-topbar-only hidden">
+              <summary class="agent-top-icon-btn bar-menu-btn" title="Agent options &amp; settings" aria-label="Agent options">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="1"></circle>
+                  <circle cx="19" cy="12" r="1"></circle>
+                  <circle cx="5" cy="12" r="1"></circle>
+                </svg>
+              </summary>
+              <div class="bar-menu-pop">
+                <button id="btn-agent-configure-api" class="agent-mini-action" type="button">Use my own API key</button>
+                <span id="agent-top-api-provider-indicator" class="agent-top-api-provider-indicator hidden"></span>
+                <button id="btn-agent-use-web-ai" class="agent-mini-action hidden" type="button">Use the AI website instead</button>
+                <button id="btn-agent-outgoing-toggle" class="agent-mini-action mono-num hidden" type="button" title="Inspect everything sent to the AI provider">Sent: 0 B</button>
+                <div class="unified-more-sep" role="separator"></div>
+                <label class="inline-toggle agent-mini-toggle" title="Pre-load small/mentioned files on Turn 1, skip redundant confirmation turns after apply, and trim tool outputs to save free quota">
+                  <input type="checkbox" id="chk-agent-tokensaver" checked />
+                  <span>Token-Saver</span>
+                </label>
+                <label class="inline-toggle agent-mini-toggle" title="When the AI website writes code files, offer to save them into your folder">
+                  <input type="checkbox" id="chk-agent-watch-direct" checked />
+                  <span>Offer to save code from website</span>
+                </label>
+                <label class="inline-toggle agent-mini-toggle" title="Ask first: asks before every change. Auto-edit: changes files on its own and asks before most commands. Full auto: does everything on its own, but risky commands still ask.">
+                  <select id="sel-agent-top-permission" class="agent-perm-select"><option value="supervised">Ask first</option><option value="allow_some">Auto-edit</option><option value="turbo">Full auto</option></select>
+                  <span>What the Agent may do</span>
+                </label>
+              </div>
+            </details>
 
+            <!-- Unified Chat Right -->
             <button id="btn-top-unified-memory" class="chip-btn ghost topbar-memory-btn unified-topbar-only hidden" type="button" title="View or edit this conversation's independent compacted memory">
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
               <span id="top-unified-memory-label">Memory</span>
@@ -361,8 +426,26 @@
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
                   <span>How Knitz-V1 works</span>
                 </button>
+                <button id="btn-unified-terms-info" class="unified-more-item" type="button" role="menuitem" title="Read Terms of Use, Privacy Disclosure &amp; Limitation of Liability">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/></svg>
+                  <span>Terms of Use &amp; Liability</span>
+                </button>
               </div>
             </details>
+
+            <!-- Global Right (Account & Settings controls) -->
+            <button id="btn-add-account" class="chip-btn ghost topbar-add-account-btn" type="button" title="Add another account" aria-label="Add account">
+              <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <line x1="19" x2="19" y1="8" y2="14"></line>
+                <line x1="22" x2="16" y1="11" y2="11"></line>
+              </svg>
+              <span>Add account</span>
+            </button>
+            <button id="btn-open-settings" class="icon-btn topbar-settings-btn" type="button" title="Settings" aria-label="Settings">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
 
             <span class="topbar-right-sep" aria-hidden="true"></span>
 
@@ -511,61 +594,6 @@
           </div>
         </div>
 
-        <div id="agent-top-bar" class="agent-top-bar hidden">
-          <div class="agent-top-left">
-            <button id="agent-top-folder" class="agent-top-folder-btn" type="button" title="Open this folder">project</button>
-            <span id="agent-top-stats" class="agent-top-stats mono-num"></span>
-            <span id="agent-top-status" class="agent-top-status" role="status" aria-live="polite">Ready</span>
-            <span id="agent-top-api-provider" class="agent-top-api-provider hidden"></span>
-          </div>
-          <div class="agent-top-right">
-            <button id="btn-agent-top-undo" class="agent-top-icon-btn hidden" type="button" title="Undo the last file edit" aria-label="Undo the last file edit">
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 14 4 9l5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 20v-7a4 4 0 0 0-4-4H4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-            <button id="btn-agent-top-stop" class="agent-top-icon-btn hidden" type="button" title="Stop agent" aria-label="Stop agent">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>
-            </button>
-            <div id="agent-top-perm-wrap" class="agent-top-perm-wrap" data-mode="supervised">
-              <details id="agent-top-perm-menu" class="agent-top-perm-menu">
-                <summary id="agent-top-perm-trigger" class="agent-top-perm-trigger" aria-label="What the Agent may do: Ask first" title="What the Agent may do on its own">
-                  <span id="agent-top-perm-icon" class="agent-composer-perm-icon" aria-hidden="true"></span>
-                  <span class="agent-perm-label">Ask first</span>
-                  <svg class="agent-composer-perm-chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </summary>
-                <div class="agent-top-perm-pop" role="menu" aria-label="What the Agent may do">
-                  <button type="button" role="menuitemradio" data-top-perm="supervised" aria-checked="true">
-                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-                    <span class="agent-perm-item-text"><span class="agent-perm-item-name">Ask first</span><span class="agent-perm-item-desc">Asks before any change or command</span></span>
-                  </button>
-                  <button type="button" role="menuitemradio" data-top-perm="allow_some" aria-checked="false">
-                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    <span class="agent-perm-item-text"><span class="agent-perm-item-name">Auto-edit</span><span class="agent-perm-item-desc">Edits files, asks before most commands</span></span>
-                  </button>
-                  <button type="button" role="menuitemradio" data-top-perm="turbo" aria-checked="false">
-                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9v3.5M12 15h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    <span class="agent-perm-item-text"><span class="agent-perm-item-name">Full auto</span><span class="agent-perm-item-desc">Runs alone, asks before risky steps</span></span>
-                  </button>
-                </div>
-              </details>
-            </div>
-            <details class="bar-menu agent-top-settings-menu">
-              <summary class="agent-top-icon-btn bar-menu-btn" title="Agent settings" aria-label="Agent settings">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-              </summary>
-              <div class="bar-menu-pop">
-                <label class="inline-toggle agent-mini-toggle" title="Pre-load small/mentioned files on Turn 1, skip redundant confirmation turns after apply, and trim tool outputs to save free quota">
-                  <input type="checkbox" id="chk-agent-top-tokensaver" checked />
-                  <span>Token-Saver</span>
-                </label>
-                <label class="inline-toggle agent-mini-toggle" title="Ask first: asks before every change. Auto-edit: changes files on its own and asks before most commands. Full auto: does everything on its own, but risky commands still ask.">
-                  <select id="sel-agent-top-permission" class="agent-perm-select"><option value="supervised">Ask first</option><option value="allow_some">Auto-edit</option><option value="turbo">Full auto</option></select>
-                  <span>What the Agent may do</span>
-                </label>
-              </div>
-            </details>
-          </div>
-        </div>
-
         <div id="agent-top-dock" class="agent-top-dock hidden">
           <div id="agent-top-plan" class="agent-dock-card hidden">
             <div class="agent-plan-head">
@@ -639,33 +667,6 @@
           <div id="agent-split-resizer" class="panel-resizer hidden" role="separator" aria-orientation="vertical" title="Drag to resize panels (double-click to reset)"></div>
 
           <section id="agent-workspace" class="agent-workspace hidden" aria-label="Project Agent">
-            <div class="agent-header">
-              <div class="agent-header-left">
-                <strong id="agent-header-folder">No project folder selected</strong>
-                <span id="agent-header-path" class="agent-header-path mono-num"></span>
-              </div>
-              <div class="agent-header-right">
-                <button id="btn-agent-switch-direct" class="chip-btn" type="button" title="Close Agent chat and go back to chatting on the AI website"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg><span id="agent-switch-direct-label">Back to website chat</span></button>
-                <button id="btn-agent-toggle-split" class="chip-btn accent" type="button" title="Show or hide the AI website next to this chat" aria-pressed="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M12 3v18"></path></svg><span id="agent-toggle-split-label">Hide website</span></button>
-                <div class="gear-menu"><button id="btn-agent-settings-gear" class="chip-btn gear-btn" type="button" title="Agent settings" aria-label="Agent settings" aria-expanded="false"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
-              <div class="agent-roster-toggles">
-                <button id="btn-agent-configure-api" class="agent-mini-action" type="button">Use my own API key</button>
-                <span id="agent-top-api-provider-indicator" class="agent-mini-action hidden"></span>
-                <button id="btn-agent-use-web-ai" class="agent-mini-action hidden" type="button">Use the AI website instead</button>
-                <label class="inline-toggle agent-mini-toggle" title="Pre-load small/mentioned files on Turn 1, skip redundant confirmation turns after apply, and trim tool outputs to save free quota">
-                  <input type="checkbox" id="chk-agent-tokensaver" checked />
-                  <span>Token-Saver</span>
-                </label>
-                <label class="inline-toggle agent-mini-toggle" title="When the AI website writes code files, offer to save them into your folder">
-                  <input type="checkbox" id="chk-agent-watch-direct" checked />
-                  <span>Offer to save code from the website</span>
-                </label>
-              </div></div>
-                <details class="bar-menu"><summary class="chip-btn bar-menu-btn" title="More actions" aria-label="More actions"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg></summary><div class="bar-menu-pop">
-                <button id="btn-agent-outgoing-toggle" class="chip-btn mono-num" type="button" title="Inspect everything sent to the AI provider">Sent: 0 B</button></div></details>
-              </div>
-            </div>
-
             <div id="agent-outgoing-drawer" class="agent-outgoing-drawer hidden">
               <div class="agent-outgoing-head">
                 <strong>Sent to provider</strong>
@@ -829,7 +830,7 @@
             <div id="agent-diff-panel-body" class="agent-diff-panel-body"></div>
           </aside>
 
-          <section id="unified-workspace" class="unified-workspace hidden" aria-label="Knitz Unified Chat">
+          <section id="unified-workspace" class="unified-workspace is-fresh-chat hidden" aria-label="Knitz Unified Chat">
             <div id="unified-interruption-bar" class="unified-interruption-bar hidden" role="status" aria-live="polite">
               <span id="unified-interruption-text">Action needed in helper window — complete the security check or sign-in to continue.</span>
               <button id="btn-unified-focus-interruption" class="banner-btn primary small" type="button">Show helper window</button>
@@ -841,25 +842,22 @@
               </div>
             </div>
 
-            <div class="agent-composer-wrap unified-composer-wrap">
-              <div class="agent-composer-box unified-composer-box">
-                <div id="unified-attachment-tray" class="agent-composer-tray hidden">
-                  <div id="unified-attachment-list" class="agent-attachment-list" aria-live="polite" aria-label="Attached files"></div>
-                </div>
-                <textarea id="unified-prompt-input" rows="2" placeholder="Message Knitz-V1 (auto-routes Claude → Gemini → ChatGPT)…"></textarea>
-                <div class="agent-composer-actions">
-                  <div class="agent-composer-controls">
-                    <button id="btn-unified-attach" class="agent-composer-icon-btn agent-attach-btn" type="button" title="Attach files" aria-label="Attach files">
-                      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    </button>
-                    <button id="btn-unified-thinking" class="unified-thinking-btn" type="button" aria-pressed="false" title="Toggle Extended Thinking / Reasoning mode when supported by the active AI">
-                      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2Z"/><path d="M9 21h6"/></svg>
-                      <span>Thinking</span>
-                    </button>
+            <div class="unified-stage-anchor">
+              <div id="unified-fresh-hero" class="unified-fresh-hero">
+                <span id="unified-fresh-logo" class="unified-fresh-logo" aria-hidden="true">
+                  <img src="../../icon.png" alt="" width="28" height="28" draggable="false" decoding="async" />
+                </span>
+                <h2 id="unified-fresh-title" class="unified-fresh-title">Knitz V1</h2>
+              </div>
+
+              <div class="agent-composer-wrap unified-composer-wrap">
+                <div id="unified-composer-box" class="agent-composer-box unified-composer-box">
+                  <div id="unified-attachment-tray" class="agent-composer-tray hidden">
+                    <div id="unified-attachment-list" class="agent-attachment-list unified-attachment-list" aria-live="polite" aria-label="Attached files"></div>
                   </div>
-                  <div class="agent-composer-right">
-                    <span id="unified-composer-hint" class="agent-composer-hint">Ready</span>
-                    <div class="agent-composer-btns">
+                  <div class="unified-composer-input-row">
+                    <textarea id="unified-prompt-input" rows="1" placeholder="Message Knitz V1…"></textarea>
+                    <div class="agent-composer-btns unified-composer-btns">
                       <button id="btn-unified-stop" class="agent-composer-icon-btn agent-stop-btn hidden" type="button" aria-label="Stop response" title="Stop response">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
                       </button>
@@ -868,6 +866,72 @@
                       </button>
                     </div>
                   </div>
+                  <div class="agent-composer-actions unified-composer-toolbar">
+                    <div class="agent-composer-controls unified-composer-controls">
+                      <button id="btn-unified-attach" class="agent-composer-icon-btn agent-attach-btn" type="button" title="Attach files or images (or drag &amp; drop / paste)" aria-label="Attach files">
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      </button>
+                      <button id="btn-unified-thinking" class="unified-composer-pill unified-thinking-btn" type="button" aria-pressed="false" title="Toggle Extended Thinking / Reasoning mode when supported by the active AI">
+                        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2Z"/><path d="M9 21h6"/></svg>
+                        <span>Thinking</span>
+                      </button>
+                      <details id="unified-style-menu" class="unified-composer-dropdown">
+                        <summary class="unified-composer-pill" title="Choose AI writing style">
+                          <span id="unified-style-label">Style: Default</span>
+                          <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                        </summary>
+                        <div class="unified-composer-pop" role="menu" aria-label="Writing style">
+                          <button type="button" role="menuitemradio" data-unified-style="knitz-default" aria-checked="true">
+                            <span class="unified-pop-title">Default</span>
+                            <span class="unified-pop-desc">Clear, natural &amp; direct</span>
+                          </button>
+                          <button type="button" role="menuitemradio" data-unified-style="academic" aria-checked="false">
+                            <span class="unified-pop-title">Academic</span>
+                            <span class="unified-pop-desc">Formal, structured &amp; analytical</span>
+                          </button>
+                          <button type="button" role="menuitemradio" data-unified-style="researcher" aria-checked="false">
+                            <span class="unified-pop-title">Researcher</span>
+                            <span class="unified-pop-desc">Evidence-driven &amp; methodical</span>
+                          </button>
+                          <button type="button" role="menuitemradio" data-unified-style="jolly" aria-checked="false">
+                            <span class="unified-pop-title">Jolly</span>
+                            <span class="unified-pop-desc">Upbeat, cheerful &amp; encouraging</span>
+                          </button>
+                          <button type="button" role="menuitemradio" data-unified-style="custom" aria-checked="false">
+                            <span class="unified-pop-title">Custom…</span>
+                            <span class="unified-pop-desc">Write your own style instructions</span>
+                          </button>
+                        </div>
+                      </details>
+                      <details id="unified-project-menu" class="unified-composer-dropdown">
+                        <summary class="unified-composer-pill" title="Link a project to carry files and context across AIs">
+                          <span id="unified-project-label">Project: None</span>
+                          <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                        </summary>
+                        <div id="unified-project-pop" class="unified-composer-pop" role="menu" aria-label="Select project"></div>
+                      </details>
+                    </div>
+                    <span id="unified-composer-hint" class="agent-composer-hint">Ready</span>
+                  </div>
+                </div>
+              </div>
+
+              <div id="unified-fresh-below" class="unified-fresh-below">
+                <div class="unified-quick-starters" role="group" aria-label="Quick prompt starters">
+                  <button type="button" class="unified-starter-link" data-unified-starter="Debug: ">Debug</button>
+                  <span class="unified-starter-sep" aria-hidden="true">·</span>
+                  <button type="button" class="unified-starter-link" data-unified-starter="Review: ">Review</button>
+                  <span class="unified-starter-sep" aria-hidden="true">·</span>
+                  <button type="button" class="unified-starter-link" data-unified-starter="Explain: ">Explain</button>
+                  <span class="unified-starter-sep" aria-hidden="true">·</span>
+                  <button type="button" class="unified-starter-link" data-unified-starter="Plan: ">Plan</button>
+                </div>
+
+                <div id="unified-pool-strip" class="unified-pool-strip" aria-label="AI account availability"></div>
+
+                <div id="unified-recent-section" class="unified-recent-section hidden">
+                  <div class="unified-recent-heading">Recent</div>
+                  <div id="unified-recent-list" class="unified-recent-list"></div>
                 </div>
               </div>
             </div>
@@ -1040,11 +1104,13 @@
         <p id="pref-signin-browser-hint" class="field-hint"></p>
         <label class="field-label">Writing style across all AIs
           <select id="pref-writing-style-preset">
-            <option value="knitz-default">Knitz Default — Clear, natural &amp; direct (recommended)</option>
+            <option value="knitz-default">Default — Clear, natural &amp; direct (recommended)</option>
+            <option value="academic">Academic — Formal, structured &amp; analytical</option>
+            <option value="researcher">Researcher — Evidence-driven &amp; methodical</option>
+            <option value="jolly">Jolly — Upbeat, cheerful &amp; encouraging</option>
             <option value="concise">Concise &amp; Direct — Short answers, no fluff</option>
             <option value="natural">Warm &amp; Conversational — Flowing human prose</option>
             <option value="technical">Technical &amp; Structured — Crisp engineering tone</option>
-            <option value="academic">Formal &amp; Analytical — Measured, objective prose</option>
             <option value="custom">Custom instructions only</option>
             <option value="off">Off — Let each AI use its own default style</option>
           </select>
@@ -1136,6 +1202,13 @@
             <p id="settings-update-summary">Automatically checks for updates and shows what's new before installing.</p>
           </div>
           <button id="btn-settings-check-updates" class="banner-btn" type="button">Check for updates</button>
+        </div>
+        <div class="setting-row">
+          <div>
+            <strong>Terms of Use, Privacy &amp; Liability</strong>
+            <p>Knitz is a local software tool only. The app and developers have zero access to your data and are not responsible for anything that happens to your accounts.</p>
+          </div>
+          <button id="btn-settings-view-terms" class="banner-btn" type="button">Read terms</button>
         </div>
         <details class="advanced-box">
           <summary>Advanced: message limit timing</summary>
@@ -1435,34 +1508,137 @@
     <div id="modal-knitz-v1-disclosure" role="dialog" aria-modal="true" aria-labelledby="modal-knitz-v1-disclosure-title" class="modal-card hidden">
       <div class="modal-header">
         <div>
-          <h2 id="modal-knitz-v1-disclosure-title">How Knitz-V1 &amp; Unified Chat Work</h2>
-          <p class="modal-subtitle">Plain-language disclosure so nothing is vague or hidden.</p>
+          <h2 id="modal-knitz-v1-disclosure-title">Important Disclosure &amp; How Knitz-V1 Works</h2>
+          <p class="modal-subtitle">Plain-language legal &amp; privacy disclosure before you continue.</p>
         </div>
         <button class="icon-btn modal-close" data-close-modal aria-label="Close">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
         </button>
       </div>
       <div class="modal-body unified-disclosure-body">
-        <div class="disclosure-item">
-          <strong>1. Knitz-V1 is a local router, not a custom AI model</strong>
-          <p>Knitz-V1 displays your chat in Knitz's own interface while routing messages through your signed-in <b>Claude → Gemini → ChatGPT</b> accounts in that exact order via local background browser sessions. Third-party beta models (DeepSeek, Qwen, Grok) are never part of Knitz-V1 and are only used when you pick them separately.</p>
+        <div class="disclosure-item disclosure-item-important">
+          <strong>1. Tool only — no responsibility for your accounts</strong>
+          <p>Knitz only provides the local desktop software tool, offered <b>"as is"</b> without warranty of any kind. <b>Neither Knitz nor its developers, authors, or contributors are responsible or liable for anything that happens to your accounts</b>—including warnings, rate limits, lockouts, temporary restrictions, permanent bans, or lost work. Driving AI websites through background sessions or rotating across multiple accounts may violate a provider's Terms of Service. You use your accounts entirely at your own risk.</p>
         </div>
         <div class="disclosure-item">
-          <strong>2. Your data stays between you and the AI service you use</strong>
-          <p>Knitz has no servers, analytics, or middleman APIs. Your prompts and files go directly from your computer to whichever AI service answers (Anthropic, Google, OpenAI, or a standalone model you chose), governed by that provider's privacy policy.</p>
+          <strong>2. Zero access to your data — 100% local privacy</strong>
+          <p><b>Neither the app nor its developers have any access to your data in any way.</b> Knitz has no servers, no user accounts, no telemetry, no analytics, and no tracking. Your logins, cookies, API keys, prompts, chats, memories, and files stay strictly on your device and go directly to the third-party AI services you choose (governed by each provider's own privacy policy).</p>
         </div>
         <div class="disclosure-item">
-          <strong>3. Provider Terms of Service &amp; account risk</strong>
-          <p>Sending prompts through a background browser session and automatically switching across accounts when you hit a message limit may violate an AI provider's Terms of Service (for example, OpenAI's terms prohibit circumventing rate limits) and could result in account restrictions or bans. You choose to use this feature at your own risk.</p>
+          <strong>3. Knitz-V1 is a local router, not a custom AI model</strong>
+          <p>Knitz-V1 displays your chat in Knitz's interface while routing messages locally through your signed-in <b>Claude → Gemini → ChatGPT</b> accounts in order. Standalone models (DeepSeek, Qwen, Grok) are never part of Knitz-V1 and are contacted only when you select them explicitly.</p>
         </div>
         <div class="disclosure-item">
-          <strong>4. Interruptions &amp; automatic local artifact downloads</strong>
-          <p>If an AI asks for a CAPTCHA, 2FA code, or sign-in, Knitz opens that live session in a separate helper window so you can complete it directly. Generated artifacts are automatically saved locally to <code id="knitz-v1-disclosure-artifacts-dir" class="inline-code">your Knitz artifacts folder</code> (changeable anytime in Settings) and previewed inside an isolated sandbox.</p>
+          <strong>4. Interruptions &amp; local artifact storage</strong>
+          <p>If a provider asks for a CAPTCHA, 2FA code, or sign-in, Knitz never bypasses it—it opens that live session in a helper window for you to complete directly. Generated artifacts are saved locally to <code id="knitz-v1-disclosure-artifacts-dir" class="inline-code">your Knitz artifacts folder</code> and previewed inside an isolated sandbox.</p>
         </div>
       </div>
+      <div class="modal-footer update-modal-footer">
+        <button id="btn-knitz-v1-open-terms" class="link-btn" type="button">Read full Terms of Use &amp; Liability</button>
+        <div class="update-modal-actions">
+          <button id="btn-knitz-v1-disclosure-cancel" class="banner-btn" data-close-modal type="button">Use website view</button>
+          <button id="btn-knitz-v1-disclosure-accept" class="banner-btn primary" type="button">I understand &amp; agree</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Full Terms of Use, Privacy Disclosure & Limitation of Liability Modal -->
+    <div id="modal-terms" role="dialog" aria-modal="true" aria-labelledby="modal-terms-title" class="modal-card modal-lg hidden">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-terms-title">Terms of Use, Privacy Disclosure &amp; Limitation of Liability</h2>
+          <p class="modal-subtitle">Knitz — Free &amp; Open-Source Local Desktop Software (GPL-3.0)</p>
+        </div>
+        <button class="icon-btn modal-close" data-close-modal aria-label="Close">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+        </button>
+      </div>
+      <div class="modal-body terms-modal-body">
+        <div class="terms-summary-callout">
+          <strong>Plain-Language Summary:</strong> Knitz only provides the local desktop software tool. Neither the app nor its developers have any access to your data in any way, and neither the app nor its developers are responsible or liable for anything that happens to your third-party accounts, chats, or files.
+        </div>
+
+        <section class="terms-section">
+          <h3>1. Nature of the Software (Local Tool Only)</h3>
+          <p>Knitz is a free, open-source client-side desktop application that runs entirely on your own computer. Knitz only provides the software tool and interface. It does not host AI models, resell AI subscriptions, operate proxy servers, or act as a party to your relationship with any third-party AI provider. Knitz-V1 is a local routing interface over your own signed-in Claude, Gemini, and ChatGPT browser sessions (Claude → Gemini → ChatGPT) and is not a proprietary or Knitz-hosted model.</p>
+        </section>
+
+        <section class="terms-section">
+          <h3>2. No Responsibility for Accounts &amp; Third-Party Services</h3>
+          <p>Knitz is an independent project and is not affiliated with, endorsed by, or sponsored by Anthropic, OpenAI, Google, DeepSeek, Alibaba, xAI, or any other provider. <b>Neither Knitz nor its developers, authors, maintainers, or contributors are responsible or liable for anything that happens to your accounts</b>—including warnings, cooldowns, rate limits, feature restrictions, lockouts, permanent suspensions or bans, lost subscriptions or credits, or lost chats and data. Each third-party service has its own Terms of Service; complying with them is solely your responsibility, and using background browser automation or multi-account rotation may violate provider rules.</p>
+        </section>
+
+        <section class="terms-section">
+          <h3>3. Zero Access to User Data &amp; Local-Only Privacy</h3>
+          <p><b>Neither Knitz nor its developers have any access to your data in any way.</b> There are no Knitz servers, no user accounts, no telemetry, no analytics, and no tracking. Your accounts, emails, passwords, cookies, API keys (encrypted via your OS keyring), prompts, conversations, compacted memories, local files, and downloaded artifacts stay strictly on your device. When you interact with an AI service, your computer communicates directly with that provider under that provider's own privacy policy. Optional update checks contact GitHub releases without sending personal data, and issue reports are only opened if you explicitly choose to submit them. The full source code is publicly auditable.</p>
+        </section>
+
+        <section class="terms-section">
+          <h3>4. Local Files, Artifacts &amp; Agent Features</h3>
+          <p>Captured artifacts are saved locally and previewed inside an isolated sandbox without network access, but you are solely responsible for reviewing any generated code before executing or sharing it outside Knitz. In Agent Mode, AI models may read, edit, delete, or propose commands on local folders according to your selected permission level. AI outputs can be wrong or destructive—always review changes and maintain backups.</p>
+        </section>
+
+        <section class="terms-section">
+          <h3>5. Disclaimer of Warranties ("As Is")</h3>
+          <p>TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE SOFTWARE IS PROVIDED <b>"AS IS"</b> AND <b>"AS AVAILABLE"</b>, WITH ALL FAULTS AND WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT, ACCURACY, OR UNINTERRUPTED OPERATION.</p>
+        </section>
+
+        <section class="terms-section">
+          <h3>6. Limitation of Liability</h3>
+          <p>TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL THE DEVELOPERS, AUTHORS, MAINTAINERS, OR CONTRIBUTORS OF KNITZ BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, PUNITIVE, OR CONSEQUENTIAL DAMAGES WHATSOEVER—INCLUDING ACCOUNT RESTRICTIONS OR BANS, LOSS OF SUBSCRIPTIONS, DATA, CHATS, FILES, CODE, PROFITS, OR BUSINESS INTERRUPTION—ARISING OUT OF OR RELATED TO YOUR USE OF OR INABILITY TO USE THE SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGES. YOUR SOLE REMEDY IS TO STOP USING AND UNINSTALL THE SOFTWARE.</p>
+        </section>
+
+        <section class="terms-section">
+          <h3>7. User Responsibility, Indemnification &amp; License</h3>
+          <p>You are solely responsible for your compliance with applicable laws and third-party terms and agree to hold harmless the developers and contributors from claims arising from your use or misuse of the Software. Knitz is released under the GNU General Public License v3.0 (GPL-3.0-only). If any provision is held unenforceable, the remaining provisions stay in full effect.</p>
+        </section>
+      </div>
       <div class="modal-footer">
-        <button id="btn-knitz-v1-disclosure-cancel" class="banner-btn" data-close-modal type="button">Use website view instead</button>
-        <button id="btn-knitz-v1-disclosure-accept" class="banner-btn primary" type="button">I understand — continue</button>
+        <button class="banner-btn primary" data-close-modal type="button">Close</button>
+      </div>
+    </div>
+
+    <!-- Consistent Confirmation Modal for all destructive actions -->
+    <div id="modal-confirm" role="alertdialog" aria-modal="true" aria-labelledby="modal-confirm-title" aria-describedby="modal-confirm-message" class="modal-card modal-sm hidden">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-confirm-title">Confirm action</h2>
+          <p id="modal-confirm-subtitle" class="modal-subtitle hidden"></p>
+        </div>
+        <button id="btn-confirm-close" class="icon-btn modal-close" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p id="modal-confirm-message" class="confirm-modal-message"></p>
+        <pre id="modal-confirm-code" class="confirm-modal-code mono-num hidden"></pre>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-confirm-cancel" class="banner-btn" type="button">Cancel</button>
+        <button id="btn-confirm-ok" class="banner-btn danger" type="button">Confirm</button>
+      </div>
+    </div>
+
+    <!-- Consistent Prompt Modal (replaces window.prompt & legacy knitz-dialog) -->
+    <div id="modal-prompt" role="dialog" aria-modal="true" aria-labelledby="modal-prompt-title" class="modal-card modal-sm hidden">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-prompt-title">Rename</h2>
+          <p id="modal-prompt-subtitle" class="modal-subtitle hidden"></p>
+        </div>
+        <button id="btn-prompt-close" class="icon-btn modal-close" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <label class="field-label">
+          <span id="modal-prompt-label">Name</span>
+          <input type="text" id="modal-prompt-input" maxlength="120" autocomplete="off" />
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-prompt-cancel" class="banner-btn" type="button">Cancel</button>
+        <button id="btn-prompt-ok" class="banner-btn primary" type="button">Save</button>
       </div>
     </div>
 
@@ -1528,6 +1704,11 @@
   </div>
 
   <div id="file-context-menu" class="file-context-menu hidden" role="menu" aria-label="File actions"></div>
+  <div id="history-flavor-tooltip" class="history-flavor-tooltip hidden" role="tooltip" aria-hidden="true">
+    <div id="history-flavor-title" class="history-flavor-title"></div>
+    <div id="history-flavor-meta" class="history-flavor-meta"></div>
+    <div id="history-flavor-body" class="history-flavor-body"></div>
+  </div>
   <div id="toast-container" class="toast-container"></div>
 
   <script src="slash-menu.js"></script>

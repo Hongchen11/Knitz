@@ -324,30 +324,34 @@ test('UI contract: every getElementById in renderer.js exists in index.html', ()
   assert.match(composerMarkup, /M12 19V5M5 12l7-7 7 7/);
 });
 
-test('UI contract: all Agent Undo actions require confirmation before reversing changes', () => {
+test('UI contract: all Agent Undo actions require confirmation before reversing changes', async () => {
   const renderer = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'renderer.js'), 'utf8');
-  const start = renderer.indexOf('function confirmAgentUndo(');
+  const start = renderer.indexOf('async function confirmAgentUndo(');
   const end = renderer.indexOf('\n\n  async function requestAgentUndo(', start);
   assert.ok(start >= 0 && end > start);
 
-  let prompt = '';
+  let modalOpts = null;
   const confirmAgentUndo = vm.runInNewContext(`(${renderer.slice(start, end)})`, {
     agentState: {
       recentTransactions: [{ id: 'tx-1', summary: 'Update application config', doneCount: 2 }]
     },
     agentDiffState: null,
-    window: { confirm: (message) => { prompt = message; return false; } }
+    confirmModal: async (opts) => { modalOpts = opts; return false; }
   });
 
-  assert.equal(confirmAgentUndo('tx-1'), false, 'declining the confirmation cancels Undo');
-  assert.match(prompt, /Update application config/);
-  assert.match(prompt, /2 completed operations/);
-  assert.match(prompt, /Files may be restored or removed/);
-  assert.equal(confirmAgentUndo(''), false);
+  assert.equal(await confirmAgentUndo('tx-1'), false, 'declining the confirmation cancels Undo');
+  assert.ok(modalOpts);
+  assert.match(modalOpts.subtitle, /Update application config/);
+  assert.match(modalOpts.message, /2 completed operations/);
+  assert.match(modalOpts.message, /Files may be restored or removed/);
+  assert.equal(modalOpts.danger, true);
+  assert.equal(await confirmAgentUndo(''), false);
 
   assert.equal((renderer.match(/agentUndoTransaction\(/g) || []).length, 1, 'Undo API calls must go through the confirmed helper');
   assert.equal((renderer.match(/requestAgentUndo\(txId\)/g) || []).length, 3);
   assert.match(renderer, /await requestAgentUndo\(undoEl\.dataset\.agentUndoTx\)/);
+  assert.doesNotMatch(renderer, /\bwindow\.confirm\(/, 'all destructive confirmations use the in-app modal instead of window.confirm');
+  assert.doesNotMatch(renderer, /\bwindow\.prompt\(/, 'all text prompts use the in-app modal instead of window.prompt');
 });
 
 test('Firefox WAL cookie sync normalizes ms expiry, SameSite, skips cf_clearance, and detects email', async () => {
@@ -1225,18 +1229,21 @@ test('UI contract: Agent controls sit before the conditional update action and t
   const renderer = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'renderer.js'), 'utf8');
   const handlerStart = renderer.indexOf("agentChatModeToggleBtn.addEventListener('click'");
   const topbarRightStart = html.indexOf('<div class="topbar-right">');
-  const updateButtonIndex = html.indexOf('id="top-app-update"', topbarRightStart);
+  const settingsButtonIndex = html.indexOf('id="btn-open-settings"', topbarRightStart);
+  const addAccountButtonIndex = html.indexOf('id="btn-add-account"', topbarRightStart);
   const windowControlsIndex = html.indexOf('<div class="window-controls">', topbarRightStart);
   const topbarRight = html.slice(topbarRightStart, windowControlsIndex);
 
   assert.ok(topbarRightStart >= 0 && windowControlsIndex > topbarRightStart);
   assert.ok(topbarRight.indexOf('id="btn-agent-top-toggle"') >= 0);
   assert.ok(topbarRight.indexOf('id="btn-agent-chat-mode-toggle"') >= 0);
-  assert.ok(updateButtonIndex >= topbarRightStart);
-  assert.ok(topbarRight.indexOf('id="btn-agent-chat-mode-toggle"') < updateButtonIndex - topbarRightStart);
+  assert.ok(addAccountButtonIndex >= topbarRightStart);
+  assert.ok(settingsButtonIndex >= topbarRightStart);
+  assert.ok(topbarRight.indexOf('id="btn-agent-chat-mode-toggle"') < addAccountButtonIndex - topbarRightStart);
   assert.match(html, /id="top-app-update"[^>]*class="[^"]*hidden/);
+  assert.ok(html.indexOf('id="top-app-update"') < topbarRightStart, 'Update available button lives in the sidebar');
   assert.match(html, /id="btn-agent-chat-mode-toggle"[^>]*aria-label="Switch to Agent chat"/);
-  assert.match(renderer, /const showDirectModeControls = Boolean\(agentState\)[\s\S]*activeSidebarTab === 'agent'[\s\S]*agentState\.transport !== 'api'[\s\S]*!vis\.showWorkspace/);
+  assert.match(renderer, /const isAgentTab = activeSidebarTab === 'agent';[\s\S]*const showDirectModeControls = Boolean\(agentState\)[\s\S]*isAgentTab[\s\S]*agentState\.transport !== 'api'[\s\S]*!vis\.showWorkspace/);
   assert.match(renderer, /btnAgentTopToggle\.setAttribute\('aria-pressed', String\(isDirectAgentEnabled\)\)/);
   assert.ok(handlerStart >= 0);
   assert.ok(renderer.indexOf("agentUpdateConfig({ layoutMode: 'split' })", handlerStart) > handlerStart);
@@ -1396,15 +1403,38 @@ test('Setup callout skip persists across restarts and Agent topbar only shows in
   assert.match(renderer, /ssoConnectCalloutEl\.classList\.toggle\('hidden',\s*hideSetupCallout \|\|/);
   assert.match(renderer, /\$\('btn-skip-setup-callout'\)\.addEventListener\('click',[\s\S]*?updatePreferences\(\{\s*hideSetupCallout:\s*true\s*\}\)/);
 
-  assert.match(renderer, /const showTopBar = isAgentTab && isDirectMode && hasDir/);
+  assert.match(renderer, /topbarEl\.classList\.toggle\('agent-mode',\s*isAgentMode\)/);
   assert.match(renderer, /const directArmed = isAgentTab && isDirectMode && hasDir && st\.directAgentEnabled !== false/);
 
-  assert.match(html, /<div class="topbar-center">\s*<button id="top-project-pill"/);
-  assert.match(styles, /#topbar\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s+minmax\(0,\s*1fr\)/);
+  // Topbar has no back/forward buttons, reload sits at the furthest left, and modes are strictly separated
+  assert.doesNotMatch(html, /id="nav-back"/);
+  assert.doesNotMatch(html, /id="nav-forward"/);
+  assert.match(html, /<header id="topbar"[^>]*>\s*<div class="topbar-left">\s*<button id="nav-reload"/);
+  assert.doesNotMatch(html, /id="agent-top-bar"/);
+  assert.doesNotMatch(html, /class="agent-header"/);
 
   const modern = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'modern.css'), 'utf8');
+  assert.match(modern, /#topbar\.unified-mode\s+\.agent-topbar-only/);
+  assert.match(modern, /#topbar\.agent-mode\s+\.unified-topbar-only/);
   assert.match(modern, /\.agent-panel-footer\s*\{[^}]*padding:\s*10px 12px 12px/);
   assert.match(modern, /\.agent-settings-btn\s*\{[^}]*justify-content:\s*center[^}]*height:\s*34px/);
+
+  // Dedicated Unified Chat tab, simple-list History with long-hover flavor tooltip, thin scrollbars, consistent modals, and legal disclosures
+  assert.match(html, /id="tab-btn-chat"/);
+  assert.match(html, /id="sidebar-pane-chat"/);
+  assert.match(html, /id="provider-picker"/);
+  assert.match(html, /id="unified-chat-sidebar-list"/);
+  assert.match(html, /id="history-flavor-tooltip"/);
+  assert.match(html, /id="modal-confirm"/);
+  assert.match(html, /id="modal-prompt"/);
+  assert.match(html, /id="modal-terms"/);
+  assert.match(modern, /#sidebar \*::-webkit-scrollbar[\s\S]*?width:\s*3px/);
+  assert.match(modern, /\.history-list-row\s*\{/);
+
+  const terms = fs.readFileSync(path.join(__dirname, '..', 'TERMS.md'), 'utf8');
+  assert.match(terms, /neither[\s\S]*?responsible or liable/i);
+  assert.match(terms, /access to your data in any way/i);
+  assert.match(terms, /Limitation of Liability/i);
 
   assert.match(renderer, /if \(isSplitLayout && isAgentTab\)/);
   assert.match(renderer, /if \(activeSidebarTab === 'agent' && prevTab !== 'agent'\)\s*\{\s*switchToAgentChat\(\);/);

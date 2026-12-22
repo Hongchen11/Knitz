@@ -1,7 +1,7 @@
 {
   "name": "knitz",
   "productName": "Knitz",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Multi-account workspace for Claude, ChatGPT, Gemini, DeepSeek, Qwen and Grok with usage tracking and cooldown rotation.",
   "main": "src/main.js",
   "scripts": {

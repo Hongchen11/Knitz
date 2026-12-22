@@ -32,12 +32,18 @@
   let searchQuery = '';
   let activeModalId = null;
   let modalReturnFocusEl = null;
+  const modalStack = [];
+  let confirmModalResolver = null;
+  let promptModalResolver = null;
   let activeSidebarTab = (() => {
     try {
       const saved = sessionStorage.getItem('knitz.activeSidebarTab');
-      return (saved === 'projects' || saved === 'agent') ? saved : 'accounts';
+      if (saved === 'chat' || saved === 'history' || saved === 'accounts' || saved === 'projects' || saved === 'agent') {
+        return saved;
+      }
+      return 'chat';
     } catch (_) {
-      return 'accounts';
+      return 'chat';
     }
   })();
   let agentStateLoaded = false;
@@ -88,10 +94,12 @@
   const topUsageBadgeEl = $('top-usage-badge');
   const topSignInBtn = $('top-google-sso');
   const appUpdateBtn = $('top-app-update');
+  const railUpdateBtn = $('btn-rail-update');
   const topProjectPillBtn = $('top-project-pill');
   const topProjectNameEl = $('top-project-name');
   const topProjectBadgeEl = $('top-project-badge');
 
+  const tabBtnChat = $('tab-btn-chat');
   const tabBtnAccounts = $('tab-btn-accounts');
   const tabBtnHistory = $('tab-btn-history');
   const tabBtnProjects = $('tab-btn-projects');
@@ -99,22 +107,23 @@
   const tabAccountsCountEl = $('tab-accounts-count');
   const tabHistoryCountEl = $('tab-history-count');
   const tabProjectsCountEl = $('tab-projects-count');
+  const sidebarModelSectionEl = $('sidebar-model-section');
+  const sidebarPaneChat = $('sidebar-pane-chat');
   const sidebarPaneAccounts = $('sidebar-pane-accounts');
   const sidebarPaneHistory = $('sidebar-pane-history');
   const sidebarPaneProjects = $('sidebar-pane-projects');
   const sidebarPaneAgent = $('sidebar-pane-agent');
+  const unifiedChatSidebarListEl = $('unified-chat-sidebar-list');
   const activeContextCardEl = $('active-context-card');
   const projectsSidebarListEl = $('projects-sidebar-list');
 
   const agentSidebarListEl = $('agent-sidebar-list');
   const stageSplitEl = $('stage-split');
   const agentWorkspaceEl = $('agent-workspace');
-  const agentHeaderFolderEl = $('agent-header-folder');
-  const agentHeaderPathEl = $('agent-header-path');
   const agentOutgoingToggleBtn = $('btn-agent-outgoing-toggle');
   const agentToggleSplitBtn = $('btn-agent-toggle-split');
-const agentOpenCmds = new Set();
-const cmdCardKey = (m) => `${m.command || ''}|${m.exitCode}|${(m.output || '').length}`;
+  const agentOpenCmds = new Set();
+  const cmdCardKey = (m) => `${m.command || ''}|${m.exitCode}|${(m.output || '').length}`;
   const agentSwitchDirectBtn = $('btn-agent-switch-direct');
   const sidebarResizerEl = $('sidebar-resizer');
   const agentSplitResizerEl = $('agent-split-resizer');
@@ -207,19 +216,22 @@ const cmdCardKey = (m) => `${m.command || ''}|${m.exitCode}|${(m.output || '').l
   const agentAttachmentPreviewDetailsEl = $('agent-attachment-preview-details');
   const agentAttachmentPreviewRemoveBtn = $('btn-agent-preview-remove');
 
-  const agentTopBarEl = $('agent-top-bar');
+  const navReloadBtn = $('nav-reload');
   const agentTopStatusEl = $('agent-top-status');
+  const agentTopStatusPillEl = $('agent-top-status-pill');
+  const agentTopApiProviderEl = $('agent-top-api-provider');
   const agentTopToggleLabelEl = $('agent-top-toggle-label');
   const agentSwitchDirectLabelEl = $('agent-switch-direct-label');
   const agentToggleSplitLabelEl = $('agent-toggle-split-label');
   const agentTopFolderBtn = $('agent-top-folder');
+  const agentTopFolderLabelEl = $('agent-top-folder-label');
   const agentTopStatsEl = $('agent-top-stats');
-  const chkAgentTopTokenSaver = $('chk-agent-top-tokensaver');
   const selAgentTopPermission = $('sel-agent-top-permission');
   const agentTopPermWrapEl = $('agent-top-perm-wrap');
   const agentTopPermMenuEl = $('agent-top-perm-menu');
   const agentTopPermTriggerEl = $('agent-top-perm-trigger');
   const agentTopPermIconEl = $('agent-top-perm-icon');
+  const agentTopSettingsMenuEl = $('agent-top-settings-menu');
   const btnAgentTopUndo = $('btn-agent-top-undo');
   const btnAgentTopStop = $('btn-agent-top-stop');
   const btnAgentTopToggle = $('btn-agent-top-toggle');
@@ -636,10 +648,15 @@ function escapeHtml(str) {
     if (!cmd) return;
     let confirmedHighRisk = false;
     if (cmd.risk && cmd.risk.level === 'high') {
-      const list = (cmd.risk.reasons || []).map((r) => `- ${r}`).join('\n');
-      confirmedHighRisk = window.confirm(
-        `This command may be dangerous:\n${list}\n\nRun it anyway?\n\n${String(cmd.command || '').slice(0, 600)}`
-      );
+      const list = (cmd.risk.reasons || []).map((r) => `• ${r}`).join('\n');
+      confirmedHighRisk = await confirmModal({
+        title: 'Run high-risk command?',
+        subtitle: 'Review carefully before allowing this command.',
+        message: `This command was flagged as potentially dangerous:\n${list}`,
+        code: String(cmd.command || '').slice(0, 600),
+        confirmLabel: 'Run anyway',
+        danger: true
+      });
       if (!confirmedHighRisk) return;
     }
     await window.knitz.agentRespondCommand(cmd.cmdId, true, { confirmedHighRisk });
@@ -764,7 +781,9 @@ function escapeHtml(str) {
   function syncStageBounds() {
     const vis = getAgentWorkspaceVisibility();
     const waitForAgent = Boolean(window.knitz.agentGetState) && !agentStateLoaded;
+    const isAgentMode = activeSidebarTab === 'agent';
     const unifiedVisible = isUnifiedWorkspaceVisible();
+    const isWebviewMode = !isAgentMode && !unifiedVisible;
     const unifiedWorkspaceEl = $('unified-workspace');
     const unifiedArtifactPaneEl = $('unified-artifact-pane');
     const topUnifiedToggleBtn = $('btn-top-unified-toggle');
@@ -776,6 +795,12 @@ function escapeHtml(str) {
 
     if (topbarEl) {
       topbarEl.classList.toggle('unified-mode', unifiedVisible);
+      topbarEl.classList.toggle('agent-mode', isAgentMode);
+      topbarEl.classList.toggle('webview-mode', isWebviewMode);
+    }
+    if (navReloadBtn) {
+      const showReload = isWebviewMode || (isAgentMode && vis.showWebView);
+      navReloadBtn.classList.toggle('hidden', !showReload);
     }
     if (unifiedChatPickerEl) {
       unifiedChatPickerEl.classList.toggle('hidden', !unifiedVisible);
@@ -791,6 +816,10 @@ function escapeHtml(str) {
       unifiedMoreMenuEl.classList.toggle('hidden', !unifiedVisible);
       if (!unifiedVisible) unifiedMoreMenuEl.open = false;
     }
+    if (!isAgentMode) {
+      if (agentTopPermMenuEl && agentTopPermMenuEl.open) agentTopPermMenuEl.open = false;
+      if (agentTopSettingsMenuEl && agentTopSettingsMenuEl.open) agentTopSettingsMenuEl.open = false;
+    }
     if (unifiedWorkspaceEl) {
       unifiedWorkspaceEl.classList.toggle('hidden', !unifiedVisible);
     }
@@ -804,7 +833,7 @@ function escapeHtml(str) {
     if (topUnifiedToggleBtn) {
       const showReturnBtn = Boolean(
         isUnifiedChatModeEnabled() &&
-        activeSidebarTab !== 'agent' &&
+        !isAgentMode &&
         unifiedState &&
         unifiedState.showWebViewFallback
       );
@@ -829,8 +858,14 @@ function escapeHtml(str) {
     syncUnifiedArtifactBounds();
   }
 
-  function openModal(modalId) {
-    if (!activeModalId) modalReturnFocusEl = document.activeElement;
+  function openModal(modalId, { stack = false } = {}) {
+    if (!activeModalId) {
+      modalReturnFocusEl = document.activeElement;
+    } else if (stack && activeModalId !== modalId) {
+      modalStack.push(activeModalId);
+    } else if (!stack) {
+      modalStack.length = 0;
+    }
     activeModalId = modalId;
     overlayBackdropEl.classList.remove('hidden');
     for (const card of overlayBackdropEl.querySelectorAll('.modal-card')) {
@@ -840,12 +875,40 @@ function escapeHtml(str) {
     requestAnimationFrame(() => {
       const card = $(modalId);
       if (!card) return;
-      const firstFocusable = card.querySelector('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])');
-      (firstFocusable || card).focus();
+      const preferred = card.querySelector('[data-modal-initial-focus]:not([disabled]), input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])');
+      (preferred || card).focus();
     });
   }
 
-  function closeModal() {
+  function closeModal({ forceAll = false } = {}) {
+    const closingId = activeModalId;
+    if (closingId === 'modal-confirm' && confirmModalResolver) {
+      const resolve = confirmModalResolver;
+      confirmModalResolver = null;
+      resolve(false);
+    } else if (closingId === 'modal-prompt' && promptModalResolver) {
+      const resolve = promptModalResolver;
+      promptModalResolver = null;
+      resolve(null);
+    }
+
+    if (!forceAll && modalStack.length > 0) {
+      const prevId = modalStack.pop();
+      activeModalId = prevId;
+      for (const card of overlayBackdropEl.querySelectorAll('.modal-card')) {
+        card.classList.toggle('hidden', card.id !== prevId);
+      }
+      syncStageBounds();
+      requestAnimationFrame(() => {
+        const card = $(prevId);
+        if (!card) return;
+        const firstFocusable = card.querySelector('button:not([disabled]), input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])');
+        (firstFocusable || card).focus();
+      });
+      return;
+    }
+
+    modalStack.length = 0;
     activeModalId = null;
     overlayBackdropEl.classList.add('hidden');
     for (const card of overlayBackdropEl.querySelectorAll('.modal-card')) {
@@ -860,6 +923,102 @@ function escapeHtml(str) {
       requestAnimationFrame(() => maybeAutoOpenUpdateModal(latestAppUpdateStatus));
     }
   }
+
+  function confirmModal({
+    title = 'Confirm action',
+    subtitle = '',
+    message = '',
+    code = '',
+    confirmLabel = 'Confirm',
+    cancelLabel = 'Cancel',
+    danger = true
+  } = {}) {
+    if (confirmModalResolver) {
+      const prev = confirmModalResolver;
+      confirmModalResolver = null;
+      prev(false);
+    }
+    return new Promise((resolve) => {
+      confirmModalResolver = resolve;
+      $('modal-confirm-title').textContent = title;
+      const subEl = $('modal-confirm-subtitle');
+      subEl.textContent = subtitle || '';
+      subEl.classList.toggle('hidden', !subtitle);
+      $('modal-confirm-message').textContent = message || '';
+      const codeEl = $('modal-confirm-code');
+      codeEl.textContent = code || '';
+      codeEl.classList.toggle('hidden', !code);
+      const cancelBtn = $('btn-confirm-cancel');
+      const okBtn = $('btn-confirm-ok');
+      cancelBtn.textContent = cancelLabel;
+      okBtn.textContent = confirmLabel;
+      okBtn.className = `banner-btn ${danger ? 'danger' : 'primary'}`;
+      cancelBtn.setAttribute('data-modal-initial-focus', 'true');
+      okBtn.removeAttribute('data-modal-initial-focus');
+      openModal('modal-confirm', { stack: Boolean(activeModalId && activeModalId !== 'modal-confirm') });
+    });
+  }
+
+  function finishConfirmModal(accepted) {
+    const resolve = confirmModalResolver;
+    confirmModalResolver = null;
+    closeModal();
+    if (resolve) resolve(Boolean(accepted));
+  }
+
+  $('btn-confirm-ok').addEventListener('click', () => finishConfirmModal(true));
+  $('btn-confirm-cancel').addEventListener('click', () => finishConfirmModal(false));
+  $('btn-confirm-close').addEventListener('click', () => finishConfirmModal(false));
+
+  function promptModal({
+    title = 'Rename',
+    subtitle = '',
+    label = 'Name',
+    initialValue = '',
+    placeholder = '',
+    confirmLabel = 'Save'
+  } = {}) {
+    if (promptModalResolver) {
+      const prev = promptModalResolver;
+      promptModalResolver = null;
+      prev(null);
+    }
+    return new Promise((resolve) => {
+      promptModalResolver = resolve;
+      $('modal-prompt-title').textContent = title;
+      const subEl = $('modal-prompt-subtitle');
+      subEl.textContent = subtitle || '';
+      subEl.classList.toggle('hidden', !subtitle);
+      $('modal-prompt-label').textContent = label;
+      const inputEl = $('modal-prompt-input');
+      inputEl.value = initialValue || '';
+      inputEl.placeholder = placeholder || '';
+      $('btn-prompt-ok').textContent = confirmLabel;
+      openModal('modal-prompt', { stack: Boolean(activeModalId && activeModalId !== 'modal-prompt') });
+      requestAnimationFrame(() => {
+        inputEl.focus();
+        inputEl.select();
+      });
+    });
+  }
+
+  function finishPromptModal(submitted) {
+    const resolve = promptModalResolver;
+    promptModalResolver = null;
+    const value = submitted ? $('modal-prompt-input').value : null;
+    closeModal();
+    if (resolve) resolve(value);
+  }
+
+  $('btn-prompt-ok').addEventListener('click', () => finishPromptModal(true));
+  $('btn-prompt-cancel').addEventListener('click', () => finishPromptModal(false));
+  $('btn-prompt-close').addEventListener('click', () => finishPromptModal(false));
+  $('modal-prompt-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      finishPromptModal(true);
+    }
+  });
 
   function getActiveAccount(snap = snapshot) {
     if (!snap) return null;
@@ -955,7 +1114,7 @@ function escapeHtml(str) {
           <span class="provider-picker-icon" style="--provider-color:#60a5fa">${KNITZ_V1_SVG}</span>
           <span class="provider-picker-copy">
             <span class="provider-picker-name">Knitz-V1</span>
-            <span class="provider-picker-status ${poolBadgeClass}">${escapeHtml(poolBadgeText)} · Claude → Gemini → GPT</span>
+            <span class="provider-picker-status muted">3 Web AI</span>
           </span>
           <span class="provider-picker-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
         `);
@@ -973,7 +1132,7 @@ function escapeHtml(str) {
           <span class="provider-picker-icon" style="--provider-color:${active.p.color}">${PROVIDER_SVGS[activePid]}</span>
           <span class="provider-picker-copy">
             <span class="provider-picker-name">${escapeHtml(active.p.name)}${active.p.beta ? ' <span class="provider-beta">Beta</span>' : ''}</span>
-            <span class="provider-picker-status ${active.badgeClass}">${escapeHtml(active.badgeText)}</span>
+            <span class="provider-picker-status muted">${escapeHtml(active.p.maker || 'Web AI')}</span>
           </span>
           <span class="provider-picker-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
         `);
@@ -999,7 +1158,7 @@ function escapeHtml(str) {
                 <span class="provider-window">${escapeHtml(p.maker || '')}</span>
               </div>
             </div>
-            <span class="provider-badge ${badgeClass}">${badgeText}</span>
+            ${isAct ? '' : `<span class="provider-badge ${badgeClass}">${badgeText}</span>`}
           </button>`;
       };
 
@@ -1012,10 +1171,10 @@ function escapeHtml(str) {
             <div class="provider-icon">${KNITZ_V1_SVG}</div>
             <div class="provider-meta">
               <span class="provider-name">Knitz-V1</span>
-              <span class="provider-window">Claude → Gemini → ChatGPT</span>
+              <span class="provider-window">3 Web AI</span>
             </div>
           </div>
-          <span class="provider-badge ${poolBadgeClass}">${poolBadgeText}</span>
+          ${isKnitzV1 ? '' : `<span class="provider-badge ${poolBadgeClass}">${poolBadgeText}</span>`}
         </button>`,
         '<div class="provider-group-heading">Single AI (Direct)</div>',
         ...KNITZ_V1_POOL_IDS.map(renderCard),
@@ -1035,7 +1194,7 @@ function escapeHtml(str) {
       <span class="provider-picker-icon" style="--provider-color:${active.p.color}">${PROVIDER_SVGS[activePid]}</span>
       <span class="provider-picker-copy">
         <span class="provider-picker-name">${escapeHtml(active.p.name)}${active.p.beta ? ' <span class="provider-beta">Beta</span>' : ''}</span>
-        <span class="provider-picker-status ${active.badgeClass}">${escapeHtml(active.badgeText)}</span>
+        <span class="provider-picker-status muted">${escapeHtml(active.p.maker || 'Web AI')}</span>
       </span>
       <span class="provider-picker-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
     `);
@@ -1061,7 +1220,7 @@ function escapeHtml(str) {
               <span class="provider-window">${escapeHtml(p.maker || '')}</span>
             </div>
           </div>
-          <span class="provider-badge ${badgeClass}">${badgeText}</span>
+          ${pid === activePid ? '' : `<span class="provider-badge ${badgeClass}">${badgeText}</span>`}
         </button>`;
     }).join('');
     setHtml(providerListEl, html);
@@ -1383,8 +1542,16 @@ function escapeHtml(str) {
     tabProjectsCountEl.dataset.empty = String(projects.length <= 0);
     const drawerTitleEl = $('sidebar-drawer-title');
     if (drawerTitleEl) {
-      const titles = { accounts: 'Accounts', history: 'History', projects: 'Projects', agent: 'Agent' };
-      drawerTitleEl.textContent = titles[activeSidebarTab] || 'Accounts';
+      const titles = { chat: 'Unified Chat', history: 'History', accounts: 'Accounts', projects: 'Projects', agent: 'Agent' };
+      drawerTitleEl.textContent = titles[activeSidebarTab] || 'Unified Chat';
+    }
+    if (sidebarModelSectionEl) {
+      sidebarModelSectionEl.classList.toggle('hidden', activeSidebarTab !== 'chat' && activeSidebarTab !== 'accounts');
+    }
+    if (tabBtnChat) {
+      tabBtnChat.classList.toggle('active', activeSidebarTab === 'chat');
+      tabBtnChat.setAttribute('aria-selected', String(activeSidebarTab === 'chat'));
+      tabBtnChat.tabIndex = activeSidebarTab === 'chat' ? 0 : -1;
     }
     tabBtnAccounts.classList.toggle('active', activeSidebarTab === 'accounts');
     tabBtnAccounts.setAttribute('aria-selected', String(activeSidebarTab === 'accounts'));
@@ -1400,6 +1567,9 @@ function escapeHtml(str) {
     tabBtnAgent.classList.toggle('active', activeSidebarTab === 'agent');
     tabBtnAgent.setAttribute('aria-selected', String(activeSidebarTab === 'agent'));
     tabBtnAgent.tabIndex = activeSidebarTab === 'agent' ? 0 : -1;
+    if (sidebarPaneChat) {
+      sidebarPaneChat.classList.toggle('hidden', activeSidebarTab !== 'chat');
+    }
     sidebarPaneAccounts.classList.toggle('hidden', activeSidebarTab !== 'accounts');
     if (sidebarPaneHistory) {
       sidebarPaneHistory.classList.toggle('hidden', activeSidebarTab !== 'history');
@@ -1625,6 +1795,9 @@ function escapeHtml(str) {
   });
   $('btn-rail-model').addEventListener('click', () => {
     const wasCollapsed = expandSidebarIfCollapsed();
+    if (activeSidebarTab !== 'chat' && activeSidebarTab !== 'accounts') {
+      setSidebarTab('chat');
+    }
     setTimeout(() => {
       providerPickerEl.open = !providerPickerEl.open || wasCollapsed;
       if (providerPickerEl.open) {
@@ -1634,7 +1807,7 @@ function escapeHtml(str) {
     }, wasCollapsed ? 185 : 0);
   });
 
-  providerListEl.addEventListener('click', (e) => {
+  providerListEl.addEventListener('click', async (e) => {
     const unifiedCard = e.target.closest('[data-unified-model]');
     if (unifiedCard && isUnifiedChatModeEnabled() && window.knitz.unifiedSetModel) {
       const modelId = unifiedCard.dataset.unifiedModel;
@@ -1642,15 +1815,16 @@ function escapeHtml(str) {
         snapshot.activeProvider = modelId;
       }
       providerPickerEl.open = false;
-      window.knitz.unifiedSetModel(modelId).then((st) => {
-        if (st) unifiedState = st;
-        renderAll();
-      });
+      if (activeSidebarTab === 'chat' && unifiedState && unifiedState.showWebViewFallback && window.knitz.unifiedSetWebViewFallback) {
+        await window.knitz.unifiedSetWebViewFallback(false);
+      }
+      const st = await window.knitz.unifiedSetModel(modelId);
+      if (st) unifiedState = st;
+      renderAll();
       return;
     }
     const card = e.target.closest('[data-provider-id]');
     if (!card || !snapshot) return;
-    // Update the screen right away, the page follows
     snapshot.activeProvider = card.dataset.providerId;
     providerPickerEl.open = false;
     renderAll();
@@ -1688,8 +1862,14 @@ function escapeHtml(str) {
         openModal('modal-edit-account');
         setTimeout(() => $('edit-account-label').select(), 40);
       } else if (action === 'delete') {
-        // Native dialog sits above the page view, so no need to hide it
-        if (window.confirm(`Remove "${acct.label}"?\n\nIt will be signed out here. You can add it again later.`)) {
+        const ok = await confirmModal({
+          title: 'Remove account?',
+          subtitle: acct.label,
+          message: `Remove "${acct.label}" from Knitz?\n\nIt will be signed out on this device. You can add it again anytime.`,
+          confirmLabel: 'Remove account',
+          danger: true
+        });
+        if (ok) {
           await window.knitz.removeAccount(accountId);
         }
       }
@@ -1720,9 +1900,9 @@ function escapeHtml(str) {
 
   /* ---------- top bar ---------- */
 
-  $('nav-back').addEventListener('click', () => window.knitz.navigateView('back'));
-  $('nav-forward').addEventListener('click', () => window.knitz.navigateView('forward'));
-  $('nav-reload').addEventListener('click', () => window.knitz.navigateView('reload'));
+  if (navReloadBtn) {
+    navReloadBtn.addEventListener('click', () => window.knitz.navigateView('reload'));
+  }
   $('nav-new-chat').addEventListener('click', async () => {
     if (isUnifiedWorkspaceVisible() && window.knitz.unifiedNewChat) {
       const st = await window.knitz.unifiedNewChat();
@@ -1993,6 +2173,12 @@ function escapeHtml(str) {
     appUpdateBtn.title = status.state === 'error'
       ? 'Update encountered an issue. Click to view details and retry.'
       : `See what's new${targetVer ? ` in ${targetVer}` : ''} and update Knitz`;
+    if (railUpdateBtn) {
+      railUpdateBtn.classList.toggle('hidden', !show);
+      railUpdateBtn.disabled = busyRestarting;
+      railUpdateBtn.title = appUpdateBtn.title;
+      railUpdateBtn.setAttribute('aria-label', label);
+    }
 
     updateSettingsSummaryText(latestAppUpdateStatus);
     if (activeModalId === 'modal-app-update') {
@@ -2031,6 +2217,11 @@ function escapeHtml(str) {
   appUpdateBtn.addEventListener('click', () => {
     openAppUpdateModal();
   });
+  if (railUpdateBtn) {
+    railUpdateBtn.addEventListener('click', () => {
+      openAppUpdateModal();
+    });
+  }
   $('btn-app-update-confirm').addEventListener('click', executeAppUpdateAction);
   $('btn-app-update-skip').addEventListener('click', async () => {
     const key = latestAppUpdateStatus.promptKey || latestAppUpdateStatus.version || '';
@@ -2130,7 +2321,18 @@ function escapeHtml(str) {
         }),
         button('Rename', () => { actions.open = false; startEditing(s.name, 'mcp-name'); }),
         button('Edit config', () => { actions.open = false; startEditing(s.name, 'mcp-command'); }),
-        button('Remove', async () => show(await window.knitz.mcpRemove(s.name), `Removed ${s.name}.`))
+        button('Remove', async () => {
+          actions.open = false;
+          const ok = await confirmModal({
+            title: 'Remove MCP server?',
+            subtitle: s.name,
+            message: `Remove "${s.name}" from your MCP servers? You can add it again later.`,
+            confirmLabel: 'Remove',
+            danger: true
+          });
+          if (!ok) return;
+          show(await window.knitz.mcpRemove(s.name), `Removed ${s.name}.`);
+        })
       );
       row.append(dot, info, state, actions);
       return row;
@@ -2622,10 +2824,12 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
 
   const WRITING_STYLE_HINTS = {
     'knitz-default': 'Applied across Unified Chat, handoffs, and Agent Mode: calm, direct prose with no filler openers, hype, or unsolicited emojis.',
+    academic: 'Applied across all AIs: formal, objective, analytical prose with clear logical structure and precise terminology.',
+    researcher: 'Applied across all AIs: evidence-driven, methodical analysis highlighting assumptions, methodology, trade-offs, and limitations.',
+    jolly: 'Applied across all AIs: upbeat, cheerful, encouraging tone that stays clear, helpful, and genuinely informative.',
     concise: 'Applied across all AIs: leads directly with the answer or code, keeping explanations tight with zero preamble.',
     natural: 'Applied across all AIs: warm, flowing, paragraph-first prose without rigid bullet dumps or emoji clutter.',
     technical: 'Applied across all AIs: crisp engineering tone with exact terminology, explicit trade-offs, and clean code.',
-    academic: 'Applied across all AIs: formal, objective, analytical prose with clear logical structure and no colloquialisms.',
     custom: 'Applied across all AIs using only the custom instructions you enter below.',
     off: 'Disabled — Claude, Gemini, ChatGPT, and other AIs will each use their own native writing style.'
   };
@@ -2899,9 +3103,25 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
 
   function setSidebarTab(tab) {
     const prevTab = activeSidebarTab;
-    if (tab === 'history' || tab === 'projects' || tab === 'agent') activeSidebarTab = tab;
-    else activeSidebarTab = 'accounts';
+    if (tab === 'chat' || tab === 'history' || tab === 'accounts' || tab === 'projects' || tab === 'agent') {
+      activeSidebarTab = tab;
+    } else {
+      activeSidebarTab = 'chat';
+    }
     try { sessionStorage.setItem('knitz.activeSidebarTab', activeSidebarTab); } catch (_) {}
+    if (typeof hideHistoryFlavorTooltip === 'function') hideHistoryFlavorTooltip();
+    if (
+      activeSidebarTab === 'chat' &&
+      isUnifiedChatModeEnabled() &&
+      unifiedState &&
+      unifiedState.showWebViewFallback &&
+      window.knitz.unifiedSetWebViewFallback
+    ) {
+      window.knitz.unifiedSetWebViewFallback(false).then((st) => {
+        if (st) unifiedState = st;
+        renderAll();
+      }).catch(() => {});
+    }
     if (
       activeSidebarTab === 'agent' &&
       snapshot &&
@@ -2930,6 +3150,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     setSidebarTab(tab);
   }
 
+  if (tabBtnChat) tabBtnChat.addEventListener('click', () => handleRailTabClick('chat'));
   tabBtnAccounts.addEventListener('click', () => handleRailTabClick('accounts'));
   if (tabBtnHistory) tabBtnHistory.addEventListener('click', () => handleRailTabClick('history'));
   tabBtnProjects.addEventListener('click', () => handleRailTabClick('projects'));
@@ -3298,7 +3519,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     setHtml(agentDiffPanelBodyEl, sectionsHtml);
   }
 
-  function confirmAgentUndo(txId) {
+  async function confirmAgentUndo(txId) {
     if (!txId) return false;
     const tx = agentState && Array.isArray(agentState.recentTransactions)
       ? agentState.recentTransactions.find((item) => item.id === txId)
@@ -3310,11 +3531,17 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     const details = operationCount > 0
       ? `This will reverse ${operationCount} completed operation${operationCount === 1 ? '' : 's'}.`
       : 'This may restore previous files or remove files created by the change.';
-    return window.confirm(`Undo "${summary}"?\n\n${details}\n\nFiles may be restored or removed. Continue?`);
+    return await confirmModal({
+      title: 'Undo Agent changes?',
+      subtitle: summary,
+      message: `${details}\n\nFiles may be restored or removed. Continue?`,
+      confirmLabel: 'Undo changes',
+      danger: true
+    });
   }
 
   async function requestAgentUndo(txId) {
-    if (!txId || !confirmAgentUndo(txId)) return null;
+    if (!txId || !(await confirmAgentUndo(txId))) return null;
     const res = await window.knitz.agentUndoTransaction(txId);
     if (res && res.state) agentState = res.state;
     renderAgentUi();
@@ -3390,13 +3617,21 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       requestAnimationFrame(syncStageBounds);
     }
 
+    const isAgentTab = activeSidebarTab === 'agent';
     const showDirectModeControls = Boolean(agentState)
-      && activeSidebarTab === 'agent'
+      && isAgentTab
       && agentState.transport !== 'api'
       && !vis.showWorkspace;
-    const isAgentTab = activeSidebarTab === 'agent';
+    const showWorkspaceControls = Boolean(agentState) && isAgentTab && vis.showWorkspace;
+
     agentChatModeToggleBtn.classList.toggle('hidden', !showDirectModeControls);
     btnAgentTopToggle.classList.toggle('hidden', !showDirectModeControls);
+    agentSwitchDirectBtn.classList.toggle('hidden', !showWorkspaceControls || (agentState && agentState.transport === 'api'));
+    agentToggleSplitBtn.classList.toggle('hidden', !showWorkspaceControls);
+    if (agentTopSettingsMenuEl) agentTopSettingsMenuEl.classList.toggle('hidden', !isAgentTab);
+    if (agentTopFolderBtn) agentTopFolderBtn.classList.toggle('hidden', !isAgentTab);
+    if (agentTopStatusPillEl) agentTopStatusPillEl.classList.toggle('hidden', !isAgentTab);
+
     const isDirectAgentEnabled = Boolean(agentState && agentState.directAgentEnabled !== false);
     btnAgentTopToggle.classList.toggle('is-active', isDirectAgentEnabled);
     btnAgentTopToggle.setAttribute('aria-pressed', String(isDirectAgentEnabled));
@@ -3408,7 +3643,11 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     if (!agentState) {
       if (agentDurationTimer) clearInterval(agentDurationTimer);
       agentDurationTimer = null;
-      agentTopBarEl.classList.add('hidden');
+      if (agentTopStatsEl) agentTopStatsEl.classList.add('hidden');
+      if (agentTopApiProviderEl) agentTopApiProviderEl.classList.add('hidden');
+      if (agentTopPermWrapEl) agentTopPermWrapEl.classList.add('hidden');
+      btnAgentTopUndo.classList.add('hidden');
+      btnAgentTopStop.classList.add('hidden');
       agentTopDockEl.classList.add('hidden');
       return;
     }
@@ -3424,39 +3663,86 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     const hasDir = Boolean(st.workspaceDir);
     const isDirectMode = vis.isDirectMode;
 
-    // 0. Direct-Chat Slim Top Bar + Drop-down Approval Dock (shown only in the Agent tab above native AI chats)
-    const showTopBar = isAgentTab && isDirectMode && hasDir;
-    const prevTopBarHidden = agentTopBarEl.classList.contains('hidden');
-    agentTopBarEl.classList.toggle('hidden', !showTopBar);
-    if (prevTopBarHidden !== !showTopBar) {
-      requestAnimationFrame(syncStageBounds);
-    }
+    // 0. Combined Agent Topbar (lives directly inside #topbar when in Agent mode)
     const directAgentEnabled = st.directAgentEnabled !== false;
     const permissionMode = st.permissionMode || (st.autoApplySafeEdits ? 'allow_some' : 'supervised');
-    if (showTopBar) {
-      agentTopFolderBtn.textContent = st.workspaceName || st.workspaceDir;
-      agentTopFolderBtn.title = `Open ${st.workspaceDir}`;
-      agentTopStatsEl.textContent = sum ? `${plural(sum.total_files, 'file')} · ${sum.total_size}` : '';
-      const directStatus = directAgentEnabled ? (st.busy ? (st.activity || 'Working...') : 'Ready') : 'Paused';
-      agentTopStatusEl.textContent = directStatus;
-      agentTopStatusEl.dataset.state = !directAgentEnabled ? 'paused' : (st.busy ? 'busy' : 'ready');
+    const isApiMode = st.transport === 'api';
+    const webProviderName = (snapshot && snapshot.providers && snapshot.providers[snapshot.activeProvider] && snapshot.providers[snapshot.activeProvider].name) || 'website';
+
+    if (isAgentTab) {
+      if (agentTopFolderLabelEl) {
+        agentTopFolderLabelEl.textContent = hasDir ? (st.workspaceName || st.workspaceDir) : 'Choose folder';
+      }
+      agentTopFolderBtn.title = hasDir ? `Open ${st.workspaceDir}` : 'Choose a project folder';
+      const statsText = hasDir && sum ? `${plural(sum.total_files, 'file')} · ${sum.total_size}` : '';
+      agentTopStatsEl.textContent = statsText;
+      agentTopStatsEl.classList.toggle('hidden', !statsText);
+
+      const statusText = (isDirectMode && !directAgentEnabled)
+        ? 'Paused'
+        : (st.busy ? (st.activity || 'Working…') : (hasDir ? 'Ready' : 'No folder'));
+      const statusState = (isDirectMode && !directAgentEnabled)
+        ? 'paused'
+        : (st.busy ? 'busy' : 'ready');
+      agentTopStatusEl.textContent = statusText;
+      if (agentTopStatusPillEl) {
+        agentTopStatusPillEl.dataset.state = statusState;
+        agentTopStatusPillEl.title = statusText;
+      }
+
+      if (agentTopApiProviderEl) {
+        if (isApiMode && st.api && st.api.preset) {
+          const preset = st.api.preset;
+          const presetInfo = (st.presets || {})[preset] || {};
+          const presetName = presetInfo.name || preset;
+          agentTopApiProviderEl.textContent = `via ${presetName}`;
+          agentTopApiProviderEl.classList.remove('hidden');
+        } else {
+          agentTopApiProviderEl.textContent = '';
+          agentTopApiProviderEl.classList.add('hidden');
+        }
+      }
+
       btnAgentTopUndo.classList.toggle('hidden', !st.latestUndoableTx);
       btnAgentTopUndo.dataset.txId = st.latestUndoableTx ? st.latestUndoableTx.id : '';
       btnAgentTopStop.classList.toggle('hidden', !st.busy);
+
+      const showTopPerm = hasDir && isDirectMode;
+      if (agentTopPermWrapEl) agentTopPermWrapEl.classList.toggle('hidden', !showTopPerm);
+      if (showTopPerm) {
+        syncPermissionMenuUi(permissionMode, {
+          wrapEl: agentTopPermWrapEl,
+          iconEl: agentTopPermIconEl,
+          triggerEl: agentTopPermTriggerEl,
+          menuEl: agentTopPermMenuEl,
+          attrName: 'top-perm'
+        });
+      }
+
       btnAgentTopToggle.classList.toggle('is-active', directAgentEnabled);
       btnAgentTopToggle.setAttribute('aria-pressed', String(directAgentEnabled));
       btnAgentTopToggle.title = directAgentEnabled
         ? `The Agent can read and change files in ${st.workspaceName || 'this folder'} from this chat. Click to pause it.`
         : 'The Agent is paused: this chat cannot touch your folder. Click to turn it back on.';
-      chkAgentTopTokenSaver.checked = st.tokenSaver !== false;
+
+      chkAgentTokenSaver.checked = st.tokenSaver !== false;
+      chkAgentWatchDirect.checked = st.watchDirectChat !== false;
       selAgentTopPermission.value = permissionMode;
-      syncPermissionMenuUi(permissionMode, {
-        wrapEl: agentTopPermWrapEl,
-        iconEl: agentTopPermIconEl,
-        triggerEl: agentTopPermTriggerEl,
-        menuEl: agentTopPermMenuEl,
-        attrName: 'top-perm'
-      });
+
+      agentSwitchDirectBtn.classList.toggle('seg-active', st.layoutMode !== 'split');
+      agentSwitchDirectLabelEl.textContent = `Back to ${webProviderName}`;
+      agentToggleSplitLabelEl.textContent = agentSplitWebView ? `Hide ${webProviderName}` : `Show ${webProviderName}`;
+      agentToggleSplitBtn.title = agentSplitWebView ? `Hide the ${webProviderName} website` : `Show the ${webProviderName} website next to this chat`;
+      agentToggleSplitBtn.setAttribute('aria-pressed', String(Boolean(agentSplitWebView)));
+
+      agentOutgoingToggleBtn.textContent = `Sent: ${formatBytesShort(st.totalBytesSent)}`;
+      agentOutgoingToggleBtn.classList.toggle('hidden', !vis.showWorkspace || (!st.totalBytesSent && !agentOutgoingOpen));
+    } else {
+      agentTopStatsEl.classList.add('hidden');
+      if (agentTopApiProviderEl) agentTopApiProviderEl.classList.add('hidden');
+      if (agentTopPermWrapEl) agentTopPermWrapEl.classList.add('hidden');
+      btnAgentTopUndo.classList.add('hidden');
+      btnAgentTopStop.classList.add('hidden');
     }
 
     const directArmed = isAgentTab && isDirectMode && hasDir && st.directAgentEnabled !== false;
@@ -3575,26 +3861,8 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
 
     if (!vis.showWorkspace) return;
 
-    // 4. Main Workspace Header (Split panel or API BYOK mode)
-    agentSwitchDirectBtn.classList.toggle('hidden', st.transport === 'api');
-    agentSwitchDirectBtn.classList.toggle('seg-active', st.layoutMode !== 'split');
-    agentHeaderFolderEl.textContent = hasDir ? (st.workspaceName || st.workspaceDir) : 'No folder chosen yet';
-    const webProviderName = (snapshot && snapshot.providers && snapshot.providers[snapshot.activeProvider] && snapshot.providers[snapshot.activeProvider].name) || 'website';
-    agentSwitchDirectLabelEl.textContent = `Back to ${webProviderName}`;
-    agentToggleSplitLabelEl.textContent = agentSplitWebView ? `Hide ${webProviderName}` : `Show ${webProviderName}`;
-    agentHeaderPathEl.textContent = hasDir ? st.workspaceDir : '';
-    agentHeaderPathEl.title = st.workspaceDir || '';
-    agentHeaderFolderEl.title = st.workspaceDir || '';
-    agentToggleSplitBtn.title = agentSplitWebView ? `Hide the ${webProviderName} website` : `Show the ${webProviderName} website next to this chat`;
-    agentToggleSplitBtn.setAttribute('aria-pressed', String(Boolean(agentSplitWebView)));
-
-    agentOutgoingToggleBtn.textContent = `Sent: ${formatBytesShort(st.totalBytesSent)}`;
-    agentOutgoingToggleBtn.classList.toggle('hidden', !st.totalBytesSent && !agentOutgoingOpen);
+    // 4. Outgoing drawer in Agent Workspace
     agentOutgoingDrawerEl.classList.toggle('hidden', !agentOutgoingOpen);
-
-    // 4b. Multi-AI Roster bar + toggles
-    chkAgentTokenSaver.checked = st.tokenSaver !== false;
-    chkAgentWatchDirect.checked = st.watchDirectChat !== false;
     if (agentOutgoingOpen) {
       const logHtml = (st.outgoingLog && st.outgoingLog.length > 0)
         ? [...st.outgoingLog].reverse().map((rep) => {
@@ -4114,55 +4382,15 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     }).join(''));
   }
 
-  // Electron does not implement window.prompt(), so we render our own small dialog.
-  function promptDialog(title, initialValue = '') {
-    return new Promise((resolve) => {
-      const backdrop = document.createElement('div');
-      backdrop.className = 'knitz-dialog-backdrop';
-      const box = document.createElement('div');
-      box.className = 'knitz-dialog';
-      box.setAttribute('role', 'dialog');
-      box.setAttribute('aria-modal', 'true');
-      const heading = document.createElement('div');
-      heading.className = 'knitz-dialog-title';
-      heading.textContent = title;
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.className = 'knitz-dialog-input';
-      input.value = initialValue;
-      input.maxLength = 120;
-      const actions = document.createElement('div');
-      actions.className = 'knitz-dialog-actions';
-      const cancelBtn = document.createElement('button');
-      cancelBtn.type = 'button';
-      cancelBtn.textContent = 'Cancel';
-      const okBtn = document.createElement('button');
-      okBtn.type = 'button';
-      okBtn.className = 'primary';
-      okBtn.textContent = 'Save';
-      actions.append(cancelBtn, okBtn);
-      box.append(heading, input, actions);
-      backdrop.append(box);
-      document.body.append(backdrop);
-
-      let done = false;
-      const finish = (value) => {
-        if (done) return;
-        done = true;
-        document.removeEventListener('keydown', onKey, true);
-        backdrop.remove();
-        resolve(value);
-      };
-      const onKey = (ev) => {
-        if (ev.key === 'Escape') { ev.preventDefault(); finish(null); }
-        else if (ev.key === 'Enter') { ev.preventDefault(); finish(input.value); }
-      };
-      document.addEventListener('keydown', onKey, true);
-      cancelBtn.addEventListener('click', () => finish(null));
-      okBtn.addEventListener('click', () => finish(input.value));
-      backdrop.addEventListener('mousedown', (ev) => { if (ev.target === backdrop) finish(null); });
-      input.focus();
-      input.select();
+  // Consistent in-app prompt modal (replaces window.prompt and legacy dialog)
+  function promptDialog(title, initialValue = '', options = {}) {
+    return promptModal({
+      title,
+      initialValue,
+      label: options.label || 'Name',
+      subtitle: options.subtitle || '',
+      placeholder: options.placeholder || '',
+      confirmLabel: options.confirmLabel || 'Save'
     });
   }
 
@@ -4224,7 +4452,14 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       closeAgentRowMenus();
       if (deleteEl.disabled) return true;
       const title = deleteEl.dataset.agentConversationTitle || 'this conversation';
-      if (!window.confirm(`Delete "${title}"? This cannot be undone.`)) return true;
+      const ok = await confirmModal({
+        title: 'Delete conversation?',
+        subtitle: title,
+        message: `Delete "${title}"? Its messages will be permanently removed. This cannot be undone.`,
+        confirmLabel: 'Delete',
+        danger: true
+      });
+      if (!ok) return true;
       const res = await window.knitz.agentDeleteConversation(
         deleteEl.dataset.agentDeleteConversation,
         deleteEl.dataset.agentConversationDir
@@ -4454,6 +4689,13 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
   });
 
   $('btn-agent-clear-key').addEventListener('click', async () => {
+    const ok = await confirmModal({
+      title: 'Clear saved API key?',
+      message: 'Remove your saved API key from this device? You can paste a new key anytime.',
+      confirmLabel: 'Clear key',
+      danger: true
+    });
+    if (!ok) return;
     agentState = await window.knitz.agentUpdateConfig({ api: { clearApiKey: true } });
     $('agent-api-key-status').textContent = 'Saved key cleared.';
     $('btn-agent-clear-key').classList.add('hidden');
@@ -4738,26 +4980,6 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     agentStreamingText = '';
     renderAgentUi();
   });
-  {
-    const gearBtn = $('btn-agent-settings-gear');
-    const togglesPanel = document.querySelector('.agent-roster-toggles');
-    if (gearBtn && togglesPanel) {
-      const setOpen = (on) => {
-        togglesPanel.classList.toggle('open', on);
-        gearBtn.setAttribute('aria-expanded', String(on));
-      };
-      gearBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        setOpen(!togglesPanel.classList.contains('open'));
-      });
-      document.addEventListener('click', (e) => {
-        if (!togglesPanel.contains(e.target)) setOpen(false);
-      });
-      document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') setOpen(false);
-      });
-    }
-  }
   agentChatFeedEl.addEventListener('toggle', (e) => {
     const d = e.target;
     if (!d || !d.classList || !d.classList.contains('agent-cmd-box')) return;
@@ -5271,17 +5493,18 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     });
   }
 
-  // Slim Direct-Chat Top Bar & Drop-down Dock Controls
-  agentTopFolderBtn.addEventListener('click', () => window.knitz.agentOpenInExplorer());
-  chkAgentTopTokenSaver.addEventListener('change', async () => {
-    agentState = await window.knitz.agentUpdateConfig({ tokenSaver: chkAgentTopTokenSaver.checked });
-    renderAgentUi();
+  // Combined Agent Topbar Controls
+  agentTopFolderBtn.addEventListener('click', () => {
+    if (agentState && agentState.workspaceDir) {
+      window.knitz.agentOpenInExplorer();
+    } else {
+      pickAgentDirectory();
+    }
   });
   selAgentTopPermission.addEventListener('change', async () => {
     agentState = await window.knitz.agentUpdateConfig({ permissionMode: selAgentTopPermission.value });
     renderAgentUi();
   });
-  const agentTopSettingsMenuEl = document.querySelector('.agent-top-settings-menu');
   const openNativeTopMenu = async (kind, anchorEl) => {
     if (!window.knitz.agentShowTopMenu || !anchorEl) return false;
     const rect = anchorEl.getBoundingClientRect();
@@ -5298,18 +5521,28 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
   };
   if (agentTopPermTriggerEl) {
     agentTopPermTriggerEl.addEventListener('click', (e) => {
-      if (!window.knitz.agentShowTopMenu) return;
+      if (!window.knitz.agentShowTopMenu || !getAgentWorkspaceVisibility().isDirectMode) return;
       e.preventDefault();
       if (agentTopPermMenuEl) agentTopPermMenuEl.open = false;
       if (agentTopSettingsMenuEl) agentTopSettingsMenuEl.open = false;
       openNativeTopMenu('permission', agentTopPermTriggerEl);
     });
   }
+  if (agentTopPermMenuEl) {
+    agentTopPermMenuEl.addEventListener('click', async (e) => {
+      const opt = e.target.closest('[data-top-perm]');
+      if (!opt) return;
+      const nextMode = opt.dataset.topPerm;
+      agentTopPermMenuEl.open = false;
+      agentState = await window.knitz.agentUpdateConfig({ permissionMode: nextMode });
+      renderAgentUi();
+    });
+  }
   if (agentTopSettingsMenuEl) {
     const gearSummary = agentTopSettingsMenuEl.querySelector('summary');
     if (gearSummary) {
       gearSummary.addEventListener('click', (e) => {
-        if (!window.knitz.agentShowTopMenu) return;
+        if (!window.knitz.agentShowTopMenu || !getAgentWorkspaceVisibility().isDirectMode) return;
         e.preventDefault();
         if (agentTopPermMenuEl) agentTopPermMenuEl.open = false;
         agentTopSettingsMenuEl.open = false;
@@ -5317,6 +5550,20 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       });
     }
   }
+  document.addEventListener('click', (e) => {
+    if (agentTopPermMenuEl && agentTopPermMenuEl.open && !agentTopPermMenuEl.contains(e.target)) {
+      agentTopPermMenuEl.open = false;
+    }
+    if (agentTopSettingsMenuEl && agentTopSettingsMenuEl.open && !agentTopSettingsMenuEl.contains(e.target)) {
+      agentTopSettingsMenuEl.open = false;
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (agentTopPermMenuEl && agentTopPermMenuEl.open) agentTopPermMenuEl.open = false;
+      if (agentTopSettingsMenuEl && agentTopSettingsMenuEl.open) agentTopSettingsMenuEl.open = false;
+    }
+  });
   btnAgentTopToggle.addEventListener('click', async () => {
     const nextEnabled = !(agentState && agentState.directAgentEnabled !== false);
     try {
@@ -5489,7 +5736,17 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     if (rmDirEl) {
       e.stopPropagation();
       closeAgentRowMenus();
-      agentState = await window.knitz.agentRemoveRecentDir(rmDirEl.dataset.agentRemoveDir);
+      const targetDir = rmDirEl.dataset.agentRemoveDir;
+      const folderName = targetDir ? targetDir.split(/[\\/]/).filter(Boolean).pop() || targetDir : 'this folder';
+      const ok = await confirmModal({
+        title: 'Remove folder from list?',
+        subtitle: folderName,
+        message: `Remove "${folderName}" from your Agent folders list? Your files on disk will not be deleted.`,
+        confirmLabel: 'Remove',
+        danger: true
+      });
+      if (!ok) return;
+      agentState = await window.knitz.agentRemoveRecentDir(targetDir);
       renderAgentUi();
       return;
     }
@@ -5547,7 +5804,14 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
         await window.knitz.selectProject({ projectId, startNewChat: false });
         openProjectInspectorModal();
       } else if (actionBtn.dataset.projAction === 'delete') {
-        if (window.confirm(`Delete the project "${proj ? proj.name : ''}"?\n\nIts saved work will be removed. This can't be undone.`)) {
+        const ok = await confirmModal({
+          title: 'Delete project?',
+          subtitle: proj ? proj.name : '',
+          message: `Delete the project "${proj ? proj.name : ''}"?\n\nIts saved files, scripts, and handoff history will be permanently removed. This cannot be undone.`,
+          confirmLabel: 'Delete project',
+          danger: true
+        });
+        if (ok) {
           await window.knitz.deleteProject(projectId);
           showToast('Project deleted', 'info');
         }
@@ -6031,7 +6295,17 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
 
     const rmBtn = e.target.closest('[data-remove-artifact]');
     if (rmBtn) {
-      await window.knitz.removeContextArtifact($('inspect-context-id').value, rmBtn.dataset.removeArtifact);
+      const key = rmBtn.dataset.removeArtifact;
+      const art = (snapshot.context.activeContext.artifacts || []).find((a) => a.key === key);
+      const ok = await confirmModal({
+        title: 'Remove saved file?',
+        subtitle: (art && art.filename) || key,
+        message: `Remove "${(art && art.filename) || key}" from this project? This cannot be undone.`,
+        confirmLabel: 'Remove',
+        danger: true
+      });
+      if (!ok) return;
+      await window.knitz.removeContextArtifact($('inspect-context-id').value, key);
       await refreshInspectorHandoffPreview({ forceOverwrite: !handoffTextareaDirty });
       showToast('Removed file', 'info');
     }
@@ -6125,7 +6399,17 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
 
     const rmBtn = e.target.closest('[data-remove-script]');
     if (rmBtn) {
-      await window.knitz.removeContextScript($('inspect-context-id').value, rmBtn.dataset.removeScript);
+      const id = rmBtn.dataset.removeScript;
+      const tc = (snapshot.context.activeContext.toolCalls || []).find((t) => t.id === id);
+      const ok = await confirmModal({
+        title: 'Remove script?',
+        subtitle: (tc && (tc.title || tc.toolName)) || 'Script',
+        message: 'Remove this saved script from the project? This cannot be undone.',
+        confirmLabel: 'Remove',
+        danger: true
+      });
+      if (!ok) return;
+      await window.knitz.removeContextScript($('inspect-context-id').value, id);
       await refreshInspectorHandoffPreview({ forceOverwrite: !handoffTextareaDirty });
       showToast('Removed script', 'info');
     }
@@ -6164,7 +6448,17 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
 
     const rmAssetBtn = e.target.closest('[data-remove-asset]');
     if (rmAssetBtn) {
-      await window.knitz.removeContextAsset($('inspect-context-id').value, rmAssetBtn.dataset.removeAsset);
+      const assetId = rmAssetBtn.dataset.removeAsset;
+      const asset = (snapshot.context.activeContext.assets || []).find((a) => a.id === assetId);
+      const ok = await confirmModal({
+        title: 'Remove uploaded file?',
+        subtitle: (asset && asset.filename) || 'Upload',
+        message: `Remove "${(asset && asset.filename) || 'this file'}" from the project? This cannot be undone.`,
+        confirmLabel: 'Remove',
+        danger: true
+      });
+      if (!ok) return;
+      await window.knitz.removeContextAsset($('inspect-context-id').value, assetId);
       await refreshInspectorHandoffPreview({ forceOverwrite: !handoffTextareaDirty });
       showToast('Removed file', 'info');
       return;
@@ -6182,6 +6476,13 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
 
     const rmTurnBtn = e.target.closest('[data-remove-turn]');
     if (rmTurnBtn) {
+      const ok = await confirmModal({
+        title: 'Remove message?',
+        message: 'Remove this recorded message from the project history? This cannot be undone.',
+        confirmLabel: 'Remove',
+        danger: true
+      });
+      if (!ok) return;
       await window.knitz.removeContextTurn($('inspect-context-id').value, rmTurnBtn.dataset.removeTurn);
       await refreshInspectorHandoffPreview({ forceOverwrite: !handoffTextareaDirty });
       showToast('Removed message from history', 'info');
@@ -6190,7 +6491,13 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
 
     const clearTurnsBtn = e.target.closest('[data-clear-turns]');
     if (clearTurnsBtn) {
-      if (window.confirm('Clear all recorded messages from this project\'s conversation history? (Saved files, scripts, and uploads will be kept.)')) {
+      const ok = await confirmModal({
+        title: 'Clear conversation history?',
+        message: 'Clear all recorded messages from this project\'s conversation history?\n\nSaved files, scripts, and uploads will be kept.',
+        confirmLabel: 'Clear history',
+        danger: true
+      });
+      if (ok) {
         await window.knitz.removeContextTurn($('inspect-context-id').value, '__all__');
         await refreshInspectorHandoffPreview({ forceOverwrite: !handoffTextareaDirty });
         showToast('Cleared conversation history', 'info');
@@ -6247,6 +6554,13 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
   });
 
   $('btn-reset-handoff-prompt').addEventListener('click', async () => {
+    const ok = await confirmModal({
+      title: 'Reset handoff prompt?',
+      message: 'Discard your manual edits and regenerate the handoff prompt automatically from project files and history?',
+      confirmLabel: 'Reset to auto',
+      danger: true
+    });
+    if (!ok) return;
     await window.knitz.saveContextHandoffPrompt($('inspect-context-id').value, null);
     handoffTextareaDirty = false;
     await refreshInspectorHandoffPreview({ forceOverwrite: true });
@@ -6610,6 +6924,70 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     openModal('modal-dom-report');
   }
 
+  const UNIFIED_STYLE_LABELS = {
+    'knitz-default': 'Default',
+    academic: 'Academic',
+    researcher: 'Researcher',
+    jolly: 'Jolly',
+    custom: 'Custom',
+    concise: 'Concise',
+    natural: 'Natural',
+    technical: 'Technical',
+    off: 'Off'
+  };
+
+  function syncUnifiedSendButton() {
+    const sendBtn = $('btn-unified-send');
+    const inputEl = $('unified-prompt-input');
+    if (!sendBtn || !inputEl) return;
+    const hasPayload = Boolean(inputEl.value.trim() || unifiedAttachments.length > 0);
+    sendBtn.classList.toggle('is-ready', hasPayload);
+    sendBtn.disabled = !hasPayload;
+  }
+
+  function resizeUnifiedPromptInput() {
+    const inputEl = $('unified-prompt-input');
+    if (!inputEl) return;
+    inputEl.style.height = 'auto';
+    inputEl.style.height = `${Math.min(160, Math.max(28, inputEl.scrollHeight))}px`;
+  }
+
+  async function addUnifiedFilesFromBrowserFiles(fileList) {
+    const MAX_FILE_BYTES = 12 * 1024 * 1024;
+    const files = [...(fileList || [])];
+    if (files.length === 0) return;
+    const added = [];
+    for (const file of files) {
+      if (unifiedAttachments.length + added.length >= 6) {
+        showToast('You can attach up to 6 files per message.', 'warning');
+        break;
+      }
+      if (file.size > MAX_FILE_BYTES) {
+        showToast(`${file.name || 'File'} exceeds the 12 MB attachment limit.`, 'warning');
+        continue;
+      }
+      const dataUrl = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(file);
+      });
+      const comma = dataUrl.indexOf(',');
+      if (comma < 0) continue;
+      const dataB64 = dataUrl.slice(comma + 1);
+      if (!dataB64) continue;
+      const mimeType = file.type || 'application/octet-stream';
+      const fallbackExt = mimeType.startsWith('image/') ? `.${mimeType.split('/')[1].replace(/[^a-z0-9]/gi, '') || 'png'}` : '.bin';
+      const filename = file.name && file.name.trim() ? file.name.trim() : `pasted-${Date.now()}${fallbackExt}`;
+      added.push({ filename, mimeType, dataB64, byteLength: file.size });
+    }
+    if (added.length > 0) {
+      unifiedAttachments = [...unifiedAttachments, ...added].slice(0, 6);
+      renderUnifiedAttachmentTray();
+      syncUnifiedSendButton();
+    }
+  }
+
   function renderUnifiedAttachmentTray() {
     const trayEl = $('unified-attachment-tray');
     const listEl = $('unified-attachment-list');
@@ -6618,14 +6996,82 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     trayEl.classList.toggle('hidden', !hasFiles);
     if (!hasFiles) {
       setHtml(listEl, '');
+      syncUnifiedSendButton();
       return;
     }
-    setHtml(listEl, unifiedAttachments.map((att, idx) => `
-      <span class="sso-pill">
-        <span>${escapeHtml(att.filename)}</span>
-        <button type="button" class="unified-chat-del-btn" data-remove-unified-att="${idx}" aria-label="Remove ${escapeHtml(att.filename)}">×</button>
-      </span>
-    `).join(''));
+    setHtml(listEl, unifiedAttachments.map((att, idx) => {
+      const isImage = Boolean(att.mimeType && String(att.mimeType).startsWith('image/') && att.dataB64);
+      if (isImage) {
+        const src = `data:${att.mimeType};base64,${att.dataB64}`;
+        return `
+          <div class="agent-attachment-thumb" title="${escapeHtml(att.filename)}">
+            <div class="agent-attachment-preview">
+              <img src="${escapeHtml(src)}" alt="${escapeHtml(att.filename)}" />
+            </div>
+            <button type="button" class="agent-attachment-thumb-remove" data-remove-unified-att="${idx}" aria-label="Remove ${escapeHtml(att.filename)}" title="Remove">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+            </button>
+          </div>`;
+      }
+      const sizeStr = att.byteLength ? ` (${formatBytesShort(att.byteLength)})` : '';
+      return `
+        <div class="agent-attachment-pill" title="${escapeHtml(att.filename + sizeStr)}">
+          <span class="agent-attachment-pill-open">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke="currentColor" stroke-width="1.8"/><polyline points="14 2 14 8 20 8" stroke="currentColor" stroke-width="1.8"/></svg>
+            <span class="agent-attachment-name">${escapeHtml(att.filename)}</span>
+          </span>
+          <button type="button" class="agent-attachment-remove" data-remove-unified-att="${idx}" aria-label="Remove ${escapeHtml(att.filename)}" title="Remove">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          </button>
+        </div>`;
+    }).join(''));
+    syncUnifiedSendButton();
+  }
+
+  function renderUnifiedComposerControls() {
+    const styleMenu = $('unified-style-menu');
+    const styleLabel = $('unified-style-label');
+    if (styleMenu && styleLabel && snapshot && snapshot.preferences) {
+      const preset = snapshot.preferences.writingStylePreset || 'knitz-default';
+      const nice = UNIFIED_STYLE_LABELS[preset] || 'Default';
+      styleLabel.textContent = `Style: ${nice}`;
+      const summary = styleMenu.querySelector('summary');
+      if (summary) summary.classList.toggle('is-active', preset !== 'knitz-default' && preset !== 'off');
+      styleMenu.querySelectorAll('[data-unified-style]').forEach((btn) => {
+        btn.setAttribute('aria-checked', String(btn.dataset.unifiedStyle === preset));
+      });
+    }
+
+    const projMenu = $('unified-project-menu');
+    const projLabel = $('unified-project-label');
+    const projPop = $('unified-project-pop');
+    if (projMenu && projLabel && projPop && snapshot) {
+      const ctxSnap = snapshot.context || {};
+      const isProject = Boolean(ctxSnap.activeMode === 'project' && ctxSnap.activeContext);
+      const activeId = isProject ? ctxSnap.activeProjectId : '';
+      const projects = Array.isArray(ctxSnap.projects) ? ctxSnap.projects : [];
+      projLabel.textContent = isProject ? `Project: ${ctxSnap.activeContext.name}` : 'Project: None';
+      const summary = projMenu.querySelector('summary');
+      if (summary) summary.classList.toggle('is-active', isProject);
+      const items = [
+        `<button type="button" role="menuitemradio" data-unified-project="" aria-checked="${String(!isProject)}">
+          <span class="unified-pop-title">None</span>
+          <span class="unified-pop-desc">Fresh chat without project files</span>
+        </button>`,
+        ...projects.map((p) => `
+          <button type="button" role="menuitemradio" data-unified-project="${escapeHtml(p.id)}" aria-checked="${String(p.id === activeId)}">
+            <span class="unified-pop-title">${escapeHtml(p.name)}</span>
+            <span class="unified-pop-desc">${escapeHtml(p.objective || `${plural(p.artifactCount || 0, 'file')} · ${plural(p.turnCount || 0, 'message')}`)}</span>
+          </button>`),
+        '<div class="unified-pop-sep" role="separator"></div>',
+        `<button type="button" role="menuitem" data-unified-project="__new__">
+          <span class="unified-pop-title">+ New project</span>
+          <span class="unified-pop-desc">Save files and context across AIs</span>
+        </button>`
+      ];
+      setHtml(projPop, items.join(''));
+    }
+    syncUnifiedSendButton();
   }
 
   function renderUnifiedArtifactDrawer() {
@@ -6735,6 +7181,73 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
   }
 
   let unifiedHistorySearchQuery = '';
+  const HISTORY_FLAVOR_DELAY_MS = 550;
+  let historyFlavorTimer = null;
+  let historyFlavorRowEl = null;
+
+  function hideHistoryFlavorTooltip() {
+    if (historyFlavorTimer) {
+      clearTimeout(historyFlavorTimer);
+      historyFlavorTimer = null;
+    }
+    historyFlavorRowEl = null;
+    const tip = $('history-flavor-tooltip');
+    if (tip) {
+      tip.classList.add('hidden');
+      tip.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  function showHistoryFlavorTooltipForRow(rowEl) {
+    const tip = $('history-flavor-tooltip');
+    if (!tip || !rowEl || !rowEl.isConnected || activeSidebarTab !== 'history') return;
+    const chatId = rowEl.dataset.historySelect;
+    const chats = (unifiedState && Array.isArray(unifiedState.chats)) ? unifiedState.chats : [];
+    const entry = chats.find((c) => c.id === chatId);
+    if (!entry) return;
+
+    const modeName = entry.modelMode === 'knitz-v1'
+      ? 'Knitz-V1'
+      : ((snapshot && snapshot.providers[entry.modelMode] && snapshot.providers[entry.modelMode].name) || entry.modelMode || 'Unified');
+    const msgCount = Number(entry.messageCount) || 0;
+    const when = formatRelativeHistoryTime(entry.updatedAt);
+    const metaParts = [modeName, `${msgCount} message${msgCount === 1 ? '' : 's'}`];
+    if (entry.memoryIsCustom) metaParts.push('Edited memory');
+    if (when) metaParts.push(when);
+
+    const summaryText = entry.memorySummary && entry.memorySummary.trim()
+      ? entry.memorySummary.trim()
+      : (msgCount === 0
+        ? 'Fresh conversation — no messages sent yet.'
+        : 'No compacted summary yet — open this conversation to continue where you left off.');
+
+    $('history-flavor-title').textContent = entry.title || 'New chat';
+    $('history-flavor-meta').textContent = metaParts.join(' · ');
+    const bodyEl = $('history-flavor-body');
+    bodyEl.textContent = summaryText;
+    bodyEl.classList.toggle('is-empty', !(entry.memorySummary && entry.memorySummary.trim()));
+
+    // Measure & position safely inside sidebar bounds so Electron's WebContentsView never clips it
+    tip.style.visibility = 'hidden';
+    tip.classList.remove('hidden');
+    tip.setAttribute('aria-hidden', 'false');
+
+    const rowRect = rowEl.getBoundingClientRect();
+    const sidebarRect = sidebarEl ? sidebarEl.getBoundingClientRect() : { left: 0, right: 312 };
+    const drawerLeft = Math.max(8, sidebarRect.left + 58);
+    const maxTipWidth = Math.max(180, Math.min(252, sidebarRect.right - drawerLeft - 10));
+    tip.style.width = `${Math.round(maxTipWidth)}px`;
+
+    const tipRect = tip.getBoundingClientRect();
+    let top = rowRect.bottom + 6;
+    if (top + tipRect.height > window.innerHeight - 12) {
+      top = Math.max(10, rowRect.top - tipRect.height - 6);
+    }
+    const left = Math.min(drawerLeft, Math.max(8, sidebarRect.right - tipRect.width - 8));
+    tip.style.left = `${Math.round(left)}px`;
+    tip.style.top = `${Math.round(top)}px`;
+    tip.style.visibility = 'visible';
+  }
 
   function formatRelativeHistoryTime(ts) {
     const n = Number(ts) || 0;
@@ -6743,6 +7256,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     if (diffSec < 45) return 'Just now';
     if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
     if (diffSec < 86_400) return `${Math.floor(diffSec / 3600)}h ago`;
+    if (diffSec < 172_800) return 'yesterday';
     const d = new Date(n);
     return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   }
@@ -6769,7 +7283,25 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     openModal('modal-chat-memory');
   }
 
+  function renderUnifiedChatSidebarList() {
+    if (!unifiedChatSidebarListEl) return;
+    const chats = (unifiedState && Array.isArray(unifiedState.chats)) ? unifiedState.chats : [];
+    if (chats.length === 0) {
+      setHtml(unifiedChatSidebarListEl, '<div class="projects-empty-hint">Your chats will appear here.</div>');
+      return;
+    }
+    setHtml(unifiedChatSidebarListEl, chats.map((c) => {
+      const isAct = unifiedState && c.id === unifiedState.activeChatId;
+      const title = c.title || 'New chat';
+      return `
+        <button type="button" class="chat-simple-row ${isAct ? 'active' : ''}" data-chat-tab-select="${escapeHtml(c.id)}" title="${escapeHtml(title)}">
+          <span class="chat-simple-row-title">${escapeHtml(title)}</span>
+        </button>`;
+    }).join(''));
+  }
+
   function renderUnifiedHistoryTab() {
+    renderUnifiedChatSidebarList();
     const listEl = $('unified-history-list');
     const memBoxEl = $('history-active-memory-box');
     const topMemBtn = $('btn-top-unified-memory');
@@ -6830,38 +7362,24 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
 
     setHtml(listEl, filtered.map((c) => {
       const isAct = unifiedState && c.id === unifiedState.activeChatId;
-      const modeBadge = c.modelMode === 'knitz-v1'
-        ? 'Knitz-V1'
-        : ((snapshot && snapshot.providers[c.modelMode] && snapshot.providers[c.modelMode].name) || c.modelMode);
-      const msgCount = Number(c.messageCount) || 0;
       const when = formatRelativeHistoryTime(c.updatedAt);
-      const memSnippet = c.memorySummary
-        ? c.memorySummary.replace(/\s+/g, ' ').trim()
-        : (msgCount === 0 ? 'Fresh chat — no messages yet' : 'No compacted memory');
       return `
-        <div class="unified-history-card ${isAct ? 'active' : ''}" data-history-select="${escapeHtml(c.id)}">
-          <div class="unified-history-top">
-            <span class="unified-history-title" title="${escapeHtml(c.title || 'New chat')}">${escapeHtml(c.title || 'New chat')}</span>
-            <div class="unified-history-actions">
-              <button type="button" class="unified-history-icon-btn" data-history-memory="${escapeHtml(c.id)}" title="View or edit this conversation's independent memory" aria-label="Conversation memory">
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-              </button>
-              <button type="button" class="unified-history-icon-btn" data-history-rename="${escapeHtml(c.id)}" title="Rename conversation" aria-label="Rename conversation">
-                <svg viewBox="0 0 24 24" width="12.5" height="12.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-              </button>
-              <button type="button" class="unified-history-icon-btn danger" data-history-delete="${escapeHtml(c.id)}" title="Delete conversation" aria-label="Delete conversation">
-                <svg viewBox="0 0 24 24" width="12.5" height="12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-              </button>
-            </div>
+        <div class="history-list-row ${isAct ? 'active' : ''}" data-history-select="${escapeHtml(c.id)}" tabindex="0" role="button">
+          <div class="history-row-main">
+            <span class="history-row-title">${escapeHtml(c.title || 'New chat')}</span>
+            ${when ? `<span class="history-row-time mono-num">${escapeHtml(when)}</span>` : ''}
           </div>
-          <div class="unified-history-meta">
-            <span>${escapeHtml(modeBadge)}</span>
-            <span>·</span>
-            <span>${msgCount} msg${msgCount === 1 ? '' : 's'}</span>
-            ${c.memoryIsCustom ? '<span>·</span><span>Edited memory</span>' : ''}
-            ${when ? `<span>·</span><span>${escapeHtml(when)}</span>` : ''}
+          <div class="history-row-actions">
+            <button type="button" class="unified-history-icon-btn" data-history-memory="${escapeHtml(c.id)}" title="View or edit memory" aria-label="Conversation memory">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            </button>
+            <button type="button" class="unified-history-icon-btn" data-history-rename="${escapeHtml(c.id)}" title="Rename conversation" aria-label="Rename conversation">
+              <svg viewBox="0 0 24 24" width="12.5" height="12.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </button>
+            <button type="button" class="unified-history-icon-btn danger" data-history-delete="${escapeHtml(c.id)}" title="Delete conversation" aria-label="Delete conversation">
+              <svg viewBox="0 0 24 24" width="12.5" height="12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
           </div>
-          <div class="unified-history-mem-snippet ${c.memorySummary ? '' : 'is-empty'}">${escapeHtml(memSnippet)}</div>
         </div>`;
     }).join(''));
   }
@@ -6890,7 +7408,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       routePillEl.textContent = route
         ? `Knitz-V1 · Next: ${route.providerName} (${route.accountLabel})`
         : 'Knitz-V1 · Claude → Gemini → ChatGPT';
-      promptInputEl.placeholder = 'Message Knitz-V1 (auto-routes Claude → Gemini → ChatGPT)…';
+      promptInputEl.placeholder = 'Message Knitz V1…';
     } else {
       const pName = (snapshot && snapshot.providers[selectedModel] && snapshot.providers[selectedModel].name) || selectedModel;
       const standaloneTag = STANDALONE_MODEL_IDS.includes(selectedModel) ? ' · Standalone' : '';
@@ -6983,23 +7501,86 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
         </div>`;
     }).join(''));
 
-    // Messages feed
+    // Messages feed & centered fresh-chat home layout
     const msgs = (activeChat && Array.isArray(activeChat.messages)) ? activeChat.messages : [];
+    const isFreshChat = msgs.length === 0 && !live;
+    const unifiedWorkspaceEl = $('unified-workspace');
+    if (unifiedWorkspaceEl) {
+      unifiedWorkspaceEl.classList.toggle('is-fresh-chat', isFreshChat);
+    }
 
-    if (msgs.length === 0 && !live) {
-      const titleText = selectedModel === 'knitz-v1'
-        ? 'Knitz-V1 Unified Chat'
-        : `${(snapshot && snapshot.providers[selectedModel] && snapshot.providers[selectedModel].name) || 'Unified'} Chat`;
-      const subText = selectedModel === 'knitz-v1'
-        ? 'One clean interface across your signed-in accounts. Automatically flows from Claude → Gemini → ChatGPT with your full conversation and artifacts whenever an account runs out of messages.'
-        : 'Standalone model mode — your prompts route in the background without leaving Knitz, completely separate from the Knitz-V1 rotation pool.';
-      setHtml(feedEl, `
-        <div class="unified-empty-hero">
-          <h3>${escapeHtml(titleText)}</h3>
-          <p>${escapeHtml(subText)}</p>
-          ${selectedModel === 'knitz-v1' ? '<div class="unified-pool-steps"><span>1. Claude</span><span>→</span><span>2. Gemini</span><span>→</span><span>3. ChatGPT</span></div>' : ''}
-        </div>
-      `);
+    const hintEl = $('unified-composer-hint');
+    if (hintEl) {
+      if (busy) {
+        hintEl.textContent = liveStatus;
+        hintEl.classList.remove('hidden');
+      } else if (!route) {
+        hintEl.textContent = 'Sign in to an account to start';
+        hintEl.classList.remove('hidden');
+      } else {
+        hintEl.textContent = `Ready · ${route.providerName}`;
+        hintEl.classList.toggle('hidden', isFreshChat);
+      }
+    }
+
+    if (isFreshChat) {
+      setHtml(feedEl, '');
+      const heroLogoEl = $('unified-fresh-logo');
+      const heroTitleEl = $('unified-fresh-title');
+      if (heroLogoEl && heroTitleEl) {
+        if (selectedModel === 'knitz-v1') {
+          setHtml(heroLogoEl, '<img src="../../icon.png" alt="" width="28" height="28" draggable="false" decoding="async" />');
+          heroLogoEl.style.removeProperty('--fresh-logo-color');
+          heroTitleEl.textContent = 'Knitz V1';
+        } else {
+          const prov = snapshot && snapshot.providers[selectedModel];
+          setHtml(heroLogoEl, PROVIDER_SVGS[selectedModel] || '<img src="../../icon.png" alt="" width="28" height="28" draggable="false" decoding="async" />');
+          heroLogoEl.style.setProperty('--fresh-logo-color', (prov && prov.color) || '#60a5fa');
+          heroTitleEl.textContent = (prov && prov.name) || selectedModel;
+        }
+      }
+
+      const poolStripEl = $('unified-pool-strip');
+      if (poolStripEl && snapshot) {
+        const poolPids = selectedModel === 'knitz-v1' ? KNITZ_V1_POOL_IDS : [selectedModel];
+        setHtml(poolStripEl, poolPids.map((pid) => {
+          const prov = snapshot.providers[pid];
+          if (!prov) return '';
+          const sum = summarizeProvider(pid);
+          const dotCls = sum.signedIn === 0 ? '' : (sum.ready === 0 ? 'none' : 'ready');
+          const label = prov.shortName || prov.name;
+          const tip = sum.signedIn === 0
+            ? `${prov.name}: no signed-in accounts yet (click to manage accounts)`
+            : `${prov.name}: ${sum.ready} of ${sum.signedIn} accounts ready`;
+          return `
+            <button type="button" class="unified-pool-item" data-unified-pool-provider="${escapeHtml(pid)}" title="${escapeHtml(tip)}">
+              <span class="unified-pool-dot ${dotCls}" aria-hidden="true"></span>
+              <span>${escapeHtml(label)}</span>
+              <span class="unified-pool-count mono-num">${sum.ready}</span>
+            </button>`;
+        }).join(''));
+      }
+
+      const recentSectionEl = $('unified-recent-section');
+      const recentListEl = $('unified-recent-list');
+      if (recentSectionEl && recentListEl) {
+        const recentChats = chats
+          .filter((c) => c.id !== unifiedState.activeChatId && (Number(c.messageCount) || 0) > 0)
+          .slice(0, 5);
+        recentSectionEl.classList.toggle('hidden', recentChats.length === 0);
+        setHtml(recentListEl, recentChats.map((c) => {
+          const provId = c.activeProvider || (c.modelMode !== 'knitz-v1' ? c.modelMode : '');
+          const provObj = provId && snapshot && snapshot.providers[provId];
+          const provLabel = provObj ? (provObj.shortName || provObj.name) : 'Knitz V1';
+          const when = formatRelativeHistoryTime(c.updatedAt);
+          const meta = when ? `${provLabel} · ${when}` : provLabel;
+          return `
+            <button type="button" class="unified-recent-row" data-unified-recent-select="${escapeHtml(c.id)}">
+              <span class="unified-recent-title">${escapeHtml(c.title || 'New chat')}</span>
+              <span class="unified-recent-meta">${escapeHtml(meta)}</span>
+            </button>`;
+        }).join(''));
+      }
     } else {
       const cardsHtml = msgs.map((m) => {
         if (m.role === 'user') {
@@ -7104,6 +7685,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
 
     syncUnifiedElapsedTicker(live);
     renderUnifiedAttachmentTray();
+    renderUnifiedComposerControls();
     renderUnifiedArtifactDrawer();
     renderUnifiedHistoryTab();
     renderProviders();
@@ -7124,6 +7706,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
 
     const outgoingAttachments = unifiedAttachments.slice();
     inputEl.value = '';
+    resizeUnifiedPromptInput();
     unifiedAttachments = [];
     unifiedStreamingDelta = null;
     renderUnifiedAttachmentTray();
@@ -7142,10 +7725,172 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
   }
 
   $('btn-unified-send').addEventListener('click', submitUnifiedPromptNow);
+  $('unified-prompt-input').addEventListener('input', () => {
+    resizeUnifiedPromptInput();
+    syncUnifiedSendButton();
+  });
   $('unified-prompt-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       submitUnifiedPromptNow();
+    }
+  });
+  $('unified-prompt-input').addEventListener('paste', async (e) => {
+    const items = e.clipboardData && e.clipboardData.items ? [...e.clipboardData.items] : [];
+    const pastedFiles = items
+      .filter((item) => item.kind === 'file')
+      .map((item) => item.getAsFile())
+      .filter(Boolean);
+    if (pastedFiles.length === 0) return;
+    e.preventDefault();
+    await addUnifiedFilesFromBrowserFiles(pastedFiles);
+  });
+
+  // Drag & drop attachments onto Unified Chat composer
+  const unifiedComposerBoxEl = $('unified-composer-box');
+  if (unifiedComposerBoxEl) {
+    let unifiedDragDepth = 0;
+    unifiedComposerBoxEl.addEventListener('dragenter', (e) => {
+      if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+      e.preventDefault();
+      unifiedDragDepth++;
+      unifiedComposerBoxEl.classList.add('is-dragover');
+    });
+    unifiedComposerBoxEl.addEventListener('dragover', (e) => {
+      if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+      e.preventDefault();
+    });
+    unifiedComposerBoxEl.addEventListener('dragleave', () => {
+      unifiedDragDepth = Math.max(0, unifiedDragDepth - 1);
+      if (unifiedDragDepth === 0) unifiedComposerBoxEl.classList.remove('is-dragover');
+    });
+    unifiedComposerBoxEl.addEventListener('drop', async (e) => {
+      unifiedDragDepth = 0;
+      unifiedComposerBoxEl.classList.remove('is-dragover');
+      const files = e.dataTransfer && e.dataTransfer.files ? [...e.dataTransfer.files] : [];
+      if (files.length === 0) return;
+      e.preventDefault();
+      await addUnifiedFilesFromBrowserFiles(files);
+    });
+  }
+
+  // Writing Style selector inside Unified Chat composer
+  const unifiedStyleMenuEl = $('unified-style-menu');
+  if (unifiedStyleMenuEl) {
+    unifiedStyleMenuEl.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-unified-style]');
+      if (!btn) return;
+      const preset = btn.dataset.unifiedStyle;
+      unifiedStyleMenuEl.open = false;
+      if (preset === 'custom') {
+        const curCustom = (snapshot && snapshot.preferences && snapshot.preferences.writingStyleCustom) || '';
+        const customText = await promptModal({
+          title: 'Custom writing style',
+          subtitle: 'Describe the tone, voice, or formatting rules you want every AI to follow.',
+          label: 'Style instructions',
+          initialValue: curCustom,
+          placeholder: 'For example: Concise bullet points, British English, no jargon',
+          confirmLabel: 'Apply style'
+        });
+        if (customText === null) return;
+        const trimmed = customText.trim();
+        await window.knitz.updatePreferences({
+          writingStylePreset: trimmed ? 'custom' : 'knitz-default',
+          writingStyleCustom: trimmed
+        });
+        if (snapshot && snapshot.preferences) {
+          snapshot.preferences.writingStylePreset = trimmed ? 'custom' : 'knitz-default';
+          snapshot.preferences.writingStyleCustom = trimmed;
+        }
+        renderUnifiedComposerControls();
+        showToast(trimmed ? 'Custom writing style applied' : 'Reverted to Default writing style', 'success');
+        return;
+      }
+      await window.knitz.updatePreferences({ writingStylePreset: preset });
+      if (snapshot && snapshot.preferences) {
+        snapshot.preferences.writingStylePreset = preset;
+      }
+      renderUnifiedComposerControls();
+      showToast(`Writing style: ${UNIFIED_STYLE_LABELS[preset] || preset}`, 'success');
+    });
+  }
+
+  // Project selector inside Unified Chat composer
+  const unifiedProjectMenuEl = $('unified-project-menu');
+  if (unifiedProjectMenuEl) {
+    unifiedProjectMenuEl.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-unified-project]');
+      if (!btn) return;
+      const pid = btn.dataset.unifiedProject;
+      unifiedProjectMenuEl.open = false;
+      if (pid === '__new__') {
+        openNewProjectModal();
+        return;
+      }
+      if (!pid) {
+        await window.knitz.startEphemeralSession({ resetEphemeral: false, startNewChat: false });
+        showToast('Project unlinked', 'info');
+        return;
+      }
+      const res = await window.knitz.selectProject({ projectId: pid, startNewChat: false });
+      if (res && res.project) {
+        showToast(`Linked project "${res.project.name}"`, 'success');
+      }
+    });
+  }
+
+  // Fresh home interactions: Quick Starters, Pool Status Strip & Recent Chats
+  const unifiedFreshBelowEl = $('unified-fresh-below');
+  if (unifiedFreshBelowEl) {
+    unifiedFreshBelowEl.addEventListener('click', async (e) => {
+      const starterBtn = e.target.closest('[data-unified-starter]');
+      if (starterBtn) {
+        const inputEl = $('unified-prompt-input');
+        if (inputEl) {
+          inputEl.value = starterBtn.dataset.unifiedStarter || '';
+          resizeUnifiedPromptInput();
+          syncUnifiedSendButton();
+          inputEl.focus();
+          try { inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length); } catch (_) {}
+        }
+        return;
+      }
+      const poolBtn = e.target.closest('[data-unified-pool-provider]');
+      if (poolBtn) {
+        const pid = poolBtn.dataset.unifiedPoolProvider;
+        if (pid && snapshot && PROVIDER_IDS.includes(pid)) {
+          snapshot.activeProvider = pid;
+          window.knitz.selectProvider(pid);
+        }
+        expandSidebarIfCollapsed();
+        setSidebarTab('accounts');
+        renderAll();
+        return;
+      }
+      const recentBtn = e.target.closest('[data-unified-recent-select]');
+      if (recentBtn && window.knitz.unifiedSelectChat) {
+        const st = await window.knitz.unifiedSelectChat(recentBtn.dataset.unifiedRecentSelect);
+        if (st) {
+          unifiedState = st;
+          unifiedStreamingDelta = null;
+          renderUnifiedChatUi();
+        }
+      }
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    if (unifiedStyleMenuEl && unifiedStyleMenuEl.open && !unifiedStyleMenuEl.contains(e.target)) {
+      unifiedStyleMenuEl.open = false;
+    }
+    if (unifiedProjectMenuEl && unifiedProjectMenuEl.open && !unifiedProjectMenuEl.contains(e.target)) {
+      unifiedProjectMenuEl.open = false;
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (unifiedStyleMenuEl && unifiedStyleMenuEl.open) unifiedStyleMenuEl.open = false;
+      if (unifiedProjectMenuEl && unifiedProjectMenuEl.open) unifiedProjectMenuEl.open = false;
     }
   });
   $('btn-unified-stop').addEventListener('click', async () => {
@@ -7184,15 +7929,32 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       renderUnifiedAttachmentTray();
     }
   });
+  async function confirmDeleteUnifiedChat(chatId) {
+    if (!chatId || !window.knitz.unifiedDeleteChat) return;
+    const chats = (unifiedState && Array.isArray(unifiedState.chats)) ? unifiedState.chats : [];
+    const target = chats.find((c) => c.id === chatId);
+    const title = (target && target.title) || 'this conversation';
+    const ok = await confirmModal({
+      title: 'Delete conversation?',
+      subtitle: title,
+      message: `Delete "${title}" and its independent memory? This cannot be undone.`,
+      confirmLabel: 'Delete',
+      danger: true
+    });
+    if (!ok) return;
+    const st = await window.knitz.unifiedDeleteChat(chatId);
+    if (st) {
+      unifiedState = st;
+      renderUnifiedChatUi();
+    }
+  }
+
   $('unified-chat-list').addEventListener('click', async (e) => {
     const delBtn = e.target.closest('[data-delete-unified-chat]');
     if (delBtn && window.knitz.unifiedDeleteChat) {
       e.stopPropagation();
-      const st = await window.knitz.unifiedDeleteChat(delBtn.dataset.deleteUnifiedChat);
-      if (st) {
-        unifiedState = st;
-        renderUnifiedChatUi();
-      }
+      $('unified-chat-picker').open = false;
+      await confirmDeleteUnifiedChat(delBtn.dataset.deleteUnifiedChat);
       return;
     }
     const selBtn = e.target.closest('[data-select-unified-chat]');
@@ -7207,6 +7969,39 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     }
   });
 
+  // Dedicated Unified Chat tab: simple chat switcher & new chat button
+  if (unifiedChatSidebarListEl) {
+    unifiedChatSidebarListEl.addEventListener('click', async (e) => {
+      const row = e.target.closest('[data-chat-tab-select]');
+      if (!row || !window.knitz.unifiedSelectChat) return;
+      if (unifiedState && unifiedState.showWebViewFallback && window.knitz.unifiedSetWebViewFallback) {
+        await window.knitz.unifiedSetWebViewFallback(false);
+      }
+      const st = await window.knitz.unifiedSelectChat(row.dataset.chatTabSelect);
+      if (st) {
+        unifiedState = st;
+        unifiedStreamingDelta = null;
+        renderUnifiedChatUi();
+      }
+    });
+  }
+  const chatTabNewChatBtn = $('btn-chat-tab-new-chat');
+  if (chatTabNewChatBtn) {
+    chatTabNewChatBtn.addEventListener('click', async () => {
+      if (!window.knitz.unifiedNewChat) return;
+      if (unifiedState && unifiedState.showWebViewFallback && window.knitz.unifiedSetWebViewFallback) {
+        await window.knitz.unifiedSetWebViewFallback(false);
+      }
+      const st = await window.knitz.unifiedNewChat();
+      if (st) {
+        unifiedState = st;
+        unifiedStreamingDelta = null;
+        renderUnifiedChatUi();
+        $('unified-prompt-input').focus();
+      }
+    });
+  }
+
   $('btn-top-unified-memory').addEventListener('click', () => {
     openChatMemoryModal((unifiedState && unifiedState.activeChatId) || '');
   });
@@ -7216,9 +8011,67 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
   });
   $('unified-history-search').addEventListener('input', (e) => {
     unifiedHistorySearchQuery = e.target.value || '';
+    hideHistoryFlavorTooltip();
     renderUnifiedHistoryTab();
   });
+  $('btn-history-new-chat').addEventListener('click', async () => {
+    if (!window.knitz.unifiedNewChat) return;
+    if (unifiedState && unifiedState.showWebViewFallback && window.knitz.unifiedSetWebViewFallback) {
+      await window.knitz.unifiedSetWebViewFallback(false);
+    }
+    const st = await window.knitz.unifiedNewChat();
+    if (st) {
+      unifiedState = st;
+      unifiedStreamingDelta = null;
+      renderUnifiedChatUi();
+      $('unified-prompt-input').focus();
+    }
+  });
+
+  // Long-hover flavor text summary tooltip for History list items
+  const historyListNode = $('unified-history-list');
+  if (historyListNode) {
+    historyListNode.addEventListener('pointerover', (e) => {
+      if (e.target.closest('.history-row-actions')) {
+        hideHistoryFlavorTooltip();
+        return;
+      }
+      const row = e.target.closest('.history-list-row');
+      if (!row) return;
+      if (row === historyFlavorRowEl) return;
+      hideHistoryFlavorTooltip();
+      historyFlavorRowEl = row;
+      historyFlavorTimer = setTimeout(() => {
+        historyFlavorTimer = null;
+        if (historyFlavorRowEl === row) {
+          showHistoryFlavorTooltipForRow(row);
+        }
+      }, HISTORY_FLAVOR_DELAY_MS);
+    });
+    historyListNode.addEventListener('pointerleave', hideHistoryFlavorTooltip);
+    historyListNode.addEventListener('scroll', hideHistoryFlavorTooltip, { passive: true });
+    historyListNode.addEventListener('mousedown', hideHistoryFlavorTooltip);
+    historyListNode.addEventListener('keydown', async (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        const row = e.target.closest('.history-list-row');
+        if (row && e.target === row && window.knitz.unifiedSelectChat) {
+          e.preventDefault();
+          hideHistoryFlavorTooltip();
+          if (unifiedState && unifiedState.showWebViewFallback && window.knitz.unifiedSetWebViewFallback) {
+            await window.knitz.unifiedSetWebViewFallback(false);
+          }
+          const st = await window.knitz.unifiedSelectChat(row.dataset.historySelect);
+          if (st) {
+            unifiedState = st;
+            unifiedStreamingDelta = null;
+            renderUnifiedChatUi();
+          }
+        }
+      }
+    });
+  }
   $('unified-history-list').addEventListener('click', async (e) => {
+    hideHistoryFlavorTooltip();
     const memBtn = e.target.closest('[data-history-memory]');
     if (memBtn) {
       e.stopPropagation();
@@ -7232,7 +8085,13 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       const cur = (unifiedState && Array.isArray(unifiedState.chats))
         ? unifiedState.chats.find((c) => c.id === chatId)
         : null;
-      const nextTitle = window.prompt('Rename conversation:', (cur && cur.title) || '');
+      const nextTitle = await promptModal({
+        title: 'Rename conversation',
+        label: 'Conversation title',
+        initialValue: (cur && cur.title) || '',
+        placeholder: 'Enter a title',
+        confirmLabel: 'Save'
+      });
       if (nextTitle && nextTitle.trim()) {
         const st = await window.knitz.unifiedRenameChat({ chatId, title: nextTitle.trim() });
         if (st) {
@@ -7245,11 +8104,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     const delBtn = e.target.closest('[data-history-delete]');
     if (delBtn && window.knitz.unifiedDeleteChat) {
       e.stopPropagation();
-      const st = await window.knitz.unifiedDeleteChat(delBtn.dataset.historyDelete);
-      if (st) {
-        unifiedState = st;
-        renderUnifiedChatUi();
-      }
+      await confirmDeleteUnifiedChat(delBtn.dataset.historyDelete);
       return;
     }
     const card = e.target.closest('[data-history-select]');
@@ -7280,6 +8135,17 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
   $('btn-chat-memory-reset').addEventListener('click', async () => {
     if (!window.knitz.unifiedResetMemory) return;
     const chatId = $('chat-memory-target-id').value;
+    const chats = (unifiedState && Array.isArray(unifiedState.chats)) ? unifiedState.chats : [];
+    const entry = chats.find((c) => c.id === chatId);
+    if (entry && entry.memoryIsCustom) {
+      const ok = await confirmModal({
+        title: 'Regenerate conversation memory?',
+        message: 'Discard your manual edits and rebuild this conversation\'s compacted summary from its messages?',
+        confirmLabel: 'Regenerate',
+        danger: true
+      });
+      if (!ok) return;
+    }
     const st = await window.knitz.unifiedResetMemory(chatId);
     if (st) {
       unifiedState = st;
@@ -7372,6 +8238,13 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     closeUnifiedTopbarMenus();
     openKnitzV1DisclosureModal();
   });
+  const openTermsModal = () => {
+    closeUnifiedTopbarMenus();
+    openModal('modal-terms', { stack: Boolean(activeModalId && activeModalId !== 'modal-terms') });
+  };
+  if ($('btn-unified-terms-info')) $('btn-unified-terms-info').addEventListener('click', openTermsModal);
+  if ($('btn-knitz-v1-open-terms')) $('btn-knitz-v1-open-terms').addEventListener('click', openTermsModal);
+  if ($('btn-settings-view-terms')) $('btn-settings-view-terms').addEventListener('click', openTermsModal);
   $('btn-knitz-v1-disclosure-accept').addEventListener('click', async () => {
     await window.knitz.updatePreferences({ knitzV1DisclosureAccepted: true });
     if (snapshot && snapshot.preferences) snapshot.preferences.knitzV1DisclosureAccepted = true;

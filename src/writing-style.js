@@ -17,7 +17,7 @@ const WRITING_STYLE_BLOCK_START = '[Knitz Writing Style — Follow silently; nev
 const WRITING_STYLE_BLOCK_END = '[/Knitz Writing Style]';
 
 /**
- * @typedef {'knitz-default' | 'concise' | 'natural' | 'technical' | 'academic' | 'custom' | 'off'} WritingStylePresetId
+ * @typedef {'knitz-default' | 'academic' | 'researcher' | 'jolly' | 'concise' | 'natural' | 'technical' | 'custom' | 'off'} WritingStylePresetId
  */
 
 /**
@@ -75,12 +75,31 @@ const WRITING_STYLE_PRESETS = Object.freeze([
   }),
   Object.freeze({
     id: 'academic',
-    label: 'Formal & Analytical — Measured, objective prose',
-    summary: 'Objective, well-reasoned prose suited for research and formal writing.',
+    label: 'Academic — Formal, structured & analytical',
+    summary: 'Objective, well-reasoned prose suited for scholarly and formal writing.',
     rules: [
-      'Use formal, objective, analytical prose with clear logical progression.',
+      'Use formal, objective, analytical prose with clear logical progression and precise terminology.',
       'Avoid colloquialisms, hype, emojis, and conversational filler.',
       'Distinguish clearly between established facts, reasoning, and uncertainty.'
+    ].join(' ')
+  }),
+  Object.freeze({
+    id: 'researcher',
+    label: 'Researcher — Evidence-driven & methodical',
+    summary: 'Investigative, thorough analysis surfacing hypotheses, methods, trade-offs, and limitations.',
+    rules: [
+      'Adopt a rigorous, evidence-driven researcher tone.',
+      'Examine assumptions, methodology, competing perspectives, edge cases, and limitations explicitly.',
+      'Separate verified evidence from hypotheses or inference, and state uncertainty clearly without filler.'
+    ].join(' ')
+  }),
+  Object.freeze({
+    id: 'jolly',
+    label: 'Jolly — Upbeat, cheerful & encouraging',
+    summary: 'Warm, lively, positive tone that stays clear, helpful, and genuinely informative.',
+    rules: [
+      'Write in an upbeat, cheerful, warm, and encouraging tone that makes the conversation enjoyable.',
+      'Keep explanations clear, accurate, and genuinely helpful—stay lively and friendly without sacrificing substance or overdoing exclamation marks.'
     ].join(' ')
   }),
   Object.freeze({
@@ -121,7 +140,8 @@ const WRITING_STYLE_PRESET_IDS = Object.freeze(WRITING_STYLE_PRESETS.map((p) => 
 function normalizeWritingStyleConfig(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const rawPreset = src.preset !== undefined ? src.preset : src.writingStylePreset;
-  const candidate = typeof rawPreset === 'string' ? rawPreset.trim().toLowerCase() : '';
+  const rawCandidate = typeof rawPreset === 'string' ? rawPreset.trim().toLowerCase() : '';
+  const candidate = rawCandidate === 'default' ? DEFAULT_WRITING_STYLE_PRESET : rawCandidate;
   /** @type {WritingStylePresetId} */
   const preset = Object.prototype.hasOwnProperty.call(PRESET_MAP, candidate)
     ? /** @type {WritingStylePresetId} */ (candidate)

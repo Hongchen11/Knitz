@@ -50,7 +50,7 @@
     'Sidebar': '#sidebar',
     'Sidebar buttons': '#sidebar .sidebar-rail-btn',
     'Sidebar tabs': '#sidebar .sidebar-mode-tab',
-    'Settings button': '#sidebar #btn-open-settings',
+    'Settings button': '#topbar #btn-open-settings',
     'AI provider cards': '.provider-card',
     'Provider names': '.provider-name',
     'Top bar': '#topbar',
