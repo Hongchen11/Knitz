@@ -35,6 +35,8 @@
     "src/agent/workspace-tools.js",
     "src/agent/multi-ai-router.js",
     "src/safe-json.js",
-    "src/connectivity-helper.js"
+    "src/connectivity-helper.js",
+    "src/ui/activity-groups.js",
+    "src/agent/mission-state.js"
   ]
 }
