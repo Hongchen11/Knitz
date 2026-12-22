@@ -103,6 +103,29 @@ contextBridge.exposeInMainWorld('knitz', {
   agentGetTxDiff: (txId) => ipcRenderer.invoke('agent:get-tx-diff', txId),
   agentUndoTransaction: (txId) => ipcRenderer.invoke('agent:undo', txId),
 
+  unifiedGetState: () => ipcRenderer.invoke('knitz:unified-get-state'),
+  unifiedNewChat: (payload = {}) => ipcRenderer.invoke('knitz:unified-new-chat', payload),
+  unifiedSelectChat: (chatId) => ipcRenderer.invoke('knitz:unified-select-chat', chatId),
+  unifiedDeleteChat: (chatId) => ipcRenderer.invoke('knitz:unified-delete-chat', chatId),
+  unifiedRenameChat: (payload) => ipcRenderer.invoke('knitz:unified-rename-chat', payload),
+  unifiedSaveMemory: (payload) => ipcRenderer.invoke('knitz:unified-save-memory', payload),
+  unifiedResetMemory: (chatId) => ipcRenderer.invoke('knitz:unified-reset-memory', chatId),
+  unifiedSetModel: (modelMode) => ipcRenderer.invoke('knitz:unified-set-model', modelMode),
+  unifiedSetThinking: (enabled) => ipcRenderer.invoke('knitz:unified-set-thinking', enabled),
+  unifiedSetWebViewFallback: (open) => ipcRenderer.invoke('knitz:unified-set-webview-fallback', open),
+  unifiedSendPrompt: (payload) => ipcRenderer.invoke('knitz:unified-send', payload),
+  unifiedStopRun: () => ipcRenderer.invoke('knitz:unified-stop'),
+  unifiedPickAttachments: () => ipcRenderer.invoke('knitz:unified-pick-attachments'),
+  unifiedOpenArtifact: (payload) => ipcRenderer.invoke('knitz:unified-open-artifact', payload),
+  unifiedSetArtifactMode: (mode) => ipcRenderer.invoke('knitz:unified-set-artifact-mode', mode),
+  unifiedCloseArtifact: () => ipcRenderer.invoke('knitz:unified-close-artifact'),
+  unifiedSetArtifactBounds: (bounds) => ipcRenderer.invoke('knitz:unified-set-artifact-bounds', bounds),
+  unifiedOpenArtifactsFolder: (chatId) => ipcRenderer.invoke('knitz:unified-open-artifacts-folder', chatId),
+  unifiedPickArtifactsFolder: () => ipcRenderer.invoke('knitz:unified-pick-artifacts-folder'),
+  unifiedOpenHelperWindow: (payload = {}) => ipcRenderer.invoke('knitz:unified-open-helper-window', payload),
+  unifiedSubmitDomReport: (url) => ipcRenderer.invoke('knitz:unified-submit-dom-report', url),
+  unifiedDismissDomReport: () => ipcRenderer.invoke('knitz:unified-dismiss-dom-report'),
+
   onSnapshot: (callback) => {
     const listener = (_event, snapshot) => callback(snapshot);
     ipcRenderer.on('knitz:snapshot', listener);
@@ -173,5 +196,25 @@ contextBridge.exposeInMainWorld('knitz', {
     const listener = (_event, delta) => callback(delta);
     ipcRenderer.on('agent:delta', listener);
     return () => ipcRenderer.removeListener('agent:delta', listener);
+  },
+  onUnifiedState: (callback) => {
+    const listener = (_event, state) => callback(state);
+    ipcRenderer.on('knitz:unified-state', listener);
+    return () => ipcRenderer.removeListener('knitz:unified-state', listener);
+  },
+  onUnifiedDelta: (callback) => {
+    const listener = (_event, delta) => callback(delta);
+    ipcRenderer.on('knitz:unified-delta', listener);
+    return () => ipcRenderer.removeListener('knitz:unified-delta', listener);
+  },
+  onUnifiedDomIssue: (callback) => {
+    const listener = (_event, report) => callback(report);
+    ipcRenderer.on('knitz:unified-dom-issue', listener);
+    return () => ipcRenderer.removeListener('knitz:unified-dom-issue', listener);
+  },
+  onUnifiedInterruption: (callback) => {
+    const listener = (_event, state) => callback(state);
+    ipcRenderer.on('knitz:unified-interruption', listener);
+    return () => ipcRenderer.removeListener('knitz:unified-interruption', listener);
   }
 });

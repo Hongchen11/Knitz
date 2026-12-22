@@ -51,6 +51,7 @@ const {
   AccountStore,
   isSignedIn
 } = require('./store');
+const { normalizeWritingStyleConfig } = require('./writing-style');
 const {
   detectInstalledBrowsers,
   resolveSignInBrowser
@@ -112,6 +113,9 @@ const {
   isAllowedAiViewNavigation,
   isSafeExternalUrl
 } = require('./web-security');
+const { ArtifactStore } = require('./unified-chat/artifact-store');
+const { InterruptionWindowManager } = require('./unified-chat/interruption-window');
+const { UnifiedChatController } = require('./unified-chat/unified-controller');
 
 const IS_TEST_SMOKE = process.argv.includes('--smoke-test');
 const CLI_DATA_DIR_ARG = process.argv.find((a) => a.startsWith('--data-dir='));
@@ -133,10 +137,18 @@ const MAX_WARM_VIEWS = 8;
 let store = null;
 let contextEngine = null;
 let agentController = null;
+let artifactStore = null;
+let interruptionManager = null;
+let unifiedController = null;
+let artifactPreviewView = null;
+let artifactPreviewSessionConfigured = false;
+let artifactPreviewBounds = { x: 0, y: 0, width: 0, height: 0, visible: false };
+let artifactPreviewDesiredOpen = false;
 let mainWindow = null;
 let browserAuth = null;
 let restoreFullscreenAfterAuth = false;
 const pendingAgentSendAcks = new Map();
+const pendingUnifiedSendAcks = new Map();
 const pendingHandoffSendAcks = new Map();
 const readyWebContentsIds = new Set();
 const autoContinueInFlightKeys = new Set();
@@ -619,6 +631,10 @@ function runCurrentSsoBatchStep() {
 
 function isMemoryIsolationEnabled() {
   return !store || store.state.preferences.disableAiMemory !== false;
+}
+
+function getWritingStyleConfig() {
+  return normalizeWritingStyleConfig(store && store.state ? store.state.preferences : null);
 }
 
 function getProviderUrlForAccount(providerId, account = null) {
@@ -1267,6 +1283,8 @@ function sendAccountConfigToView(webContents, account, providerId = null, extra 
     autoConnectSso: Boolean(store.state.preferences.autoConnectSso !== false),
     collapseAiSidebarByDefault: Boolean(store.state.preferences.collapseAiSidebarByDefault !== false),
     disableAiMemory: isMemoryIsolationEnabled(),
+    writingStylePreset: getWritingStyleConfig().preset,
+    writingStyleCustom: getWritingStyleConfig().custom,
     collapseNow: Boolean(extra && extra.collapseNow)
   });
   if (providerId) {
@@ -1525,7 +1543,8 @@ function getOrCreateView(providerId, account, initialUrl = null) {
     `--knitz-has-google-sso=${acctSnap.authStatus && acctSnap.authStatus.google ? '1' : '0'}`,
     `--knitz-autoconnect-sso=${store.state.preferences.autoConnectSso !== false ? '1' : '0'}`,
     `--knitz-collapse-ai-sidebar=${store.state.preferences.collapseAiSidebarByDefault !== false ? '1' : '0'}`,
-    `--knitz-disable-ai-memory=${isMemoryIsolationEnabled() ? '1' : '0'}`
+    `--knitz-disable-ai-memory=${isMemoryIsolationEnabled() ? '1' : '0'}`,
+    `--knitz-writing-style-preset=${getWritingStyleConfig().preset}`
   ];
 
   const view = new WebContentsView({
@@ -1535,6 +1554,7 @@ function getOrCreateView(providerId, account, initialUrl = null) {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: aiPreload.sandbox,
+      backgroundThrottling: false,
       spellcheck: true,
       additionalArguments: buildPreloadArgs(liveInitialAcct)
     }
@@ -1772,6 +1792,8 @@ function getOrCreateView(providerId, account, initialUrl = null) {
   });
 
   mainWindow.contentView.addChildView(view);
+  // Give hidden background views a standard desktop viewport so SPA composers mount normally
+  view.setBounds({ x: 0, y: 0, width: 1100, height: 780 });
   view.setVisible(false);
 
   view.webContents.loadURL(targetUrl);
@@ -1790,6 +1812,9 @@ function getOrCreateView(providerId, account, initialUrl = null) {
 function destroyViewByKey(key) {
   const entry = viewPool.get(key);
   if (!entry) return;
+  if (interruptionManager && interruptionManager.isReparented(key)) {
+    interruptionManager.resolveForView(key, { force: true });
+  }
   const wasFocused = !entry.view.webContents.isDestroyed() && entry.view.webContents.isFocused();
   if (entry.popupState) {
     for (const popupWin of entry.popupState.openPopups) {
@@ -1853,12 +1878,46 @@ function ensureActiveSurfaceFocused({ preferActiveView = false } = {}) {
   }
 }
 
+function isViewActiveForUnifiedBackground(viewKey) {
+  if (!viewKey || !unifiedController) return false;
+  const st = unifiedController.inFlight;
+  return Boolean(st && `${st.providerId}::${st.accountId}` === viewKey);
+}
+
+function parkViewOffscreenForBackground(view) {
+  if (!view || view.webContents.isDestroyed()) return;
+  try {
+    view.setBounds({ x: -12000, y: 0, width: 1100, height: 780 });
+    view.setVisible(true);
+  } catch (_) {}
+}
+
+function settleBackgroundUnifiedView(viewKey) {
+  if (!viewKey || !viewPool.has(viewKey)) return;
+  if (interruptionManager && interruptionManager.isReparented(viewKey)) return;
+  if (viewKey === activeViewKey && isLayoutReadyForActiveView(layoutMetrics)) {
+    applyActiveViewBounds();
+    return;
+  }
+  const { view } = viewPool.get(viewKey);
+  if (view && !view.webContents.isDestroyed()) {
+    try {
+      view.setVisible(false);
+    } catch (_) {}
+  }
+}
+
 function applyActiveViewBounds() {
   if (!activeViewKey || !viewPool.has(activeViewKey)) return;
+  if (interruptionManager && interruptionManager.isReparented(activeViewKey)) return;
   const { view } = viewPool.get(activeViewKey);
   if (!isLayoutReadyForActiveView(layoutMetrics)) {
     const wasViewFocused = !view.webContents.isDestroyed() && view.webContents.isFocused();
-    view.setVisible(false);
+    if (isViewActiveForUnifiedBackground(activeViewKey)) {
+      parkViewOffscreenForBackground(view);
+    } else {
+      view.setVisible(false);
+    }
     if (wasViewFocused) {
       ensureActiveSurfaceFocused();
     }
@@ -2234,7 +2293,8 @@ async function injectAndContinueOnView({
       accountId,
       userPrompt,
       resumeInterrupted,
-      isolateMemory: isMemoryIsolationEnabled()
+      isolateMemory: isMemoryIsolationEnabled(),
+      writingStyle: getWritingStyleConfig()
     });
     if (!compiled || !compiled.combinedPrompt) {
       return { ok: false, error: 'No context to continue' };
@@ -2902,6 +2962,7 @@ function registerIpcHandlers() {
       }
     }
     broadcastSnapshot();
+    if (unifiedController) broadcast('knitz:unified-state', unifiedController.getState());
     return store.getSnapshot();
   });
 
@@ -3200,6 +3261,108 @@ function registerIpcHandlers() {
     }
   });
 
+  ipc.on('ai-view:unified-send-ack', (_e, payload) => {
+    const id = payload && payload.requestId;
+    if (!id || !pendingUnifiedSendAcks.has(id)) return;
+    const resolve = pendingUnifiedSendAcks.get(id);
+    pendingUnifiedSendAcks.delete(id);
+    resolve(payload);
+  });
+
+  ipc.on('ai-view:unified-turn-progress', (_e, payload) => {
+    if (unifiedController && payload && payload.requestId) {
+      unifiedController.handleTurnProgress(payload);
+    }
+  });
+
+  ipc.on('ai-view:unified-turn-done', (_e, payload) => {
+    const prevKey = unifiedController && unifiedController.inFlight
+      ? `${unifiedController.inFlight.providerId}::${unifiedController.inFlight.accountId}`
+      : null;
+    if (unifiedController && payload && payload.requestId) {
+      unifiedController.handleTurnDone(payload);
+      broadcastSnapshot();
+    }
+    if (prevKey && !isViewActiveForUnifiedBackground(prevKey)) {
+      settleBackgroundUnifiedView(prevKey);
+    }
+  });
+
+  ipc.handle('ai-view:native-composer-submit', async (event, payload = {}) => {
+    const wc = event.sender;
+    if (!wc || wc.isDestroyed()) return { ok: false };
+    const action = String(payload && payload.action || 'submit');
+    const text = typeof payload.text === 'string' ? payload.text : '';
+    const shellWasFocused = Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.isFocused());
+
+    let matchedView = null;
+    for (const entry of viewPool.values()) {
+      if (entry.view && !entry.view.webContents.isDestroyed() && entry.view.webContents.id === wc.id) {
+        matchedView = entry.view;
+        break;
+      }
+    }
+
+    try {
+      if (matchedView && (!activeViewKey || !isLayoutReadyForActiveView(layoutMetrics))) {
+        parkViewOffscreenForBackground(matchedView);
+      }
+      wc.focus();
+      await new Promise((r) => setTimeout(r, 60));
+
+      if ((action === 'insert' || action === 'insert-and-submit') && text) {
+        await wc.insertText(text);
+        await new Promise((r) => setTimeout(r, 180));
+      }
+      if (action === 'submit' || action === 'insert-and-submit') {
+        wc.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
+        wc.sendInputEvent({ type: 'char', keyCode: 'Return' });
+        wc.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
+        await new Promise((r) => setTimeout(r, 120));
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : 'Native submit failed' };
+    } finally {
+      if (shellWasFocused && mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+        try {
+          mainWindow.webContents.focus();
+        } catch (_) {}
+      }
+    }
+  });
+
+  ipc.on('ai-view:interruption-state', (_e, { accountId, providerId, active, kind } = {}) => {
+    if (!accountId || !providerId || !interruptionManager) return;
+    const viewKey = `${providerId}::${accountId}`;
+    if (!active) {
+      if (interruptionManager.resolveForView(viewKey)) {
+        sendToast(`${(PROVIDERS[providerId] && PROVIDERS[providerId].name) || 'AI'} is ready again.`, 'success');
+      }
+      return;
+    }
+    // Automatically pop open the helper window if Unified Chat is currently routing through this view
+    const inFlightMatch = Boolean(
+      unifiedController &&
+      unifiedController.inFlight &&
+      unifiedController.inFlight.providerId === providerId &&
+      unifiedController.inFlight.accountId === accountId
+    );
+    if (inFlightMatch && viewPool.has(viewKey)) {
+      const entry = viewPool.get(viewKey);
+      const acct = store ? store.getAccountById(accountId) : null;
+      interruptionManager.openForView({
+        viewKey,
+        view: entry.view,
+        providerId,
+        providerName: (PROVIDERS[providerId] && PROVIDERS[providerId].name) || providerId,
+        accountId,
+        accountLabel: acct ? acct.label : '',
+        kind: kind === 'captcha' ? 'captcha' : 'login'
+      });
+    }
+  });
+
   ipc.handle('ai-view:prepare-direct-agent-prompt', (_e, { accountId, providerId, userPrompt }) => {
     if (!agentController || !accountId || !providerId) return { armed: false, needsWrap: false };
     return agentController.prepareDirectPrompt({
@@ -3248,7 +3411,8 @@ function registerIpcHandlers() {
       providerId: pid,
       accountId: aid,
       userPrompt,
-      isolateMemory: isMemoryIsolationEnabled()
+      isolateMemory: isMemoryIsolationEnabled(),
+      writingStyle: getWritingStyleConfig()
     });
   });
 
@@ -3529,7 +3693,8 @@ function registerIpcHandlers() {
       userPrompt,
       contextId,
       isolateMemory: isMemoryIsolationEnabled(),
-      ignoreViewSync: Boolean(fullPreview)
+      ignoreViewSync: Boolean(fullPreview),
+      writingStyle: getWritingStyleConfig()
     });
   });
 
@@ -3652,7 +3817,8 @@ function registerIpcHandlers() {
       userPrompt: '',
       contextId: ctx.id,
       isolateMemory: isMemoryIsolationEnabled(),
-      ignoreViewSync: true
+      ignoreViewSync: true,
+      writingStyle: getWritingStyleConfig()
     });
     return {
       name: ctx.name,
@@ -4003,6 +4169,222 @@ function registerIpcHandlers() {
     return agentController ? agentController.updateConfig(patch) : null;
   });
 
+  /* ---------- Knitz-V1 Unified Chat, Sandboxed Artifact Preview & Helper Popup IPC ---------- */
+
+  ipc.handle('knitz:unified-get-state', () => {
+    return unifiedController ? unifiedController.getState() : null;
+  });
+
+  ipc.handle('knitz:unified-new-chat', (_e, payload = {}) => {
+    return unifiedController ? unifiedController.createChat(payload || {}) : null;
+  });
+
+  ipc.handle('knitz:unified-select-chat', (_e, chatId) => {
+    return unifiedController ? unifiedController.selectChat(String(chatId || '')) : null;
+  });
+
+  ipc.handle('knitz:unified-delete-chat', (_e, chatId) => {
+    return unifiedController ? unifiedController.deleteChat(String(chatId || '')) : null;
+  });
+
+  ipc.handle('knitz:unified-rename-chat', (_e, payload = {}) => {
+    if (!unifiedController) return null;
+    return unifiedController.renameChat(String(payload && payload.chatId || ''), String(payload && payload.title || ''));
+  });
+
+  ipc.handle('knitz:unified-save-memory', (_e, payload = {}) => {
+    if (!unifiedController) return null;
+    return unifiedController.saveChatMemory(String(payload && payload.chatId || ''), String(payload && payload.summary || ''));
+  });
+
+  ipc.handle('knitz:unified-reset-memory', (_e, chatId) => {
+    if (!unifiedController) return null;
+    return unifiedController.resetChatMemory(String(chatId || ''));
+  });
+
+  ipc.handle('knitz:unified-set-model', (_e, modelMode) => {
+    if (!unifiedController) return null;
+    const mode = String(modelMode || 'knitz-v1');
+    if (PROVIDER_IDS.includes(mode) && store) {
+      store.setActiveProvider(mode);
+      showActiveProviderAccount();
+      broadcastSnapshot();
+    }
+    return unifiedController.setModelMode(mode);
+  });
+
+  ipc.handle('knitz:unified-set-thinking', (_e, enabled) => {
+    return unifiedController ? unifiedController.setThinkingEnabled(Boolean(enabled)) : null;
+  });
+
+  ipc.handle('knitz:unified-set-webview-fallback', (_e, open) => {
+    if (!unifiedController) return null;
+    const next = unifiedController.setWebViewFallback(Boolean(open));
+    if (open && store) {
+      const targetProvider =
+        (next && next.inFlight && next.inFlight.providerId) ||
+        (next && next.activeChat && next.activeChat.activeProvider) ||
+        (next && next.nextRoute && next.nextRoute.providerId) ||
+        null;
+      const targetAccountId =
+        (next && next.inFlight && next.inFlight.accountId) ||
+        (next && next.activeChat && next.activeChat.activeAccountId) ||
+        (next && next.nextRoute && next.nextRoute.accountId) ||
+        null;
+      if (targetProvider && PROVIDER_IDS.includes(targetProvider)) {
+        store.setActiveProvider(targetProvider);
+        if (targetAccountId && store.getAccountById(targetAccountId)) {
+          store.setActiveAccount(targetAccountId, targetProvider);
+        }
+      }
+      showActiveProviderAccount();
+      broadcastSnapshot();
+    }
+    applyActiveViewBounds();
+    return next;
+  });
+
+  ipc.handle('knitz:unified-send', async (_e, payload) => {
+    if (!unifiedController) return { ok: false, error: 'Unified chat is not initialized.' };
+    const res = await unifiedController.sendPrompt(payload || {});
+    broadcastSnapshot();
+    return res;
+  });
+
+  ipc.handle('knitz:unified-stop', () => {
+    return unifiedController ? unifiedController.stopActiveRun() : null;
+  });
+
+  ipc.handle('knitz:unified-pick-attachments', async () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return [];
+    const picked = await dialog.showOpenDialog(mainWindow, {
+      title: 'Attach files',
+      properties: ['openFile', 'multiSelections']
+    });
+    if (picked.canceled || !Array.isArray(picked.filePaths)) return [];
+    const MAX_FILE_BYTES = 12 * 1024 * 1024;
+    const out = [];
+    for (const filePath of picked.filePaths.slice(0, 6)) {
+      try {
+        const st = fs.statSync(filePath);
+        if (!st.isFile() || st.size > MAX_FILE_BYTES) continue;
+        const filename = path.basename(filePath);
+        const mimeType = inferMimeTypeFromFilename(filename) || 'application/octet-stream';
+        const dataB64 = fs.readFileSync(filePath).toString('base64');
+        out.push({ filename, mimeType, dataB64, byteLength: st.size });
+      } catch (_) {}
+    }
+    return out;
+  });
+
+  ipc.handle('knitz:unified-open-artifact', (_e, payload = {}) => {
+    if (!unifiedController) return { ok: false };
+    const id = typeof payload === 'string' ? payload : String(payload && payload.artifactId || '');
+    const mode = payload && payload.mode === 'code' ? 'code' : 'preview';
+    return unifiedController.openArtifact(id, { mode });
+  });
+
+  ipc.handle('knitz:unified-set-artifact-mode', (_e, mode) => {
+    return unifiedController ? unifiedController.setArtifactDrawerMode(mode === 'code' ? 'code' : 'preview') : null;
+  });
+
+  ipc.handle('knitz:unified-close-artifact', () => {
+    return unifiedController ? unifiedController.closeArtifactDrawer() : null;
+  });
+
+  ipc.handle('knitz:unified-set-artifact-bounds', (_e, rawBounds = {}) => {
+    const x = Math.max(0, Math.min(100_000, Math.round(Number(rawBounds && rawBounds.x) || 0)));
+    const y = Math.max(0, Math.min(100_000, Math.round(Number(rawBounds && rawBounds.y) || 0)));
+    const width = Math.max(0, Math.min(100_000, Math.round(Number(rawBounds && rawBounds.width) || 0)));
+    const height = Math.max(0, Math.min(100_000, Math.round(Number(rawBounds && rawBounds.height) || 0)));
+    const visible = Boolean(rawBounds && rawBounds.visible && width >= 80 && height >= 80);
+    artifactPreviewBounds = { x, y, width, height, visible };
+    applyArtifactPreviewBounds();
+    return { ok: true };
+  });
+
+  ipc.handle('knitz:unified-open-artifacts-folder', async (_e, chatId = '') => {
+    if (!artifactStore) return { ok: false };
+    const rootDir = artifactStore.getRootDir();
+    fs.mkdirSync(rootDir, { recursive: true });
+    let targetDir = rootDir;
+    if (typeof chatId === 'string' && chatId.trim()) {
+      const safeSub = path.resolve(rootDir, chatId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64));
+      if (isSameOrInside(safeSub, rootDir) && fs.existsSync(safeSub)) {
+        targetDir = safeSub;
+      }
+    }
+    await shell.openPath(targetDir);
+    return { ok: true, path: targetDir };
+  });
+
+  ipc.handle('knitz:unified-pick-artifacts-folder', async () => {
+    if (!mainWindow || mainWindow.isDestroyed() || !store) return { ok: false };
+    const picked = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose folder for downloaded artifacts',
+      defaultPath: artifactStore ? artifactStore.getRootDir() : DATA_DIR,
+      properties: ['openDirectory', 'createDirectory']
+    });
+    if (picked.canceled || !picked.filePaths || !picked.filePaths[0]) {
+      return { ok: false, canceled: true };
+    }
+    const chosen = path.resolve(picked.filePaths[0]);
+    store.updatePreferences({ artifactsDir: chosen });
+    broadcastSnapshot();
+    if (unifiedController) broadcast('knitz:unified-state', unifiedController.getState());
+    return { ok: true, artifactsDir: chosen };
+  });
+
+  ipc.handle('knitz:unified-open-helper-window', (_e, payload = {}) => {
+    if (!interruptionManager || !store) return { ok: false };
+    let pid = typeof payload.providerId === 'string' && PROVIDER_IDS.includes(payload.providerId)
+      ? payload.providerId
+      : null;
+    let acctId = typeof payload.accountId === 'string' ? payload.accountId : null;
+
+    if (!pid && unifiedController) {
+      const st = unifiedController.getState();
+      if (st.inFlight && st.inFlight.providerId) {
+        pid = st.inFlight.providerId;
+      } else if (st.nextRoute && st.nextRoute.providerId) {
+        pid = st.nextRoute.providerId;
+        acctId = st.nextRoute.accountId;
+      } else if (st.activeChat && st.activeChat.activeProvider) {
+        pid = st.activeChat.activeProvider;
+        acctId = st.activeChat.activeAccountId;
+      }
+    }
+    if (!pid) pid = store.getActiveProvider();
+    const acct = (acctId && store.getAccountById(acctId)) || store.getActiveAccount(pid);
+    if (!acct) return { ok: false, error: 'No account found.' };
+
+    const entry = getOrCreateView(pid, acct);
+    const viewKey = `${pid}::${acct.id}`;
+    const state = interruptionManager.openForView({
+      viewKey,
+      view: entry.view,
+      providerId: pid,
+      providerName: (PROVIDERS[pid] && PROVIDERS[pid].name) || pid,
+      accountId: acct.id,
+      accountLabel: acct.label,
+      kind: payload.kind === 'captcha' || payload.kind === 'login' ? payload.kind : 'helper'
+    });
+    return { ok: true, state };
+  });
+
+  ipc.handle('knitz:unified-submit-dom-report', async (_e, rawUrl) => {
+    const url = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+    if (!isSafeExternalUrl(url) || !url.startsWith('https://github.com/hubforge-labs/Knitz/issues/new')) {
+      return { ok: false, error: 'Blocked unsafe report URL.' };
+    }
+    await shell.openExternal(url);
+    return { ok: true };
+  });
+
+  ipc.handle('knitz:unified-dismiss-dom-report', () => {
+    return unifiedController ? unifiedController.dismissDomReport() : null;
+  });
+
   ipc.handle('agent:show-top-menu', async (_e, payload) => {
     if (!agentController || !mainWindow || mainWindow.isDestroyed()) return null;
     const kind = payload && payload.kind;
@@ -4320,6 +4702,7 @@ function initAgentController() {
       const provName = PROVIDERS[pid] ? PROVIDERS[pid].name : 'AI';
       return acct ? `${provName} (${acct.label})` : provName;
     },
+    getWritingStyle: () => getWritingStyleConfig(),
     selectProviderAccountForAgent: ({ providerId = null, accountId = null, ensureReady = false, startNewChat = false, getCurrentOnly = false } = {}) => {
       if (!store) return null;
       const curPid = store.getActiveProvider();
@@ -4504,7 +4887,8 @@ function initAgentController() {
         accountId,
         userPrompt,
         resumeInterrupted,
-        isolateMemory: isMemoryIsolationEnabled()
+        isolateMemory: isMemoryIsolationEnabled(),
+        writingStyle: getWritingStyleConfig()
       });
     },
     markContextSynced: ({ providerId, accountId } = {}) => {
@@ -4620,6 +5004,321 @@ function initAgentController() {
   });
 }
 
+function ensureSandboxedArtifactPreviewView() {
+  if (!mainWindow || mainWindow.isDestroyed() || IS_TEST_SMOKE) return null;
+  if (artifactPreviewView && !artifactPreviewView.webContents.isDestroyed()) {
+    return artifactPreviewView;
+  }
+  const previewSession = session.fromPartition('artifact-preview-ephemeral');
+  if (!artifactPreviewSessionConfigured) {
+    artifactPreviewSessionConfigured = true;
+    previewSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+    previewSession.setPermissionCheckHandler(() => false);
+    previewSession.webRequest.onBeforeRequest((details, cb) => {
+      const u = String(details.url || '');
+      const allowed = u.startsWith('data:') || u === 'about:blank' || u.startsWith('devtools:');
+      cb({ cancel: !allowed });
+    });
+  }
+
+  const view = new WebContentsView({
+    webPreferences: {
+      partition: 'artifact-preview-ephemeral',
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      spellcheck: false
+    }
+  });
+  try {
+    view.setBackgroundColor('#0c0d10');
+  } catch (_) {}
+  view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  view.webContents.on('will-navigate', (event, url) => {
+    if (!String(url || '').startsWith('data:') && url !== 'about:blank') {
+      event.preventDefault();
+    }
+  });
+  view.webContents.on('will-redirect', (event) => {
+    event.preventDefault();
+  });
+
+  mainWindow.contentView.addChildView(view);
+  view.setVisible(false);
+  artifactPreviewView = view;
+  return view;
+}
+
+function applyArtifactPreviewBounds() {
+  if (!artifactPreviewView || artifactPreviewView.webContents.isDestroyed()) return;
+  const shouldShow = Boolean(
+    artifactPreviewDesiredOpen &&
+    artifactPreviewBounds.visible &&
+    artifactPreviewBounds.width >= 80 &&
+    artifactPreviewBounds.height >= 80
+  );
+  if (!shouldShow) {
+    artifactPreviewView.setVisible(false);
+    return;
+  }
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.contentView.addChildView(artifactPreviewView);
+    }
+  } catch (_) {}
+  artifactPreviewView.setBounds({
+    x: artifactPreviewBounds.x,
+    y: artifactPreviewBounds.y,
+    width: artifactPreviewBounds.width,
+    height: artifactPreviewBounds.height
+  });
+  artifactPreviewView.setVisible(true);
+}
+
+function initUnifiedChatSystem() {
+  artifactStore = new ArtifactStore({
+    defaultRootDir: path.join(DATA_DIR, 'artifacts'),
+    getCustomRootDir: () => (store && store.state && store.state.preferences && store.state.preferences.artifactsDir) || ''
+  });
+
+  interruptionManager = new InterruptionWindowManager({
+    getMainWindow: () => mainWindow,
+    createPopupWindow: ({ title, width, height }) => {
+      const popup = new BrowserWindow({
+        width,
+        height,
+        title,
+        parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
+        autoHideMenuBar: true,
+        backgroundColor: '#16171a',
+        webPreferences: {
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false
+        }
+      });
+      popup.setMenuBarVisibility(false);
+      return popup;
+    },
+    onRestoreView: ({ viewKey, view }) => {
+      // Reset desktop bounds for background operation, then apply visible bounds if active
+      try {
+        view.setBounds({ x: 0, y: 0, width: 1100, height: 780 });
+      } catch (_) {}
+      if (viewKey === activeViewKey) {
+        applyActiveViewBounds();
+      }
+    },
+    onSettled: ({ accountId }) => {
+      if (accountId) refreshAccountAuthStatus(accountId);
+    },
+    onStateChange: (state) => {
+      broadcast('knitz:unified-interruption', state);
+    }
+  });
+
+  const unifiedUsedViewKeys = new Set();
+
+  unifiedController = new UnifiedChatController({
+    dataDir: DATA_DIR,
+    store,
+    artifactStore,
+    appVersion: app.getVersion(),
+    bridge: {
+      sendToView: async ({ requestId, providerId, accountId, prompt, attachments = [], thinkingEnabled = false, startNewChat = false }) => {
+        const acct = store.getAccountById(accountId);
+        if (!acct) return { ok: false, error: 'Selected account was not found.' };
+        const viewKey = `${providerId}::${acct.id}`;
+        const wasWarm = viewPool.has(viewKey);
+        // Every new Unified Chat session opens a fresh stateless URL (`disableAiMemory: true`)
+        const initialUrl = startNewChat
+          ? buildProviderAppUrl(providerId, PROVIDERS[providerId].url, acct, { disableAiMemory: true })
+          : null;
+        const entry = getOrCreateView(providerId, acct, initialUrl);
+        const wc = entry.view.webContents;
+
+        // Keep background view attached & visible offscreen so Chromium hydrates the SPA and
+        // lays out ProseMirror/Quill composers at full desktop size without showing on screen.
+        if (viewKey !== activeViewKey || !isLayoutReadyForActiveView(layoutMetrics)) {
+          parkViewOffscreenForBackground(entry.view);
+        }
+
+        const waitForPageHydrated = (expectNavigation, timeoutMs = 15_000) => new Promise((resolve) => {
+          if (wc.isDestroyed()) return resolve();
+          const curUrl = wc.getURL() || '';
+          if (!expectNavigation && /^https?:\/\//i.test(curUrl) && !wc.isLoading()) {
+            return resolve();
+          }
+
+          let done = false;
+          let settleTimer = null;
+          let sawNavStart = !expectNavigation;
+          const cleanup = () => {
+            clearTimeout(hardTimer);
+            if (settleTimer) clearTimeout(settleTimer);
+            if (!wc.isDestroyed()) {
+              wc.removeListener('did-start-loading', onStart);
+              wc.removeListener('did-finish-load', onLoad);
+              wc.removeListener('did-stop-loading', onLoad);
+              wc.removeListener('did-fail-load', onFail);
+            }
+          };
+          const finish = () => {
+            if (done) return;
+            done = true;
+            cleanup();
+            resolve();
+          };
+          const onStart = () => {
+            sawNavStart = true;
+            if (settleTimer) {
+              clearTimeout(settleTimer);
+              settleTimer = null;
+            }
+          };
+          const onLoad = () => {
+            if (wc.isDestroyed()) return finish();
+            const urlNow = wc.getURL() || '';
+            if (!/^https?:\/\//i.test(urlNow)) return;
+            if (!sawNavStart && expectNavigation) return;
+            if (wc.isLoading()) return;
+            if (settleTimer) clearTimeout(settleTimer);
+            settleTimer = setTimeout(finish, 750);
+          };
+          const onFail = () => {
+            if (!done) setTimeout(finish, 250);
+          };
+
+          const hardTimer = setTimeout(finish, timeoutMs);
+          wc.on('did-start-loading', onStart);
+          wc.on('did-finish-load', onLoad);
+          wc.on('did-stop-loading', onLoad);
+          wc.on('did-fail-load', onFail);
+
+          if (!expectNavigation && /^https?:\/\//i.test(curUrl) && !wc.isLoading()) {
+            onLoad();
+          }
+        });
+
+        let shouldWaitNav = !wasWarm;
+        if (wasWarm && startNewChat && initialUrl && !wc.isDestroyed()) {
+          const curUrl = wc.getURL() || '';
+          // Always reload a fresh stateless chat if this view already served any turn (even on SPAs like
+          // Gemini /app, DeepSeek /, or Qwen / whose pathname stays unchanged during a chat!)
+          const previouslyUsed = unifiedUsedViewKeys.has(viewKey);
+          const alreadyBlankChat = !previouslyUsed &&
+            /^https?:\/\//i.test(curUrl) &&
+            !wc.isLoading() &&
+            !isConversationPath(providerId, (() => { try { return new URL(curUrl).pathname; } catch (_) { return ''; } })());
+          if (!alreadyBlankChat) {
+            shouldWaitNav = true;
+            wc.loadURL(initialUrl).catch(() => {});
+          }
+        }
+        unifiedUsedViewKeys.add(viewKey);
+
+        if (shouldWaitNav || wc.isLoading() || !/^https?:\/\//i.test(wc.getURL() || '')) {
+          await waitForPageHydrated(shouldWaitNav, 15_000);
+        }
+
+        if (wc.isDestroyed()) {
+          return { ok: false, error: 'Background AI view closed unexpectedly.' };
+        }
+
+        return new Promise((resolve) => {
+          const timer = setTimeout(() => {
+            pendingUnifiedSendAcks.delete(requestId);
+            settleBackgroundUnifiedView(viewKey);
+            resolve({
+              ok: false,
+              viewKey,
+              partition: acct.partition,
+              url: !wc.isDestroyed() ? wc.getURL() : '',
+              stage: 'composer',
+              missingSelectors: ['composer'],
+              error: `${(PROVIDERS[providerId] && PROVIDERS[providerId].name) || providerId} did not respond in the background.`
+            });
+          }, 18_000);
+
+          pendingUnifiedSendAcks.set(requestId, (ack) => {
+            clearTimeout(timer);
+            if (!ack || !ack.ok) {
+              settleBackgroundUnifiedView(viewKey);
+            }
+            resolve({
+              ...(ack || {}),
+              ok: Boolean(ack && ack.ok),
+              viewKey,
+              partition: acct.partition
+            });
+          });
+
+          wc.send('ai-view:unified-send', {
+            requestId,
+            prompt,
+            attachments,
+            thinkingEnabled: Boolean(thinkingEnabled),
+            startNewChat: Boolean(startNewChat),
+            timeoutMs: 11_000
+          });
+        });
+      },
+      cancelViewRequest: ({ providerId, accountId }) => {
+        const key = `${providerId}::${accountId}`;
+        const entry = viewPool.get(key);
+        if (entry && entry.view && !entry.view.webContents.isDestroyed()) {
+          entry.view.webContents.send('ai-view:unified-cancel');
+        }
+        settleBackgroundUnifiedView(key);
+      },
+      downloadImageFromPartition: async (partition, url) => {
+        if (!partition || !url || !/^https?:\/\//i.test(url)) return null;
+        try {
+          const sess = session.fromPartition(partition);
+          const res = await sess.fetch(url);
+          if (!res.ok) return null;
+          const mimeType = String(res.headers.get('content-type') || 'image/png').split(';')[0].trim();
+          const arrBuf = await res.arrayBuffer();
+          return { buffer: Buffer.from(arrBuf), mimeType };
+        } catch (_) {
+          return null;
+        }
+      }
+    },
+    onStateChange: (state) => {
+      broadcast('knitz:unified-state', state);
+    },
+    onDelta: (delta) => {
+      broadcast('knitz:unified-delta', delta);
+    },
+    onArtifactPreview: (payload) => {
+      const wantPreview = Boolean(payload && payload.open && payload.mode === 'preview' && payload.status === 'ready' && payload.previewHtml);
+      artifactPreviewDesiredOpen = wantPreview;
+      if (wantPreview) {
+        const previewView = ensureSandboxedArtifactPreviewView();
+        if (previewView && !previewView.webContents.isDestroyed()) {
+          const b64Html = Buffer.from(String(payload.previewHtml || ''), 'utf8').toString('base64');
+          const dataUrl = `data:text/html;charset=utf-8;base64,${b64Html}`;
+          previewView.webContents.loadURL(dataUrl).catch(() => {});
+        }
+      }
+      applyArtifactPreviewBounds();
+    },
+    onDomIssue: (report) => {
+      broadcast('knitz:unified-dom-issue', report);
+    },
+    onInterruption: (info) => {
+      if (!interruptionManager || !info || !info.viewKey || !viewPool.has(info.viewKey)) return;
+      const entry = viewPool.get(info.viewKey);
+      interruptionManager.openForView({
+        ...info,
+        view: entry.view
+      });
+    }
+  });
+}
+
 // No page in this app embeds <webview>; refuse it so a compromised page cannot create one
 app.on('web-contents-created', (_event, contents) => {
   contents.on('will-attach-webview', (event) => {
@@ -4634,6 +5333,7 @@ app.whenReady().then(() => {
   store = new AccountStore(path.join(DATA_DIR, 'state.json'), contextEngine);
   initBrowserAuthManager();
   initAgentController();
+  initUnifiedChatSystem();
   registerIpcHandlers();
   createMainWindow();
 
@@ -4674,6 +5374,9 @@ app.on('before-quit', () => {
   }
   if (browserAuth && browserAuth.isRunning()) {
     browserAuth.finishActiveSignIn({ closeBrowser: true });
+  }
+  if (interruptionManager) {
+    interruptionManager.closeAll();
   }
 });
 

@@ -99,7 +99,8 @@ const SELECTORS = {
       'button[aria-label*="Send" i]:not([aria-label*="feedback" i])',
       'button[mattooltip*="Send" i]',
       'button.send-button',
-      'button[aria-label="Send"]'
+      'button[aria-label="Send"]',
+      'button[type="submit"]:not([aria-label*="search" i]):not([aria-label*="feedback" i])'
     ]
   },
 
@@ -275,6 +276,41 @@ const SELECTORS = {
       '[data-sidebar="trigger"]',
       'button[aria-label="Toggle Sidebar"]',
       'button[aria-label*="Toggle sidebar" i]'
+    ]
+  },
+
+  // Best-effort Extended Thinking / Reasoning mode toggles in each AI composer
+  thinkingToggle: {
+    claude: [
+      'button[aria-label*="Extended thinking" i]',
+      '[role="switch"][aria-label*="thinking" i]',
+      'button[data-testid*="thinking" i]',
+      'button[aria-label*="Thinking" i]'
+    ],
+    gpt: [
+      'button[aria-label*="Reason" i]',
+      'button[aria-label*="Think" i]',
+      'button[data-testid*="reason" i]',
+      'button[data-testid*="think" i]'
+    ],
+    gemini: [
+      'button[aria-label*="Thinking" i]',
+      '[data-test-id*="thinking" i]',
+      'button[mattooltip*="Thinking" i]'
+    ],
+    deepseek: [
+      'button[aria-label*="DeepThink" i]',
+      '[role="button"][aria-label*="DeepThink" i]',
+      '[role="button"][class*="think" i]'
+    ],
+    qwen: [
+      'button[aria-label*="Thinking" i]',
+      '[role="button"][aria-label*="Thinking" i]',
+      '[class*="thinking" i][role="button"]'
+    ],
+    grok: [
+      'button[aria-label*="Think" i]',
+      'button[data-testid*="think" i]'
     ]
   }
 };
@@ -520,6 +556,44 @@ function isExpandedLeftSidebarRect({
   );
 }
 
+/**
+ * Pure helper to determine whether a toggle button / switch element is currently active/pressed.
+ * @param {{
+ *   ariaPressed?: string | null,
+ *   ariaChecked?: string | null,
+ *   dataState?: string | null,
+ *   className?: string | null
+ * }} [attrs]
+ * @returns {boolean}
+ */
+function isElementToggleActive(attrs = {}) {
+  if (String(attrs.ariaPressed || '').toLowerCase() === 'true') return true;
+  if (String(attrs.ariaChecked || '').toLowerCase() === 'true') return true;
+  if (/^(?:on|active|checked|selected|open|true)$/i.test(String(attrs.dataState || '').trim())) return true;
+  if (/\b(?:is-active|active|selected|checked|bg-accent)\b/i.test(String(attrs.className || ''))) return true;
+  return false;
+}
+
+/**
+ * True when the current hostname/pathname is a sign-in or authentication gate for `providerId`.
+ * @param {string} providerId
+ * @param {string} hostname
+ * @param {string} pathname
+ * @returns {boolean}
+ */
+function isLoginRedirectPath(providerId, hostname, pathname) {
+  const host = String(hostname || '').toLowerCase();
+  const p = String(pathname || '');
+  if (host === 'accounts.google.com' || host === 'auth.openai.com') return true;
+  if (providerId === 'claude' && host.endsWith('claude.ai') && /^\/(login|signup)(\/|$)/i.test(p)) return true;
+  if (providerId === 'gpt' && host.endsWith('chatgpt.com') && /^\/auth(\/|$)/i.test(p)) return true;
+  if (providerId === 'gemini' && host.endsWith('gemini.google.com') && /^\/(signin|welcome)(\/|$)/i.test(p)) return true;
+  if (providerId === 'deepseek' && /^\/(sign_in|sign_up)(\/|$)/i.test(p)) return true;
+  if (providerId === 'qwen' && /^\/auth(\/|$)/i.test(p)) return true;
+  if (providerId === 'grok' && /^\/(sign-in|sign-up|login)(\/|$)/i.test(p)) return true;
+  return false;
+}
+
 module.exports = {
   PROVIDER_HOSTS,
   SELECTORS,
@@ -532,6 +606,8 @@ module.exports = {
   classifySidebarButtonAction,
   looksLikeSidebarToggleIcon,
   isExpandedLeftSidebarRect,
+  isElementToggleActive,
+  isLoginRedirectPath,
   providerForHostname,
   getSelectors,
   isChatPagePath,

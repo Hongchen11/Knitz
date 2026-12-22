@@ -1,6 +1,7 @@
 'use strict';
 
 const { formatRosterForPrompt } = require('./multi-ai-router');
+const { buildWritingStyleDirective } = require('../writing-style');
 
 const TOOLS = {
   SUMMARIZE_FOLDER: 'summarize_folder',
@@ -241,8 +242,10 @@ function buildWebToolProtocolPrompt({
   roster = null,
   fileList = [],
   prepackedContext = '',
-  tokenSaver = true
+  tokenSaver = true,
+  writingStyle = null
 } = {}) {
+  const styleDirective = writingStyle ? buildWritingStyleDirective(writingStyle) : '';
   const toolBrief = TOOL_DEFINITIONS.map((t) => {
     const fn = t.function;
     const req = (fn.parameters.required || []).join(', ');
@@ -283,7 +286,8 @@ function buildWebToolProtocolPrompt({
     '```agent_tool',
     '{"tool_calls":[{"name":"propose_plan","arguments":{"summary":"Update files","operations":[{"op":"write_text_file","target":"notes.md","content":"# Review..."},{"op":"export_docx","target":"Review.docx","content":"# Review..."}]}}]}',
     '```',
-    'When completely finished (no more tools needed), reply in concise plain text with NO ```agent_tool block.',
+    'When completely finished (no more tools needed), reply in plain text with NO ```agent_tool block.',
+    styleDirective ? `\nWRITING STYLE (for your final reply to the user; follow silently):\n${styleDirective}` : null,
     '',
     'Available local tools:',
     toolBrief

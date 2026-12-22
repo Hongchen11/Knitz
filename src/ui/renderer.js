@@ -93,11 +93,14 @@
   const topProjectBadgeEl = $('top-project-badge');
 
   const tabBtnAccounts = $('tab-btn-accounts');
+  const tabBtnHistory = $('tab-btn-history');
   const tabBtnProjects = $('tab-btn-projects');
   const tabBtnAgent = $('tab-btn-agent');
   const tabAccountsCountEl = $('tab-accounts-count');
+  const tabHistoryCountEl = $('tab-history-count');
   const tabProjectsCountEl = $('tab-projects-count');
   const sidebarPaneAccounts = $('sidebar-pane-accounts');
+  const sidebarPaneHistory = $('sidebar-pane-history');
   const sidebarPaneProjects = $('sidebar-pane-projects');
   const sidebarPaneAgent = $('sidebar-pane-agent');
   const activeContextCardEl = $('active-context-card');
@@ -690,10 +693,104 @@ function escapeHtml(str) {
     syncStageBounds();
   }
 
+  let unifiedState = null;
+  let unifiedStreamingDelta = null;
+  let unifiedAttachments = [];
+  let unifiedInterruptionState = { active: false };
+  let activeDomIssueReport = null;
+  let pendingUnifiedDisclosureAction = null;
+
+  function isUnifiedChatModeEnabled() {
+    return Boolean(snapshot && snapshot.preferences && snapshot.preferences.unifiedChatEnabled !== false);
+  }
+
+  function isUnifiedWorkspaceVisible() {
+    if (!isUnifiedChatModeEnabled()) return false;
+    if (activeSidebarTab === 'agent') return false;
+    if (unifiedState && unifiedState.showWebViewFallback) return false;
+    return true;
+  }
+
+  function syncUnifiedArtifactBounds() {
+    if (!window.knitz.unifiedSetArtifactBounds) return;
+    const previewStageEl = $('unified-artifact-preview-stage');
+    const drawer = unifiedState && unifiedState.artifactDrawer;
+    const moreMenuOpen = Boolean($('unified-more-menu') && $('unified-more-menu').open);
+    const showPreviewView = Boolean(
+      isUnifiedWorkspaceVisible() &&
+      !activeModalId &&
+      !moreMenuOpen &&
+      drawer &&
+      drawer.open &&
+      drawer.mode === 'preview' &&
+      drawer.status === 'ready' &&
+      previewStageEl
+    );
+    if (!showPreviewView || !previewStageEl) {
+      window.knitz.unifiedSetArtifactBounds({ x: 0, y: 0, width: 0, height: 0, visible: false });
+      return;
+    }
+    const r = previewStageEl.getBoundingClientRect();
+    window.knitz.unifiedSetArtifactBounds({
+      x: Math.round(r.left),
+      y: Math.round(r.top),
+      width: Math.round(r.width),
+      height: Math.round(r.height),
+      visible: r.width >= 80 && r.height >= 80
+    });
+  }
+
   function syncStageBounds() {
     const vis = getAgentWorkspaceVisibility();
     const waitForAgent = Boolean(window.knitz.agentGetState) && !agentStateLoaded;
-    const hideWebView = Boolean(activeModalId) || waitForAgent || !vis.showWebView ||
+    const unifiedVisible = isUnifiedWorkspaceVisible();
+    const unifiedWorkspaceEl = $('unified-workspace');
+    const unifiedArtifactPaneEl = $('unified-artifact-pane');
+    const topUnifiedToggleBtn = $('btn-top-unified-toggle');
+    const topbarEl = $('topbar');
+    const unifiedChatPickerEl = $('unified-chat-picker');
+    const topbarLiveStatusEl = $('topbar-live-status');
+    const unifiedMemoryTopBtn = $('btn-top-unified-memory');
+    const unifiedMoreMenuEl = $('unified-more-menu');
+
+    if (topbarEl) {
+      topbarEl.classList.toggle('unified-mode', unifiedVisible);
+    }
+    if (unifiedChatPickerEl) {
+      unifiedChatPickerEl.classList.toggle('hidden', !unifiedVisible);
+      if (!unifiedVisible) unifiedChatPickerEl.open = false;
+    }
+    if (topbarLiveStatusEl) {
+      topbarLiveStatusEl.classList.toggle('hidden', !unifiedVisible);
+    }
+    if (unifiedMemoryTopBtn) {
+      unifiedMemoryTopBtn.classList.toggle('hidden', !unifiedVisible);
+    }
+    if (unifiedMoreMenuEl) {
+      unifiedMoreMenuEl.classList.toggle('hidden', !unifiedVisible);
+      if (!unifiedVisible) unifiedMoreMenuEl.open = false;
+    }
+    if (unifiedWorkspaceEl) {
+      unifiedWorkspaceEl.classList.toggle('hidden', !unifiedVisible);
+    }
+    if (unifiedArtifactPaneEl) {
+      const drawerOpen = Boolean(unifiedVisible && unifiedState && unifiedState.artifactDrawer && unifiedState.artifactDrawer.open);
+      unifiedArtifactPaneEl.classList.toggle('hidden', !drawerOpen);
+    }
+    if (stageEl) {
+      stageEl.classList.toggle('hidden', unifiedVisible || !vis.showWebView);
+    }
+    if (topUnifiedToggleBtn) {
+      const showReturnBtn = Boolean(
+        isUnifiedChatModeEnabled() &&
+        activeSidebarTab !== 'agent' &&
+        unifiedState &&
+        unifiedState.showWebViewFallback
+      );
+      topUnifiedToggleBtn.classList.toggle('hidden', !showReturnBtn);
+    }
+
+    const hideWebView = Boolean(activeModalId) || waitForAgent || unifiedVisible || !vis.showWebView ||
       Boolean(handoffState && handoffState.active && handoffState.hideWebView);
     const rect = stageEl.getBoundingClientRect();
     let stageWidth = rect.width;
@@ -708,6 +805,7 @@ function escapeHtml(str) {
       height: rect.height,
       overlayOpen: hideWebView
     });
+    syncUnifiedArtifactBounds();
   }
 
   function openModal(modalId) {
@@ -814,7 +912,102 @@ function escapeHtml(str) {
 
   /* ---------- rendering ---------- */
 
+  const KNITZ_V1_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 7l8 5 8-5-8-5Z"/><path d="m4 12 8 5 8-5"/><path d="m4 17 8 5 8-5"/></svg>';
+  const KNITZ_V1_POOL_IDS = ['claude', 'gemini', 'gpt'];
+  const STANDALONE_MODEL_IDS = ['deepseek', 'qwen', 'grok'];
+
   function renderProviders() {
+    const useUnified = isUnifiedChatModeEnabled();
+    const selectedModel = useUnified && unifiedState ? unifiedState.selectedModel : snapshot.activeProvider;
+
+    if (useUnified) {
+      const poolReady = KNITZ_V1_POOL_IDS.reduce((sum, pid) => sum + summarizeProvider(pid).ready, 0);
+      const poolSignedIn = KNITZ_V1_POOL_IDS.reduce((sum, pid) => sum + summarizeProvider(pid).signedIn, 0);
+      const poolBadgeClass = poolSignedIn === 0 ? 'muted' : (poolReady === 0 ? 'none' : '');
+      const poolBadgeText = poolSignedIn === 0 ? 'Not signed in' : (poolReady === 0 ? 'All out' : `${poolReady} ready`);
+
+      const railModelIconEl = $('rail-model-icon');
+      const railModelBtnEl = $('btn-rail-model');
+
+      if (selectedModel === 'knitz-v1') {
+        setHtml(providerPickerSummaryEl, `
+          <span class="provider-picker-icon" style="--provider-color:#60a5fa">${KNITZ_V1_SVG}</span>
+          <span class="provider-picker-copy">
+            <span class="provider-picker-name">Knitz-V1</span>
+            <span class="provider-picker-status ${poolBadgeClass}">${escapeHtml(poolBadgeText)} · Claude → Gemini → GPT</span>
+          </span>
+          <span class="provider-picker-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
+        `);
+        providerPickerSummaryEl.setAttribute('aria-label', 'Choose AI model, currently Knitz-V1');
+        providerPickerSummaryEl.title = 'Knitz-V1 automatically routes Claude → Gemini → ChatGPT';
+        if (railModelIconEl && railModelBtnEl) {
+          setHtml(railModelIconEl, KNITZ_V1_SVG);
+          railModelBtnEl.style.setProperty('--rail-model-color', '#60a5fa');
+          railModelBtnEl.title = `Model: Knitz-V1 (${poolBadgeText})`;
+        }
+      } else {
+        const activePid = PROVIDER_IDS.includes(selectedModel) ? selectedModel : snapshot.activeProvider;
+        const active = getProviderAvailability(activePid);
+        setHtml(providerPickerSummaryEl, `
+          <span class="provider-picker-icon" style="--provider-color:${active.p.color}">${PROVIDER_SVGS[activePid]}</span>
+          <span class="provider-picker-copy">
+            <span class="provider-picker-name">${escapeHtml(active.p.name)}${active.p.beta ? ' <span class="provider-beta">Beta</span>' : ''}</span>
+            <span class="provider-picker-status ${active.badgeClass}">${escapeHtml(active.badgeText)}</span>
+          </span>
+          <span class="provider-picker-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
+        `);
+        providerPickerSummaryEl.setAttribute('aria-label', `Choose AI model, currently ${active.p.name}`);
+        providerPickerSummaryEl.title = active.tip;
+        if (railModelIconEl && railModelBtnEl) {
+          setHtml(railModelIconEl, PROVIDER_SVGS[activePid]);
+          railModelBtnEl.style.setProperty('--rail-model-color', active.p.color);
+          railModelBtnEl.title = `Model: ${active.p.name} (${active.badgeText})`;
+        }
+      }
+
+      const renderCard = (pid) => {
+        const { p, badgeClass, badgeText, tip } = getProviderAvailability(pid);
+        const isAct = selectedModel === pid;
+        return `
+          <button class="provider-card ${isAct ? 'active' : ''}" data-provider-id="${pid}" data-unified-model="${pid}" type="button"
+                  aria-pressed="${isAct}" style="--provider-color: ${p.color}" title="${escapeHtml(tip)}">
+            <div class="provider-left">
+              <div class="provider-icon">${PROVIDER_SVGS[pid]}</div>
+              <div class="provider-meta">
+                <span class="provider-name">${escapeHtml(p.name)}${p.beta ? ' <span class="provider-beta" title="Standalone model outside Knitz-V1">beta</span>' : ''}</span>
+                <span class="provider-window">${escapeHtml(p.maker || '')}</span>
+              </div>
+            </div>
+            <span class="provider-badge ${badgeClass}">${badgeText}</span>
+          </button>`;
+      };
+
+      const isKnitzV1 = selectedModel === 'knitz-v1';
+      const html = [
+        `<button class="provider-card knitz-v1-card ${isKnitzV1 ? 'active' : ''}" data-unified-model="knitz-v1" type="button"
+                 aria-pressed="${isKnitzV1}" style="--provider-color: #60a5fa"
+                 title="Auto-switches Claude → Gemini → ChatGPT when an account runs out of messages">
+          <div class="provider-left">
+            <div class="provider-icon">${KNITZ_V1_SVG}</div>
+            <div class="provider-meta">
+              <span class="provider-name">Knitz-V1</span>
+              <span class="provider-window">Claude → Gemini → ChatGPT</span>
+            </div>
+          </div>
+          <span class="provider-badge ${poolBadgeClass}">${poolBadgeText}</span>
+        </button>`,
+        '<div class="provider-group-heading">Single AI (Direct)</div>',
+        ...KNITZ_V1_POOL_IDS.map(renderCard),
+        '<div class="provider-group-heading">Third-Party Standalone Models</div>',
+        ...STANDALONE_MODEL_IDS.map(renderCard)
+      ].join('');
+
+      setHtml(providerListEl, html);
+      if (providerPickerEl.open) revealActiveProviderCard();
+      updateProviderListFade();
+      return;
+    }
+
     const activePid = snapshot.activeProvider;
     const active = getProviderAvailability(activePid);
     setHtml(providerPickerSummaryEl, `
@@ -823,10 +1016,17 @@ function escapeHtml(str) {
         <span class="provider-picker-name">${escapeHtml(active.p.name)}${active.p.beta ? ' <span class="provider-beta">Beta</span>' : ''}</span>
         <span class="provider-picker-status ${active.badgeClass}">${escapeHtml(active.badgeText)}</span>
       </span>
-      <span class="provider-picker-chevron" aria-hidden="true">⌄</span>
+      <span class="provider-picker-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
     `);
     providerPickerSummaryEl.setAttribute('aria-label', `Choose AI model, currently ${active.p.name}`);
     providerPickerSummaryEl.title = active.tip;
+    const railModelIconEl = $('rail-model-icon');
+    const railModelBtnEl = $('btn-rail-model');
+    if (railModelIconEl && railModelBtnEl) {
+      setHtml(railModelIconEl, PROVIDER_SVGS[activePid]);
+      railModelBtnEl.style.setProperty('--rail-model-color', active.p.color);
+      railModelBtnEl.title = `Model: ${active.p.name} (${active.badgeText})`;
+    }
     const html = PROVIDER_IDS.map((pid) => {
       const { p, badgeClass, badgeText, tip } = getProviderAvailability(pid);
       return `
@@ -918,6 +1118,7 @@ function escapeHtml(str) {
 
     searchWrapEl.classList.toggle('hidden', snapshot.accounts.length < 6 && !searchQuery);
     tabAccountsCountEl.textContent = String(snapshot.accounts.length);
+    tabAccountsCountEl.dataset.empty = String(snapshot.accounts.length <= 0);
 
     // Count accounts that have Google SSO cookies ready but still need Claude or ChatGPT login
     let ssoPendingLogins = 0;
@@ -1023,7 +1224,7 @@ function escapeHtml(str) {
     if (isProject) {
       const pColor = activeCtx.color || '#5e6ad2';
       topProjectPillBtn.style.setProperty('--project-pill-color', pColor);
-      topProjectNameEl.textContent = `Project: ${activeCtx.name}`;
+      topProjectNameEl.textContent = activeCtx.name;
       const viewKey = acct ? `${pid}::${acct.id}` : '';
       const hasSyncedKey = Boolean(viewKey && activeCtx.syncedViews && Object.prototype.hasOwnProperty.call(activeCtx.syncedViews, viewKey));
       const syncedRev = hasSyncedKey ? (activeCtx.syncedViews[viewKey] || 0) : -1;
@@ -1158,9 +1359,20 @@ function escapeHtml(str) {
     const ctxSnap = snapshot && snapshot.context;
     const projects = ctxSnap && Array.isArray(ctxSnap.projects) ? ctxSnap.projects : [];
     tabProjectsCountEl.textContent = String(projects.length);
+    tabProjectsCountEl.dataset.empty = String(projects.length <= 0);
+    const drawerTitleEl = $('sidebar-drawer-title');
+    if (drawerTitleEl) {
+      const titles = { accounts: 'Accounts', history: 'History', projects: 'Projects', agent: 'Agent' };
+      drawerTitleEl.textContent = titles[activeSidebarTab] || 'Accounts';
+    }
     tabBtnAccounts.classList.toggle('active', activeSidebarTab === 'accounts');
     tabBtnAccounts.setAttribute('aria-selected', String(activeSidebarTab === 'accounts'));
     tabBtnAccounts.tabIndex = activeSidebarTab === 'accounts' ? 0 : -1;
+    if (tabBtnHistory) {
+      tabBtnHistory.classList.toggle('active', activeSidebarTab === 'history');
+      tabBtnHistory.setAttribute('aria-selected', String(activeSidebarTab === 'history'));
+      tabBtnHistory.tabIndex = activeSidebarTab === 'history' ? 0 : -1;
+    }
     tabBtnProjects.classList.toggle('active', activeSidebarTab === 'projects');
     tabBtnProjects.setAttribute('aria-selected', String(activeSidebarTab === 'projects'));
     tabBtnProjects.tabIndex = activeSidebarTab === 'projects' ? 0 : -1;
@@ -1168,6 +1380,9 @@ function escapeHtml(str) {
     tabBtnAgent.setAttribute('aria-selected', String(activeSidebarTab === 'agent'));
     tabBtnAgent.tabIndex = activeSidebarTab === 'agent' ? 0 : -1;
     sidebarPaneAccounts.classList.toggle('hidden', activeSidebarTab !== 'accounts');
+    if (sidebarPaneHistory) {
+      sidebarPaneHistory.classList.toggle('hidden', activeSidebarTab !== 'history');
+    }
     sidebarPaneProjects.classList.toggle('hidden', activeSidebarTab !== 'projects');
     sidebarPaneAgent.classList.toggle('hidden', activeSidebarTab !== 'agent');
 
@@ -1321,6 +1536,7 @@ function escapeHtml(str) {
     renderAccounts();
     renderProjectsTab();
     renderAgentUi();
+    renderUnifiedChatUi();
     renderTopBar();
     renderConnectivityBanner();
     renderPageHealthBanner();
@@ -1339,12 +1555,79 @@ function escapeHtml(str) {
 
   /* ---------- sidebar actions ---------- */
 
-  $('btn-collapse-sidebar').addEventListener('click', () => {
+  function toggleSidebarCollapsed(forceState = null) {
     if (!snapshot) return;
-    window.knitz.updatePreferences({ sidebarCollapsed: !snapshot.preferences.sidebarCollapsed });
+    const next = forceState === null ? !snapshot.preferences.sidebarCollapsed : Boolean(forceState);
+    if (Boolean(snapshot.preferences.sidebarCollapsed) === next) return;
+    snapshot.preferences.sidebarCollapsed = next;
+    sidebarEl.classList.toggle('collapsed', next);
+    window.knitz.updatePreferences({ sidebarCollapsed: next });
+    requestAnimationFrame(syncStageBounds);
+  }
+
+  function expandSidebarIfCollapsed() {
+    if (snapshot && snapshot.preferences && snapshot.preferences.sidebarCollapsed) {
+      toggleSidebarCollapsed(false);
+      return true;
+    }
+    return false;
+  }
+
+  $('btn-collapse-sidebar').addEventListener('click', () => toggleSidebarCollapsed(true));
+  $('btn-rail-expand').addEventListener('click', () => toggleSidebarCollapsed(false));
+  $('btn-sidebar-brand').addEventListener('click', () => toggleSidebarCollapsed());
+
+  async function triggerQuickFreshChat() {
+    if (isUnifiedChatModeEnabled() && activeSidebarTab !== 'agent' && window.knitz.unifiedNewChat) {
+      if (unifiedState && unifiedState.showWebViewFallback && window.knitz.unifiedSetWebViewFallback) {
+        await window.knitz.unifiedSetWebViewFallback(false);
+      }
+      const st = await window.knitz.unifiedNewChat();
+      if (st) {
+        unifiedState = st;
+        unifiedStreamingDelta = null;
+        renderUnifiedChatUi();
+        $('unified-prompt-input').focus();
+      }
+      return;
+    }
+    if (activeSidebarTab === 'agent') {
+      $('btn-agent-new-conversation').click();
+      return;
+    }
+    $('nav-new-chat').click();
+  }
+
+  $('btn-sidebar-quick-new').addEventListener('click', triggerQuickFreshChat);
+  $('btn-rail-new-chat').addEventListener('click', triggerQuickFreshChat);
+  $('btn-rail-switch').addEventListener('click', () => {
+    $('btn-smart-next').click();
+  });
+  $('btn-rail-model').addEventListener('click', () => {
+    const wasCollapsed = expandSidebarIfCollapsed();
+    setTimeout(() => {
+      providerPickerEl.open = !providerPickerEl.open || wasCollapsed;
+      if (providerPickerEl.open) {
+        revealActiveProviderCard();
+        updateProviderListFade();
+      }
+    }, wasCollapsed ? 185 : 0);
   });
 
   providerListEl.addEventListener('click', (e) => {
+    const unifiedCard = e.target.closest('[data-unified-model]');
+    if (unifiedCard && isUnifiedChatModeEnabled() && window.knitz.unifiedSetModel) {
+      const modelId = unifiedCard.dataset.unifiedModel;
+      if (PROVIDER_IDS.includes(modelId) && snapshot) {
+        snapshot.activeProvider = modelId;
+      }
+      providerPickerEl.open = false;
+      window.knitz.unifiedSetModel(modelId).then((st) => {
+        if (st) unifiedState = st;
+        renderAll();
+      });
+      return;
+    }
     const card = e.target.closest('[data-provider-id]');
     if (!card || !snapshot) return;
     // Update the screen right away, the page follows
@@ -1421,6 +1704,15 @@ function escapeHtml(str) {
   $('nav-forward').addEventListener('click', () => window.knitz.navigateView('forward'));
   $('nav-reload').addEventListener('click', () => window.knitz.navigateView('reload'));
   $('nav-new-chat').addEventListener('click', async () => {
+    if (isUnifiedWorkspaceVisible() && window.knitz.unifiedNewChat) {
+      const st = await window.knitz.unifiedNewChat();
+      if (st) {
+        unifiedState = st;
+        unifiedStreamingDelta = null;
+        renderUnifiedChatUi();
+      }
+      return;
+    }
     await window.knitz.newChat();
   });
   topProjectPillBtn.addEventListener('click', () => {
@@ -2141,6 +2433,12 @@ function escapeHtml(str) {
     $('pref-collapse-ai-sidebar').checked = Boolean(snapshot.preferences.collapseAiSidebarByDefault !== false);
     $('pref-collapse-no-memory').checked = Boolean(snapshot.preferences.disableAiMemory !== false);
     $('pref-collapse-app-sidebar').checked = Boolean(snapshot.preferences.sidebarCollapsed);
+    $('pref-unified-chat').checked = Boolean(snapshot.preferences.unifiedChatEnabled !== false);
+    $('pref-writing-style-preset').value = (snapshot.preferences && snapshot.preferences.writingStylePreset) || 'knitz-default';
+    $('pref-writing-style-custom').value = (snapshot.preferences && snapshot.preferences.writingStyleCustom) || '';
+    renderWritingStyleHint();
+    const customArtDir = (snapshot.preferences && snapshot.preferences.artifactsDir) || '';
+    $('settings-artifacts-path').textContent = customArtDir || (unifiedState && unifiedState.artifactsDir) || 'Default app folder';
     updateSettingsSummaryText(latestAppUpdateStatus);
 
     const select = $('pref-signin-browser');
@@ -2188,6 +2486,32 @@ function escapeHtml(str) {
   }
   $('pref-signin-browser').addEventListener('change', renderBrowserHint);
 
+  const WRITING_STYLE_HINTS = {
+    'knitz-default': 'Applied across Unified Chat, handoffs, and Agent Mode: calm, direct prose with no filler openers, hype, or unsolicited emojis.',
+    concise: 'Applied across all AIs: leads directly with the answer or code, keeping explanations tight with zero preamble.',
+    natural: 'Applied across all AIs: warm, flowing, paragraph-first prose without rigid bullet dumps or emoji clutter.',
+    technical: 'Applied across all AIs: crisp engineering tone with exact terminology, explicit trade-offs, and clean code.',
+    academic: 'Applied across all AIs: formal, objective, analytical prose with clear logical structure and no colloquialisms.',
+    custom: 'Applied across all AIs using only the custom instructions you enter below.',
+    off: 'Disabled — Claude, Gemini, ChatGPT, and other AIs will each use their own native writing style.'
+  };
+
+  function renderWritingStyleHint() {
+    const preset = $('pref-writing-style-preset').value || 'knitz-default';
+    $('pref-writing-style-hint').textContent = WRITING_STYLE_HINTS[preset] || WRITING_STYLE_HINTS['knitz-default'];
+    const customWrap = $('pref-writing-style-custom-wrap');
+    if (customWrap) {
+      customWrap.classList.toggle('hidden', preset === 'off');
+    }
+    const customInput = $('pref-writing-style-custom');
+    if (customInput) {
+      customInput.placeholder = preset === 'custom'
+        ? 'Describe the exact writing voice and formatting rules every AI should follow…'
+        : 'For example: Write in British English, avoid em-dashes, explain concepts simply';
+    }
+  }
+  $('pref-writing-style-preset').addEventListener('change', renderWritingStyleHint);
+
   // Keeping your default browser selected means "follow my default", so a later change of default is picked up
   function browserPreferenceToSave() {
     const value = $('pref-signin-browser').value;
@@ -2210,6 +2534,9 @@ function escapeHtml(str) {
       collapseAiSidebarByDefault: $('pref-collapse-ai-sidebar').checked,
       disableAiMemory: $('pref-collapse-no-memory').checked,
       sidebarCollapsed: $('pref-collapse-app-sidebar').checked,
+      unifiedChatEnabled: $('pref-unified-chat').checked,
+      writingStylePreset: $('pref-writing-style-preset').value || 'knitz-default',
+      writingStyleCustom: ($('pref-writing-style-custom').value || '').trim().slice(0, 1200),
       signInBrowser: browserPreferenceToSave()
     });
     closeModal();
@@ -2438,7 +2765,7 @@ function escapeHtml(str) {
 
   function setSidebarTab(tab) {
     const prevTab = activeSidebarTab;
-    if (tab === 'projects' || tab === 'agent') activeSidebarTab = tab;
+    if (tab === 'history' || tab === 'projects' || tab === 'agent') activeSidebarTab = tab;
     else activeSidebarTab = 'accounts';
     try { sessionStorage.setItem('knitz.activeSidebarTab', activeSidebarTab); } catch (_) {}
     if (
@@ -2453,13 +2780,26 @@ function escapeHtml(str) {
       switchToAgentChat();
     }
     renderProjectsTab();
+    renderUnifiedHistoryTab();
     renderAgentUi();
     requestAnimationFrame(syncStageBounds);
   }
 
-  tabBtnAccounts.addEventListener('click', () => setSidebarTab('accounts'));
-  tabBtnProjects.addEventListener('click', () => setSidebarTab('projects'));
-  tabBtnAgent.addEventListener('click', () => setSidebarTab('agent'));
+  function handleRailTabClick(tab) {
+    const isCollapsed = Boolean(snapshot && snapshot.preferences && snapshot.preferences.sidebarCollapsed);
+    if (!isCollapsed && activeSidebarTab === tab) {
+      // VS Code Activity Bar behavior: clicking the already-active rail icon collapses the drawer!
+      toggleSidebarCollapsed(true);
+      return;
+    }
+    if (isCollapsed) toggleSidebarCollapsed(false);
+    setSidebarTab(tab);
+  }
+
+  tabBtnAccounts.addEventListener('click', () => handleRailTabClick('accounts'));
+  if (tabBtnHistory) tabBtnHistory.addEventListener('click', () => handleRailTabClick('history'));
+  tabBtnProjects.addEventListener('click', () => handleRailTabClick('projects'));
+  tabBtnAgent.addEventListener('click', () => handleRailTabClick('agent'));
   $('btn-sidebar-new-project').addEventListener('click', () => openNewProjectModal());
 
   /* ---------- Agent Workspace ---------- */
@@ -2588,14 +2928,14 @@ function escapeHtml(str) {
             ${statusMarkup}
             ${files}
             <span class="agent-console-duration" ${durationAttrs}>${seconds}s</span>
-            <span class="agent-console-chevron" aria-hidden="true">⌄</span>
+            <span class="agent-console-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
           </span>
           <span class="agent-console-expanded-summary">
             ${statusMarkup}
             <span class="agent-console-provider">${escapeHtml(providerLabel)}</span>
             ${accountLabel ? `<span class="agent-console-account">${escapeHtml(accountLabel)}</span>` : ''}
             <span class="agent-console-duration" ${durationAttrs}>${seconds}s</span>
-            <span class="agent-console-chevron" aria-hidden="true">⌃</span>
+            <span class="agent-console-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg></span>
           </span>
         </button>
         ${busy ? '<button class="agent-console-stop" data-agent-console-stop type="button">Stop</button>' : ''}
@@ -3080,10 +3420,10 @@ function escapeHtml(str) {
             <div class="agent-empty-folder" title="${escapeHtml(st.workspaceName)}"><svg class="agent-empty-folder-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>${escapeHtml(st.workspaceName)}</span></div>
             <p>Ask questions about this folder or request edits. Every change is previewed first and can be undone.</p>
             <div class="agent-starter-grid">
-              <button class="agent-starter-btn" data-agent-starter="Create a simple landing page for a random local business. Use Gemini for image creation (or ChatGPT if Gemini is busy) and let Claude (or the best ready AI) do the HTML/CSS/JS coding." type="button"><span class="agent-starter-icon" aria-hidden="true">❖</span><span class="agent-starter-title">Landing page (Multi-AI)</span><span class="agent-starter-desc">Gemini for images, Claude for code</span></button>
-              <button class="agent-starter-btn" data-agent-starter="Summarize this project structure and main files." type="button"><span class="agent-starter-icon" aria-hidden="true">▤</span><span class="agent-starter-title">Summarize project</span><span class="agent-starter-desc">Map the structure and key files</span></button>
-              <button class="agent-starter-btn" data-agent-starter="Find the largest files in this folder." type="button"><span class="agent-starter-icon" aria-hidden="true">◧</span><span class="agent-starter-title">Find largest files</span><span class="agent-starter-desc">Spot what is taking up space</span></button>
-              <button class="agent-starter-btn" data-agent-starter="Check for dead code or obvious bugs in the main source files." type="button"><span class="agent-starter-icon" aria-hidden="true">⌕</span><span class="agent-starter-title">Quick code audit</span><span class="agent-starter-desc">Look for dead code and obvious bugs</span></button>
+              <button class="agent-starter-btn" data-agent-starter="Create a simple landing page for a random local business. Use Gemini for image creation (or ChatGPT if Gemini is busy) and let Claude (or the best ready AI) do the HTML/CSS/JS coding." type="button"><span class="agent-starter-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/></svg></span><span class="agent-starter-title">Landing page (Multi-AI)</span><span class="agent-starter-desc">Gemini for images, Claude for code</span></button>
+              <button class="agent-starter-btn" data-agent-starter="Summarize this project structure and main files." type="button"><span class="agent-starter-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></span><span class="agent-starter-title">Summarize project</span><span class="agent-starter-desc">Map the structure and key files</span></button>
+              <button class="agent-starter-btn" data-agent-starter="Find the largest files in this folder." type="button"><span class="agent-starter-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span><span class="agent-starter-title">Find largest files</span><span class="agent-starter-desc">Spot what is taking up space</span></button>
+              <button class="agent-starter-btn" data-agent-starter="Check for dead code or obvious bugs in the main source files." type="button"><span class="agent-starter-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span><span class="agent-starter-title">Quick code audit</span><span class="agent-starter-desc">Look for dead code and obvious bugs</span></button>
             </div>
           </div>`;
       setHtml(agentChatFeedEl, emptyHtml);
@@ -5551,7 +5891,7 @@ function escapeHtml(str) {
 
   /* ---------- Horizontal Resizable Sidebar & Split Panels ---------- */
   const DEFAULT_SIDEBAR_WIDTH = 312;
-  const MIN_SIDEBAR_WIDTH = 210;
+  const MIN_SIDEBAR_WIDTH = 256;
   const MAX_SIDEBAR_WIDTH = 520;
   const DEFAULT_SPLIT_PCT = 48;
   const MIN_SPLIT_PCT = 35;
@@ -5662,6 +6002,8 @@ function escapeHtml(str) {
   boundsObserver.observe(agentSplitResizerEl);
   boundsObserver.observe(sidebarEl);
   boundsObserver.observe(agentWorkspaceEl);
+  if ($('unified-workspace')) boundsObserver.observe($('unified-workspace'));
+  if ($('unified-artifact-pane')) boundsObserver.observe($('unified-artifact-pane'));
   sidebarEl.addEventListener('transitionend', (e) => {
     if (e.propertyName === 'width' || e.propertyName === 'min-width') scheduleBoundsSync();
   });
@@ -5744,5 +6086,928 @@ function escapeHtml(str) {
     });
   } else {
     agentStateLoaded = true;
+  }
+
+  /* ---------- Knitz-V1 Unified Chat, Optimistic Artifact Drawer, Disclosure & DOM Report ---------- */
+
+  function openKnitzV1DisclosureModal({ onAccept = null } = {}) {
+    pendingUnifiedDisclosureAction = typeof onAccept === 'function' ? onAccept : null;
+    const dirEl = $('knitz-v1-disclosure-artifacts-dir');
+    if (dirEl) {
+      dirEl.textContent = (unifiedState && unifiedState.artifactsDir) || 'your Knitz artifacts folder';
+    }
+    openModal('modal-knitz-v1-disclosure');
+  }
+
+  function openDomIssueReportModal(report) {
+    if (!report) return;
+    activeDomIssueReport = report;
+    $('dom-report-summary').textContent = report.summaryText || 'An AI website updated its page layout.';
+    $('dom-report-diagnostics').textContent = report.diagnosticsBlock || '';
+    openModal('modal-dom-report');
+  }
+
+  function renderUnifiedAttachmentTray() {
+    const trayEl = $('unified-attachment-tray');
+    const listEl = $('unified-attachment-list');
+    if (!trayEl || !listEl) return;
+    const hasFiles = unifiedAttachments.length > 0;
+    trayEl.classList.toggle('hidden', !hasFiles);
+    if (!hasFiles) {
+      setHtml(listEl, '');
+      return;
+    }
+    setHtml(listEl, unifiedAttachments.map((att, idx) => `
+      <span class="sso-pill">
+        <span>${escapeHtml(att.filename)}</span>
+        <button type="button" class="unified-chat-del-btn" data-remove-unified-att="${idx}" aria-label="Remove ${escapeHtml(att.filename)}">×</button>
+      </span>
+    `).join(''));
+  }
+
+  function renderUnifiedArtifactDrawer() {
+    const paneEl = $('unified-artifact-pane');
+    if (!paneEl) return;
+    const drawer = unifiedState && unifiedState.artifactDrawer;
+    const visible = Boolean(isUnifiedWorkspaceVisible() && drawer && drawer.open);
+    paneEl.classList.toggle('hidden', !visible);
+    if (!visible) {
+      syncUnifiedArtifactBounds();
+      return;
+    }
+
+    $('unified-artifact-title').textContent = drawer.title || drawer.filename || 'Artifact';
+    $('unified-artifact-badge').textContent = String(drawer.language || 'file').toUpperCase();
+    const isStreaming = drawer.status === 'streaming';
+    $('unified-artifact-streaming-bar').classList.toggle('hidden', !isStreaming);
+
+    const showCode = isStreaming || drawer.mode === 'code';
+    const previewTabBtn = $('btn-unified-artifact-preview');
+    const codeTabBtn = $('btn-unified-artifact-code');
+    previewTabBtn.classList.toggle('active', !showCode);
+    previewTabBtn.setAttribute('aria-selected', String(!showCode));
+    previewTabBtn.disabled = isStreaming;
+    codeTabBtn.classList.toggle('active', showCode);
+    codeTabBtn.setAttribute('aria-selected', String(showCode));
+
+    const codeEl = $('unified-artifact-code-view');
+    const previewStageEl = $('unified-artifact-preview-stage');
+    codeEl.classList.toggle('hidden', !showCode);
+    previewStageEl.classList.toggle('hidden', showCode);
+    if (showCode) {
+      codeEl.textContent = drawer.codeText || (isStreaming ? 'Receiving artifact…' : '');
+    }
+    requestAnimationFrame(syncUnifiedArtifactBounds);
+  }
+
+  let unifiedLiveElapsedTimer = null;
+  let unifiedLiveThinkingUserOpen = null; // null = auto, true/false = user override
+  let unifiedLiveThinkingReqId = null;
+
+  function formatUnifiedToolRows(toolCalls = []) {
+    if (!Array.isArray(toolCalls) || toolCalls.length === 0) return '';
+    return `<div class="unified-tool-list">${toolCalls.map((tc) => {
+      const running = tc.status === 'running';
+      const isErr = tc.status === 'error';
+      const title = running ? (tc.label || 'Using tool') : (tc.doneLabel || tc.label || 'Used tool');
+      const icon = running
+        ? '<span class="mini-spinner unified-tool-spin" aria-hidden="true"></span>'
+        : (isErr
+          ? '<span class="unified-tool-mark err" aria-hidden="true">!</span>'
+          : '<span class="unified-tool-mark done" aria-hidden="true"><svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>');
+      const detailHtml = tc.detail
+        ? `<span class="unified-tool-detail">${escapeHtml(tc.detail)}</span>`
+        : '';
+      return `<div class="unified-tool-row ${running ? 'is-running' : (isErr ? 'is-error' : 'is-done')}">${icon}<span class="unified-tool-label">${escapeHtml(title)}</span>${detailHtml}</div>`;
+    }).join('')}</div>`;
+  }
+
+  function renderCompletedUnifiedActivity(m) {
+    const thinking = String((m && m.thinking) || '').trim();
+    const tools = Array.isArray(m && m.toolCalls) ? m.toolCalls : [];
+    const durSec = Number(m && m.thinkingDurationSec) || 0;
+    if (!thinking && tools.length === 0) return '';
+
+    const summaryParts = [];
+    if (thinking || durSec > 0) {
+      summaryParts.push(durSec > 0 ? `Thought for ${durSec}s` : 'Thinking');
+    }
+    if (tools.length === 1) {
+      summaryParts.push(tools[0].doneLabel || tools[0].label || 'Used 1 tool');
+    } else if (tools.length > 1) {
+      summaryParts.push(`Used ${tools.length} tools`);
+    }
+
+    const toolsHtml = formatUnifiedToolRows(tools);
+    const thinkHtml = thinking
+      ? `<div class="unified-thinking-body">${escapeHtml(thinking)}</div>`
+      : '';
+    return `
+      <details class="unified-activity-card is-done">
+        <summary class="unified-activity-summary">
+          <svg class="unified-activity-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+          <span>${escapeHtml(summaryParts.join(' · '))}</span>
+        </summary>
+        <div class="unified-activity-content">
+          ${toolsHtml}
+          ${thinkHtml}
+        </div>
+      </details>`;
+  }
+
+  function syncUnifiedElapsedTicker(live) {
+    if (unifiedLiveElapsedTimer) {
+      clearInterval(unifiedLiveElapsedTimer);
+      unifiedLiveElapsedTimer = null;
+    }
+    if (!live || !live.startedAt) return;
+    const update = () => {
+      const el = document.querySelector('[data-unified-live-elapsed]');
+      if (!el) return;
+      const secs = Math.max(0, Math.floor((Date.now() - live.startedAt) / 1000));
+      el.textContent = secs >= 1 ? `${secs}s` : '';
+    };
+    update();
+    unifiedLiveElapsedTimer = setInterval(update, 1000);
+  }
+
+  let unifiedHistorySearchQuery = '';
+
+  function formatRelativeHistoryTime(ts) {
+    const n = Number(ts) || 0;
+    if (!n) return '';
+    const diffSec = Math.max(0, Math.floor((Date.now() - n) / 1000));
+    if (diffSec < 45) return 'Just now';
+    if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+    if (diffSec < 86_400) return `${Math.floor(diffSec / 3600)}h ago`;
+    const d = new Date(n);
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
+  function openChatMemoryModal(chatId) {
+    if (!unifiedState) return;
+    const chats = Array.isArray(unifiedState.chats) ? unifiedState.chats : [];
+    const targetId = chatId || unifiedState.activeChatId;
+    const entry = chats.find((c) => c.id === targetId) || chats[0];
+    if (!entry) return;
+
+    $('chat-memory-target-id').value = entry.id;
+    $('chat-memory-modal-subtitle').textContent = `Independent compacted memory for "${entry.title || 'New chat'}"`;
+    const hasCustom = Boolean(entry.memoryIsCustom);
+    const hasSummary = Boolean(entry.memorySummary && entry.memorySummary.trim());
+    const pillEl = $('chat-memory-mode-pill');
+    pillEl.textContent = hasCustom
+      ? 'Edited'
+      : (hasSummary ? 'Auto-compacted' : 'Fresh chat (empty)');
+    pillEl.className = `sso-pill ${hasSummary || hasCustom ? 'provider-ok' : ''}`;
+    $('chat-memory-stats').textContent = `${Number(entry.messageCount) || 0} messages`;
+    $('chat-memory-textarea').value = entry.memorySummary || '';
+    $('btn-chat-memory-reset').classList.toggle('hidden', !hasCustom && !(Number(entry.messageCount) > 0));
+    openModal('modal-chat-memory');
+  }
+
+  function renderUnifiedHistoryTab() {
+    const listEl = $('unified-history-list');
+    const memBoxEl = $('history-active-memory-box');
+    const topMemBtn = $('btn-top-unified-memory');
+    const topMemLabel = $('top-unified-memory-label');
+    const chats = (unifiedState && Array.isArray(unifiedState.chats)) ? unifiedState.chats : [];
+    const nonEmptyCount = chats.filter((c) => (Number(c.messageCount) || 0) > 0 || c.memoryIsCustom).length;
+    if (tabHistoryCountEl) {
+      tabHistoryCountEl.textContent = String(nonEmptyCount);
+      tabHistoryCountEl.dataset.empty = String(nonEmptyCount <= 0);
+    }
+
+    const activeChat = unifiedState && unifiedState.activeChat;
+    const activeMem = (activeChat && activeChat.memory) || { summary: '', isCustom: false };
+    const hasActiveMem = Boolean(activeMem.summary && activeMem.summary.trim());
+    if (topMemBtn && topMemLabel) {
+      topMemBtn.classList.toggle('has-memory', hasActiveMem);
+      topMemLabel.textContent = activeMem.isCustom ? 'Memory (edited)' : 'Memory';
+    }
+
+    if (memBoxEl) {
+      if (!activeChat) {
+        setHtml(memBoxEl, '');
+      } else {
+        const badgeText = activeMem.isCustom
+          ? 'Edited'
+          : (hasActiveMem ? 'Auto-compacted' : 'Fresh chat');
+        const previewText = hasActiveMem
+          ? activeMem.summary
+          : 'No memory yet — this chat starts completely fresh without using any outside AI memory.';
+        setHtml(memBoxEl, `
+          <div class="active-ctx-top">
+            <div class="active-ctx-title">
+              <span>This chat's memory</span>
+            </div>
+            <span class="sso-pill ${hasActiveMem ? 'provider-ok' : ''}">${escapeHtml(badgeText)}</span>
+          </div>
+          <div class="history-memory-preview ${hasActiveMem ? '' : 'is-empty'}">${escapeHtml(previewText)}</div>
+          <div class="active-ctx-actions">
+            <button type="button" class="banner-btn small" data-edit-chat-memory="${escapeHtml(activeChat.id)}">${hasActiveMem ? 'View / Edit memory' : 'Add chat memory'}</button>
+          </div>
+        `);
+      }
+    }
+
+    if (!listEl) return;
+    const q = unifiedHistorySearchQuery.trim().toLowerCase();
+    const filtered = q
+      ? chats.filter((c) =>
+          String(c.title || '').toLowerCase().includes(q) ||
+          String(c.memorySummary || '').toLowerCase().includes(q)
+        )
+      : chats;
+
+    if (filtered.length === 0) {
+      setHtml(listEl, `<div class="projects-empty-hint">${q ? 'No conversations match your search.' : 'Your conversations and their compacted memories will appear here.'}</div>`);
+      return;
+    }
+
+    setHtml(listEl, filtered.map((c) => {
+      const isAct = unifiedState && c.id === unifiedState.activeChatId;
+      const modeBadge = c.modelMode === 'knitz-v1'
+        ? 'Knitz-V1'
+        : ((snapshot && snapshot.providers[c.modelMode] && snapshot.providers[c.modelMode].name) || c.modelMode);
+      const msgCount = Number(c.messageCount) || 0;
+      const when = formatRelativeHistoryTime(c.updatedAt);
+      const memSnippet = c.memorySummary
+        ? c.memorySummary.replace(/\s+/g, ' ').trim()
+        : (msgCount === 0 ? 'Fresh chat — no messages yet' : 'No compacted memory');
+      return `
+        <div class="unified-history-card ${isAct ? 'active' : ''}" data-history-select="${escapeHtml(c.id)}">
+          <div class="unified-history-top">
+            <span class="unified-history-title" title="${escapeHtml(c.title || 'New chat')}">${escapeHtml(c.title || 'New chat')}</span>
+            <div class="unified-history-actions">
+              <button type="button" class="unified-history-icon-btn" data-history-memory="${escapeHtml(c.id)}" title="View or edit this conversation's independent memory" aria-label="Conversation memory">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              </button>
+              <button type="button" class="unified-history-icon-btn" data-history-rename="${escapeHtml(c.id)}" title="Rename conversation" aria-label="Rename conversation">
+                <svg viewBox="0 0 24 24" width="12.5" height="12.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              </button>
+              <button type="button" class="unified-history-icon-btn danger" data-history-delete="${escapeHtml(c.id)}" title="Delete conversation" aria-label="Delete conversation">
+                <svg viewBox="0 0 24 24" width="12.5" height="12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="unified-history-meta">
+            <span>${escapeHtml(modeBadge)}</span>
+            <span>·</span>
+            <span>${msgCount} msg${msgCount === 1 ? '' : 's'}</span>
+            ${c.memoryIsCustom ? '<span>·</span><span>Edited memory</span>' : ''}
+            ${when ? `<span>·</span><span>${escapeHtml(when)}</span>` : ''}
+          </div>
+          <div class="unified-history-mem-snippet ${c.memorySummary ? '' : 'is-empty'}">${escapeHtml(memSnippet)}</div>
+        </div>`;
+    }).join(''));
+  }
+
+  function renderUnifiedChatUi() {
+    const feedEl = $('unified-chat-feed');
+    if (!feedEl) return;
+    if (!unifiedState) {
+      requestAnimationFrame(syncStageBounds);
+      return;
+    }
+
+    const activeChat = unifiedState.activeChat;
+    const selectedModel = unifiedState.selectedModel || 'knitz-v1';
+    $('unified-chat-title').textContent = (activeChat && activeChat.title) || 'New chat';
+
+    // Route pill, live breadcrumb status & placeholder
+    const route = unifiedState.nextRoute;
+    const routePillEl = $('unified-route-pill');
+    const promptInputEl = $('unified-prompt-input');
+    const topStatusEl = $('topbar-live-status');
+    const topStatusTextEl = $('topbar-live-status-text');
+    const hasIntEarly = Boolean(unifiedInterruptionState && unifiedInterruptionState.active);
+    const busyEarly = Boolean(unifiedState.busy);
+    if (selectedModel === 'knitz-v1') {
+      routePillEl.textContent = route
+        ? `Knitz-V1 · Next: ${route.providerName} (${route.accountLabel})`
+        : 'Knitz-V1 · Claude → Gemini → ChatGPT';
+      promptInputEl.placeholder = 'Message Knitz-V1 (auto-routes Claude → Gemini → ChatGPT)…';
+    } else {
+      const pName = (snapshot && snapshot.providers[selectedModel] && snapshot.providers[selectedModel].name) || selectedModel;
+      const standaloneTag = STANDALONE_MODEL_IDS.includes(selectedModel) ? ' · Standalone' : '';
+      routePillEl.textContent = route
+        ? `${pName}${standaloneTag} · ${route.accountLabel}`
+        : `${pName}${standaloneTag}`;
+      promptInputEl.placeholder = `Message ${pName}…`;
+    }
+    if (topStatusEl && topStatusTextEl) {
+      if (hasIntEarly) {
+        topStatusEl.dataset.state = 'attention';
+        topStatusTextEl.textContent = 'Action needed';
+        topStatusEl.title = 'Complete the sign-in or check in the helper window';
+      } else if (busyEarly) {
+        topStatusEl.dataset.state = 'busy';
+        const liveProv = unifiedState.inFlight && unifiedState.inFlight.providerName;
+        topStatusTextEl.textContent = liveProv ? `${liveProv}…` : 'Working…';
+        topStatusEl.title = liveProv ? `${liveProv} is responding` : 'AI is responding';
+      } else {
+        topStatusEl.dataset.state = 'ready';
+        topStatusTextEl.textContent = route ? route.providerName : 'Ready';
+        topStatusEl.title = route
+          ? `Ready — next message routes to ${route.providerName} (${route.accountLabel})`
+          : 'Ready';
+      }
+    }
+
+    // Thinking toggle state
+    const thinkingBtn = $('btn-unified-thinking');
+    thinkingBtn.setAttribute('aria-pressed', String(Boolean(unifiedState.thinkingEnabled)));
+
+    // Interruption helper bar
+    const intBar = $('unified-interruption-bar');
+    const hasInt = Boolean(unifiedInterruptionState && unifiedInterruptionState.active);
+    intBar.classList.toggle('hidden', !hasInt);
+    if (hasInt) {
+      const pName = unifiedInterruptionState.providerName || 'AI';
+      $('unified-interruption-text').textContent = unifiedInterruptionState.kind === 'captcha'
+        ? `Complete the security check for ${pName} in the helper window — it closes automatically when done.`
+        : `Sign in to ${pName} in the helper window to continue.`;
+    }
+
+    // Busy / composer controls
+    const busy = Boolean(unifiedState.busy);
+    const live = unifiedState.inFlight;
+    const activeDelta = (unifiedStreamingDelta && live && unifiedStreamingDelta.requestId === live.requestId)
+      ? unifiedStreamingDelta
+      : null;
+    const liveMd = activeDelta
+      ? (activeDelta.displayMarkdown || '')
+      : (live && live.partialText ? live.partialText : '');
+    const liveThinking = activeDelta
+      ? (activeDelta.thinkingText || '')
+      : (live && live.thinkingText ? live.thinkingText : '');
+    const liveTools = activeDelta && Array.isArray(activeDelta.toolCalls)
+      ? activeDelta.toolCalls
+      : (live && Array.isArray(live.toolCalls) ? live.toolCalls : []);
+    const liveStatus = activeDelta && activeDelta.statusText
+      ? activeDelta.statusText
+      : (live && live.statusText
+        ? live.statusText
+        : (live && live.providerName ? `${live.providerName} is thinking…` : 'Working…'));
+
+    if (live && live.requestId !== unifiedLiveThinkingReqId) {
+      unifiedLiveThinkingReqId = live.requestId;
+      unifiedLiveThinkingUserOpen = null;
+    } else if (!live) {
+      unifiedLiveThinkingReqId = null;
+      unifiedLiveThinkingUserOpen = null;
+    }
+
+    $('btn-unified-stop').classList.toggle('hidden', !busy);
+    $('btn-unified-send').classList.toggle('hidden', busy);
+    $('unified-composer-hint').textContent = busy
+      ? liveStatus
+      : (route ? `Ready · ${route.providerName}` : 'Sign in to an account on the left to start');
+
+    // Chat dropdown list
+    const chats = Array.isArray(unifiedState.chats) ? unifiedState.chats : [];
+    setHtml($('unified-chat-list'), chats.map((c) => {
+      const isAct = c.id === unifiedState.activeChatId;
+      const modeBadge = c.modelMode === 'knitz-v1' ? 'Knitz-V1' : ((snapshot && snapshot.providers[c.modelMode] && snapshot.providers[c.modelMode].name) || c.modelMode);
+      return `
+        <div class="unified-chat-item ${isAct ? 'active' : ''}">
+          <button type="button" class="unified-chat-item-main" data-select-unified-chat="${escapeHtml(c.id)}">
+            <span class="unified-chat-item-title">${escapeHtml(c.title || 'New chat')}</span>
+            <span class="unified-chat-item-sub">${escapeHtml(modeBadge)} · ${Number(c.messageCount) || 0} messages</span>
+          </button>
+          <button type="button" class="unified-chat-del-btn" data-delete-unified-chat="${escapeHtml(c.id)}" title="Delete chat" aria-label="Delete chat"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+        </div>`;
+    }).join(''));
+
+    // Messages feed
+    const msgs = (activeChat && Array.isArray(activeChat.messages)) ? activeChat.messages : [];
+
+    if (msgs.length === 0 && !live) {
+      const titleText = selectedModel === 'knitz-v1'
+        ? 'Knitz-V1 Unified Chat'
+        : `${(snapshot && snapshot.providers[selectedModel] && snapshot.providers[selectedModel].name) || 'Unified'} Chat`;
+      const subText = selectedModel === 'knitz-v1'
+        ? 'One clean interface across your signed-in accounts. Automatically flows from Claude → Gemini → ChatGPT with your full conversation and artifacts whenever an account runs out of messages.'
+        : 'Standalone model mode — your prompts route in the background without leaving Knitz, completely separate from the Knitz-V1 rotation pool.';
+      setHtml(feedEl, `
+        <div class="unified-empty-hero">
+          <h3>${escapeHtml(titleText)}</h3>
+          <p>${escapeHtml(subText)}</p>
+          ${selectedModel === 'knitz-v1' ? '<div class="unified-pool-steps"><span>1. Claude</span><span>→</span><span>2. Gemini</span><span>→</span><span>3. ChatGPT</span></div>' : ''}
+        </div>
+      `);
+    } else {
+      const cardsHtml = msgs.map((m) => {
+        if (m.role === 'user') {
+          const attPills = Array.isArray(m.attachments) && m.attachments.length > 0
+            ? `<div class="unified-artifact-chips">${m.attachments.map((a) => `<span class="sso-pill">${escapeHtml(a.filename)}</span>`).join('')}</div>`
+            : '';
+          return `
+            <div class="unified-msg-card unified-msg-user">
+              <div class="unified-msg-user-bubble">${escapeHtml(m.text || '')}</div>
+              ${attPills}
+            </div>`;
+        }
+        const who = m.providerName || m.providerId || 'AI';
+        const acctBit = m.accountLabel ? ` · ${m.accountLabel}` : '';
+        const handoffBit = m.handedOffFrom
+          ? `<span class="unified-handoff-tag">Continued seamlessly from ${escapeHtml(m.handedOffFrom)}</span>`
+          : '';
+        const artChips = Array.isArray(m.artifacts) && m.artifacts.length > 0
+          ? `<div class="unified-artifact-chips">${m.artifacts.map((art) => `
+              <button type="button" class="unified-artifact-chip" data-open-unified-artifact="${escapeHtml(art.id)}">
+                <span>${escapeHtml(art.title || art.filename)}</span>
+                <span class="sso-pill mono-num">${escapeHtml(String(art.language || 'file').toUpperCase())}</span>
+              </button>`).join('')}</div>`
+          : '';
+        const activityHtml = renderCompletedUnifiedActivity(m);
+        const bodyHtml = renderRichMessage(m.displayMarkdown || m.text || '');
+        return `
+          <div class="unified-msg-card">
+            <div class="unified-msg-meta">
+              <span class="unified-provider-tag">${escapeHtml(who + acctBit)}</span>
+              ${handoffBit}
+            </div>
+            ${activityHtml}
+            <div class="unified-msg-body agent-msg">${bodyHtml}</div>
+            ${artChips}
+          </div>`;
+      });
+
+      if (live) {
+        const who = live.providerName || 'AI';
+        const acctBit = live.accountLabel ? ` · ${live.accountLabel}` : '';
+        const handoffBit = live.handedOffFrom
+          ? `<span class="unified-handoff-tag">Continuing from ${escapeHtml(live.handedOffFrom)}…</span>`
+          : '';
+        const elapsedSecs = live.startedAt ? Math.max(0, Math.floor((Date.now() - live.startedAt) / 1000)) : 0;
+        const elapsedLabel = elapsedSecs >= 1 ? `${elapsedSecs}s` : '';
+        const hasExpandableActivity = Boolean(liveThinking || liveTools.length > 0);
+        const shouldOpenActivity = unifiedLiveThinkingUserOpen !== null
+          ? unifiedLiveThinkingUserOpen
+          : Boolean(hasExpandableActivity && !liveMd);
+        const liveToolsHtml = formatUnifiedToolRows(liveTools);
+        const liveThinkHtml = liveThinking
+          ? `<div class="unified-thinking-body is-streaming">${escapeHtml(liveThinking)}</div>`
+          : '';
+        const liveActivityHtml = hasExpandableActivity
+          ? `
+            <details class="unified-activity-card is-live" data-unified-live-activity ${shouldOpenActivity ? 'open' : ''}>
+              <summary class="unified-activity-summary">
+                <span class="mini-spinner unified-activity-spin" aria-hidden="true"></span>
+                <span class="unified-flavor-text">${escapeHtml(liveStatus)}</span>
+                <span data-unified-live-elapsed class="unified-live-elapsed mono-num">${escapeHtml(elapsedLabel)}</span>
+                <svg class="unified-activity-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+              </summary>
+              <div class="unified-activity-content">
+                ${liveToolsHtml}
+                ${liveThinkHtml}
+              </div>
+            </details>`
+          : `
+            <div class="unified-live-status-row" role="status" aria-live="polite">
+              <span class="mini-spinner unified-activity-spin" aria-hidden="true"></span>
+              <span class="unified-flavor-text">${escapeHtml(liveStatus)}</span>
+              <span data-unified-live-elapsed class="unified-live-elapsed mono-num">${escapeHtml(elapsedLabel)}</span>
+            </div>`;
+        const streamBody = liveMd
+          ? `<div class="unified-msg-body agent-msg">${renderRichMessage(liveMd)}</div>`
+          : '';
+        cardsHtml.push(`
+          <div class="unified-msg-card">
+            <div class="unified-msg-meta">
+              <span class="unified-provider-tag">${escapeHtml(who + acctBit)}</span>
+              ${handoffBit}
+            </div>
+            ${liveActivityHtml}
+            ${streamBody}
+          </div>`);
+      }
+
+      const scrollEl = $('unified-feed-scroll');
+      const nearBottom = !scrollEl || (scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight < 120);
+      setHtml(feedEl, cardsHtml.join(''));
+      const liveDetails = feedEl.querySelector('[data-unified-live-activity]');
+      if (liveDetails) {
+        liveDetails.addEventListener('toggle', () => {
+          unifiedLiveThinkingUserOpen = liveDetails.open;
+        });
+      }
+      if (scrollEl && nearBottom) {
+        scrollEl.scrollTop = scrollEl.scrollHeight;
+      }
+    }
+
+    syncUnifiedElapsedTicker(live);
+    renderUnifiedAttachmentTray();
+    renderUnifiedArtifactDrawer();
+    renderUnifiedHistoryTab();
+    renderProviders();
+    requestAnimationFrame(syncStageBounds);
+  }
+
+  async function submitUnifiedPromptNow() {
+    if (!window.knitz.unifiedSendPrompt) return;
+    const inputEl = $('unified-prompt-input');
+    const text = inputEl.value.trim();
+    if (!text && unifiedAttachments.length === 0) return;
+
+    const accepted = Boolean(snapshot && snapshot.preferences && snapshot.preferences.knitzV1DisclosureAccepted);
+    if (!accepted) {
+      openKnitzV1DisclosureModal({ onAccept: () => submitUnifiedPromptNow() });
+      return;
+    }
+
+    const outgoingAttachments = unifiedAttachments.slice();
+    inputEl.value = '';
+    unifiedAttachments = [];
+    unifiedStreamingDelta = null;
+    renderUnifiedAttachmentTray();
+
+    const res = await window.knitz.unifiedSendPrompt({
+      text,
+      attachments: outgoingAttachments
+    });
+    if (!res || !res.ok) {
+      if (res && res.domIssue && res.report) {
+        openDomIssueReportModal(res.report);
+      } else if (res && res.error) {
+        showToast(res.error, 'warning');
+      }
+    }
+  }
+
+  $('btn-unified-send').addEventListener('click', submitUnifiedPromptNow);
+  $('unified-prompt-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      submitUnifiedPromptNow();
+    }
+  });
+  $('btn-unified-stop').addEventListener('click', async () => {
+    if (window.knitz.unifiedStopRun) {
+      const st = await window.knitz.unifiedStopRun();
+      if (st) {
+        unifiedState = st;
+        unifiedStreamingDelta = null;
+        renderUnifiedChatUi();
+      }
+    }
+  });
+  $('btn-unified-thinking').addEventListener('click', async () => {
+    if (!window.knitz.unifiedSetThinking) return;
+    const next = !(unifiedState && unifiedState.thinkingEnabled);
+    const st = await window.knitz.unifiedSetThinking(next);
+    if (st) {
+      unifiedState = st;
+      renderUnifiedChatUi();
+    }
+  });
+  $('btn-unified-attach').addEventListener('click', async () => {
+    if (!window.knitz.unifiedPickAttachments) return;
+    const picked = await window.knitz.unifiedPickAttachments();
+    if (Array.isArray(picked) && picked.length > 0) {
+      unifiedAttachments = [...unifiedAttachments, ...picked].slice(0, 6);
+      renderUnifiedAttachmentTray();
+    }
+  });
+  $('unified-attachment-list').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-remove-unified-att]');
+    if (!btn) return;
+    const idx = Number(btn.dataset.removeUnifiedAtt);
+    if (Number.isInteger(idx) && idx >= 0) {
+      unifiedAttachments.splice(idx, 1);
+      renderUnifiedAttachmentTray();
+    }
+  });
+  $('unified-chat-list').addEventListener('click', async (e) => {
+    const delBtn = e.target.closest('[data-delete-unified-chat]');
+    if (delBtn && window.knitz.unifiedDeleteChat) {
+      e.stopPropagation();
+      const st = await window.knitz.unifiedDeleteChat(delBtn.dataset.deleteUnifiedChat);
+      if (st) {
+        unifiedState = st;
+        renderUnifiedChatUi();
+      }
+      return;
+    }
+    const selBtn = e.target.closest('[data-select-unified-chat]');
+    if (selBtn && window.knitz.unifiedSelectChat) {
+      $('unified-chat-picker').open = false;
+      const st = await window.knitz.unifiedSelectChat(selBtn.dataset.selectUnifiedChat);
+      if (st) {
+        unifiedState = st;
+        unifiedStreamingDelta = null;
+        renderUnifiedChatUi();
+      }
+    }
+  });
+
+  $('btn-top-unified-memory').addEventListener('click', () => {
+    openChatMemoryModal((unifiedState && unifiedState.activeChatId) || '');
+  });
+  $('history-active-memory-box').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-edit-chat-memory]');
+    if (btn) openChatMemoryModal(btn.dataset.editChatMemory);
+  });
+  $('unified-history-search').addEventListener('input', (e) => {
+    unifiedHistorySearchQuery = e.target.value || '';
+    renderUnifiedHistoryTab();
+  });
+  $('btn-history-new-chat').addEventListener('click', async () => {
+    if (!window.knitz.unifiedNewChat) return;
+    if (unifiedState && unifiedState.showWebViewFallback && window.knitz.unifiedSetWebViewFallback) {
+      await window.knitz.unifiedSetWebViewFallback(false);
+    }
+    const st = await window.knitz.unifiedNewChat();
+    if (st) {
+      unifiedState = st;
+      unifiedStreamingDelta = null;
+      renderUnifiedChatUi();
+      $('unified-prompt-input').focus();
+    }
+  });
+  $('unified-history-list').addEventListener('click', async (e) => {
+    const memBtn = e.target.closest('[data-history-memory]');
+    if (memBtn) {
+      e.stopPropagation();
+      openChatMemoryModal(memBtn.dataset.historyMemory);
+      return;
+    }
+    const renBtn = e.target.closest('[data-history-rename]');
+    if (renBtn && window.knitz.unifiedRenameChat) {
+      e.stopPropagation();
+      const chatId = renBtn.dataset.historyRename;
+      const cur = (unifiedState && Array.isArray(unifiedState.chats))
+        ? unifiedState.chats.find((c) => c.id === chatId)
+        : null;
+      const nextTitle = window.prompt('Rename conversation:', (cur && cur.title) || '');
+      if (nextTitle && nextTitle.trim()) {
+        const st = await window.knitz.unifiedRenameChat({ chatId, title: nextTitle.trim() });
+        if (st) {
+          unifiedState = st;
+          renderUnifiedChatUi();
+        }
+      }
+      return;
+    }
+    const delBtn = e.target.closest('[data-history-delete]');
+    if (delBtn && window.knitz.unifiedDeleteChat) {
+      e.stopPropagation();
+      const st = await window.knitz.unifiedDeleteChat(delBtn.dataset.historyDelete);
+      if (st) {
+        unifiedState = st;
+        renderUnifiedChatUi();
+      }
+      return;
+    }
+    const card = e.target.closest('[data-history-select]');
+    if (card && window.knitz.unifiedSelectChat) {
+      if (unifiedState && unifiedState.showWebViewFallback && window.knitz.unifiedSetWebViewFallback) {
+        await window.knitz.unifiedSetWebViewFallback(false);
+      }
+      const st = await window.knitz.unifiedSelectChat(card.dataset.historySelect);
+      if (st) {
+        unifiedState = st;
+        unifiedStreamingDelta = null;
+        renderUnifiedChatUi();
+      }
+    }
+  });
+  $('btn-chat-memory-save').addEventListener('click', async () => {
+    if (!window.knitz.unifiedSaveMemory) return;
+    const chatId = $('chat-memory-target-id').value;
+    const summary = $('chat-memory-textarea').value.trim();
+    const st = await window.knitz.unifiedSaveMemory({ chatId, summary });
+    if (st) {
+      unifiedState = st;
+      renderUnifiedChatUi();
+    }
+    closeModal();
+    showToast(summary ? 'Conversation memory saved' : 'Reset to auto-compacted memory', 'success');
+  });
+  $('btn-chat-memory-reset').addEventListener('click', async () => {
+    if (!window.knitz.unifiedResetMemory) return;
+    const chatId = $('chat-memory-target-id').value;
+    const st = await window.knitz.unifiedResetMemory(chatId);
+    if (st) {
+      unifiedState = st;
+      renderUnifiedChatUi();
+      const updated = (st.chats || []).find((c) => c.id === chatId);
+      $('chat-memory-textarea').value = (updated && updated.memorySummary) || '';
+      $('chat-memory-mode-pill').textContent = (updated && updated.memorySummary) ? 'Auto-compacted' : 'Fresh chat (empty)';
+    }
+    showToast('Regenerated compacted memory from this conversation', 'info');
+  });
+  $('unified-chat-feed').addEventListener('click', async (e) => {
+    const artBtn = e.target.closest('[data-open-unified-artifact]');
+    if (!artBtn || !window.knitz.unifiedOpenArtifact) return;
+    const res = await window.knitz.unifiedOpenArtifact({ artifactId: artBtn.dataset.openUnifiedArtifact, mode: 'preview' });
+    if (res && res.state) {
+      unifiedState = res.state;
+      renderUnifiedChatUi();
+    }
+  });
+
+  $('btn-unified-artifact-preview').addEventListener('click', async () => {
+    if (!window.knitz.unifiedSetArtifactMode) return;
+    const st = await window.knitz.unifiedSetArtifactMode('preview');
+    if (st) {
+      unifiedState = st;
+      renderUnifiedArtifactDrawer();
+    }
+  });
+  $('btn-unified-artifact-code').addEventListener('click', async () => {
+    if (!window.knitz.unifiedSetArtifactMode) return;
+    const st = await window.knitz.unifiedSetArtifactMode('code');
+    if (st) {
+      unifiedState = st;
+      renderUnifiedArtifactDrawer();
+    }
+  });
+  $('btn-unified-artifact-copy').addEventListener('click', async () => {
+    const drawer = unifiedState && unifiedState.artifactDrawer;
+    if (!drawer || !drawer.codeText) return;
+    try {
+      await navigator.clipboard.writeText(drawer.codeText);
+      showToast('Copied artifact code', 'success');
+    } catch (_) {}
+  });
+  $('btn-unified-artifact-folder').addEventListener('click', () => {
+    if (window.knitz.unifiedOpenArtifactsFolder) {
+      window.knitz.unifiedOpenArtifactsFolder((unifiedState && unifiedState.activeChatId) || '');
+    }
+  });
+  $('btn-unified-artifact-close').addEventListener('click', async () => {
+    if (!window.knitz.unifiedCloseArtifact) return;
+    const st = await window.knitz.unifiedCloseArtifact();
+    if (st) {
+      unifiedState = st;
+      renderUnifiedArtifactDrawer();
+      requestAnimationFrame(syncStageBounds);
+    }
+  });
+
+  function closeUnifiedTopbarMenus() {
+    const picker = $('unified-chat-picker');
+    const more = $('unified-more-menu');
+    if (picker && picker.open) picker.open = false;
+    if (more && more.open) more.open = false;
+  }
+
+  const unifiedMoreMenuNode = $('unified-more-menu');
+  if (unifiedMoreMenuNode) {
+    unifiedMoreMenuNode.addEventListener('toggle', () => {
+      syncUnifiedArtifactBounds();
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    const picker = $('unified-chat-picker');
+    if (picker && picker.open && !picker.contains(e.target)) {
+      picker.open = false;
+    }
+    const more = $('unified-more-menu');
+    if (more && more.open && !more.contains(e.target)) {
+      more.open = false;
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeUnifiedTopbarMenus();
+  });
+
+  $('btn-unified-disclosure-info').addEventListener('click', () => {
+    closeUnifiedTopbarMenus();
+    openKnitzV1DisclosureModal();
+  });
+  $('btn-knitz-v1-disclosure-accept').addEventListener('click', async () => {
+    await window.knitz.updatePreferences({ knitzV1DisclosureAccepted: true });
+    if (snapshot && snapshot.preferences) snapshot.preferences.knitzV1DisclosureAccepted = true;
+    const nextAction = pendingUnifiedDisclosureAction;
+    pendingUnifiedDisclosureAction = null;
+    closeModal();
+    if (nextAction) nextAction();
+  });
+  $('btn-knitz-v1-disclosure-cancel').addEventListener('click', async () => {
+    pendingUnifiedDisclosureAction = null;
+    closeModal();
+    if (window.knitz.unifiedSetWebViewFallback) {
+      const st = await window.knitz.unifiedSetWebViewFallback(true);
+      if (st) unifiedState = st;
+      renderAll();
+    }
+  });
+
+  $('btn-unified-helper-win').addEventListener('click', async () => {
+    closeUnifiedTopbarMenus();
+    if (!window.knitz.unifiedOpenHelperWindow) return;
+    const res = await window.knitz.unifiedOpenHelperWindow({});
+    if (!res || !res.ok) {
+      showToast((res && res.error) || 'Could not open helper window.', 'warning');
+    }
+  });
+  $('btn-unified-focus-interruption').addEventListener('click', () => {
+    if (window.knitz.unifiedOpenHelperWindow) {
+      window.knitz.unifiedOpenHelperWindow({
+        providerId: unifiedInterruptionState.providerId,
+        accountId: unifiedInterruptionState.accountId,
+        kind: unifiedInterruptionState.kind || 'helper'
+      });
+    }
+  });
+  $('btn-unified-toggle-webview').addEventListener('click', async () => {
+    closeUnifiedTopbarMenus();
+    if (!window.knitz.unifiedSetWebViewFallback) return;
+    const st = await window.knitz.unifiedSetWebViewFallback(true);
+    if (st) unifiedState = st;
+    renderAll();
+  });
+  $('btn-top-unified-toggle').addEventListener('click', async () => {
+    if (!window.knitz.unifiedSetWebViewFallback) return;
+    const st = await window.knitz.unifiedSetWebViewFallback(false);
+    if (st) unifiedState = st;
+    renderAll();
+  });
+
+  $('btn-dom-report-helper').addEventListener('click', async () => {
+    const rep = activeDomIssueReport;
+    closeModal();
+    if (window.knitz.unifiedDismissDomReport) window.knitz.unifiedDismissDomReport();
+    if (window.knitz.unifiedOpenHelperWindow) {
+      await window.knitz.unifiedOpenHelperWindow({
+        providerId: rep && rep.providerId ? rep.providerId : undefined,
+        kind: 'helper'
+      });
+    }
+  });
+  $('btn-dom-report-submit').addEventListener('click', async () => {
+    const rep = activeDomIssueReport;
+    if (!rep || !rep.githubIssueUrl || !window.knitz.unifiedSubmitDomReport) return;
+    const res = await window.knitz.unifiedSubmitDomReport(rep.githubIssueUrl);
+    if (res && res.ok) {
+      closeModal();
+      if (window.knitz.unifiedDismissDomReport) window.knitz.unifiedDismissDomReport();
+      showToast('Opened pre-filled issue report in your browser.', 'success');
+    }
+  });
+
+  $('btn-settings-pick-artifacts').addEventListener('click', async () => {
+    if (!window.knitz.unifiedPickArtifactsFolder) return;
+    const res = await window.knitz.unifiedPickArtifactsFolder();
+    if (res && res.ok && res.artifactsDir) {
+      $('settings-artifacts-path').textContent = res.artifactsDir;
+      showToast('Artifacts folder updated', 'success');
+    }
+  });
+  $('btn-settings-reset-artifacts').addEventListener('click', async () => {
+    await window.knitz.updatePreferences({ artifactsDir: '' });
+    if (window.knitz.unifiedGetState) {
+      unifiedState = await window.knitz.unifiedGetState();
+    }
+    $('settings-artifacts-path').textContent = (unifiedState && unifiedState.artifactsDir) || 'Default app folder';
+    showToast('Using default artifacts folder', 'info');
+  });
+  $('btn-settings-open-artifacts').addEventListener('click', () => {
+    if (window.knitz.unifiedOpenArtifactsFolder) {
+      window.knitz.unifiedOpenArtifactsFolder('');
+    }
+  });
+
+  if (window.knitz.onUnifiedState) {
+    window.knitz.onUnifiedState((st) => {
+      unifiedState = st;
+      if (!st || !st.busy) unifiedStreamingDelta = null;
+      renderUnifiedChatUi();
+    });
+  }
+  if (window.knitz.onUnifiedDelta) {
+    window.knitz.onUnifiedDelta((delta) => {
+      unifiedStreamingDelta = delta;
+      if (unifiedState && delta && delta.artifactDrawer) {
+        unifiedState.artifactDrawer = delta.artifactDrawer;
+      }
+      renderUnifiedChatUi();
+    });
+  }
+  if (window.knitz.onUnifiedDomIssue) {
+    window.knitz.onUnifiedDomIssue((report) => {
+      if (report && isUnifiedWorkspaceVisible()) {
+        openDomIssueReportModal(report);
+      }
+    });
+  }
+  if (window.knitz.onUnifiedInterruption) {
+    window.knitz.onUnifiedInterruption((st) => {
+      unifiedInterruptionState = st || { active: false };
+      renderUnifiedChatUi();
+    });
+  }
+  if (window.knitz.unifiedGetState) {
+    window.knitz.unifiedGetState().then((st) => {
+      unifiedState = st;
+      renderUnifiedChatUi();
+    }).catch(() => {});
   }
 })();
