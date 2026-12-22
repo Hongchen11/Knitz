@@ -5,6 +5,25 @@
 > **Installation method:** Microsoft Store or official GitHub Releases  
 > **Architecture:** x64
 
+## Table of Contents
+
+- [1. Overview](#1-overview)
+- [2. System Requirements](#2-system-requirements)
+- [3. Installation](#3-installation)
+- [4. Initial Application Setup](#4-initial-application-setup)
+- [5. Configure AI Providers](#5-configure-ai-providers)
+- [6. Model Management](#6-model-management)
+- [7. Fallback Chain and Routing](#7-fallback-chain-and-routing)
+- [8. Unified API Key Management](#8-unified-api-key-management)
+- [9. Local Data and Configuration](#9-local-data-and-configuration)
+- [10. Application Updates](#10-application-updates)
+- [11. Logs and Diagnostics](#11-logs-and-diagnostics)
+- [12. Troubleshooting](#12-troubleshooting)
+- [13. Uninstallation](#13-uninstallation)
+- [14. Final Setup Checklist](#14-final-setup-checklist)
+- [15. Linux Installation Reference](#15-linux-installation-reference)
+- [16. Official References](#16-official-references)
+
 ## 1. Overview
 
 FreeLLMAPI is a local AI API gateway that provides a unified interface for managing multiple AI model providers, API credentials, model configurations, and request routing.

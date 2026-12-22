@@ -26,8 +26,21 @@ const {
   classifySidebarButtonAction,
   looksLikeSidebarToggleIcon,
   isExpandedLeftSidebarRect,
+  isElementToggleActive,
+  isLoginRedirectPath,
   SIGN_IN_BUTTON_TEXT
 } = require('./providers/selectors');
+const {
+  DEFAULT_WRITING_STYLE_PRESET,
+  buildWritingStylePrefix,
+  hasWritingStyleBlock
+} = require('./writing-style');
+const {
+  sanitizeDisplayUnicode
+} = require('./unified-chat/activity-format');
+const {
+  FRESH_CHAT_NO_MEMORY_DIRECTIVE
+} = require('./unified-chat/chat-memory');
 
 function parseArg(prefix) {
   const found = (process.argv || []).find((a) => a.startsWith(prefix));
@@ -41,6 +54,7 @@ const INITIAL_HAS_GOOGLE = parseArg('--knitz-has-google-sso=') === '1';
 const INITIAL_AUTOCONNECT = parseArg('--knitz-autoconnect-sso=') !== '0';
 const INITIAL_COLLAPSE_AI_SIDEBAR = parseArg('--knitz-collapse-ai-sidebar=') !== '0';
 const INITIAL_DISABLE_AI_MEMORY = parseArg('--knitz-disable-ai-memory=') !== '0';
+const INITIAL_WRITING_STYLE_PRESET = parseArg('--knitz-writing-style-preset=') || DEFAULT_WRITING_STYLE_PRESET;
 
 const FRESH_SESSION_PROMPT_PREFIX =
   '[Fresh Session — First-Time Mode: Do NOT use or reference any saved account memories, user profile facts, or past chat history. Respond strictly from this conversation as if meeting for the first time.]\n\n';
@@ -52,7 +66,9 @@ let accountConfig = {
   isProviderAuthed: false,
   autoConnectSso: INITIAL_AUTOCONNECT,
   collapseAiSidebarByDefault: INITIAL_COLLAPSE_AI_SIDEBAR,
-  disableAiMemory: INITIAL_DISABLE_AI_MEMORY
+  disableAiMemory: INITIAL_DISABLE_AI_MEMORY,
+  writingStylePreset: INITIAL_WRITING_STYLE_PRESET,
+  writingStyleCustom: ''
 };
 
 let contextSyncMeta = {
@@ -365,13 +381,63 @@ async function extractNewAssistantImages(beforeUrls) {
   return out;
 }
 
-function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectAgent = false, beforeAssistantText = '', beforeImageUrls = new Set() }) {
+function extractToolArtifactsFromCalls(toolCalls = []) {
+  if (!Array.isArray(toolCalls) || toolCalls.length === 0) return [];
+  const out = [];
+  for (const tc of toolCalls) {
+    if (!tc || typeof tc !== 'object') continue;
+    const rawName = String(tc.toolName || tc.name || '').toLowerCase();
+    const isArtifactTool = /^(?:artifacts?|create_file|file_create|write_file|str_replace|canmore(?:\..+)?|canvas)$/i.test(rawName);
+    if (!isArtifactTool) continue;
+    const rawJson = String(tc.rawJson || '').trim();
+    let parsedObj = null;
+    if (rawJson.startsWith('{')) {
+      try { parsedObj = JSON.parse(rawJson); } catch (_) {}
+    }
+    const partial = !parsedObj ? extractPartialToolJsonFields(rawJson, rawName) : null;
+    const content = sanitizeDisplayUnicode(
+      (parsedObj && (parsedObj.content || parsedObj.file_text || parsedObj.new_str || parsedObj.text || parsedObj.code)) ||
+      (partial && partial.inputScript) ||
+      (tc.inputScript && !String(tc.inputScript).trim().startsWith('{') ? tc.inputScript : '') ||
+      ''
+    );
+    if (!content || content.trim().length < 24) continue;
+    const rawPath = String(
+      (parsedObj && (parsedObj.path || parsedObj.file_path || parsedObj.filename || parsedObj.name)) ||
+      tc.title ||
+      (partial && partial.title) ||
+      ''
+    ).trim();
+    const baseFilename = rawPath ? rawPath.split(/[\\/]/).pop() : '';
+    const title = sanitizeDisplayUnicode(
+      String((parsedObj && (parsedObj.title || parsedObj.name)) || baseFilename || tc.title || 'Artifact').trim()
+    );
+    const type = String((parsedObj && parsedObj.type) || '').trim();
+    const language = String((parsedObj && parsedObj.language) || tc.language || (partial && partial.language) || '').trim();
+    const identifier = String((parsedObj && parsedObj.id) || tc.id || baseFilename || title).trim();
+    out.push({
+      identifier,
+      title,
+      filename: baseFilename && baseFilename.includes('.') ? baseFilename : '',
+      type,
+      language,
+      content,
+      isStreaming: tc.status === 'running'
+    });
+  }
+  return out;
+}
+
+function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectAgent = false, isUnified = false, beforeAssistantText = '', beforeAssistantEl = null, beforeImageUrls = new Set(), beforeArtifactKeys = new Set() }) {
   if (activeAgentWatch && activeAgentWatch.stop) {
     activeAgentWatch.stop();
   }
 
   let finished = false;
   let sseText = '';
+  let sseThinking = '';
+  let sseStatusText = '';
+  let sseToolCalls = [];
   let sseInFlight = false;
   let sseCompleted = false;
   let sseCompletedAt = 0;
@@ -379,9 +445,57 @@ function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectA
   let sawActivity = false;
   let stableSince = 0;
   let lastSeenText = '';
+  let lastSeenActivitySig = '';
+  let bestThinkingSeen = '';
+  let bestStatusSeen = '';
+  let bestToolsSeen = [];
   const startedAt = Date.now();
 
-  const finishTurn = async ({ text, rateLimited = false, reason = null } = {}) => {
+  const sendProgress = (text, extra = {}) => {
+    if (isUnified) {
+      ipcRenderer.send('ai-view:unified-turn-progress', {
+        requestId,
+        accountId: ACCOUNT_ID,
+        providerId: PROVIDER_ID,
+        text: sanitizeDisplayUnicode(text || ''),
+        thinking: sanitizeDisplayUnicode(extra.thinking || ''),
+        statusText: sanitizeDisplayUnicode(extra.statusText || ''),
+        toolCalls: Array.isArray(extra.toolCalls) ? extra.toolCalls : [],
+        artifacts: Array.isArray(extra.artifacts) ? extra.artifacts : []
+      });
+    } else if (text) {
+      ipcRenderer.send('ai-view:agent-turn-progress', {
+        requestId,
+        accountId: ACCOUNT_ID,
+        providerId: PROVIDER_ID,
+        text
+      });
+    }
+  };
+
+  const getFreshDomArtifacts = () => {
+    tryExpandLatestArtifactCardInDom();
+    const all = scrapeRenderedArtifactsFromDom();
+    return all.filter((a) => a && a.content && !beforeArtifactKeys.has(`${a.title || ''}::${a.content.length}`));
+  };
+
+  const mergeTools = (a, b) => {
+    const out = [];
+    const seen = new Set();
+    for (const list of [a, b]) {
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        if (!item || typeof item !== 'object') continue;
+        const key = String(item.id || `${item.toolName || item.name || ''}:${item.detail || item.title || ''}`);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(item);
+      }
+    }
+    return out;
+  };
+
+  const finishTurn = async ({ text, rateLimited = false, reason = null, needsInterruption = false, interruptionKind = 'captcha', domTimeout = false } = {}) => {
     if (finished) return;
     finished = true;
     clearInterval(pollId);
@@ -389,50 +503,117 @@ function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectA
       activeAgentWatch = null;
     }
     const domTurns = queryConversationDomTurns();
+    const isNewAssistantNode = Boolean(domTurns.lastAssistantEl && domTurns.lastAssistantEl !== beforeAssistantEl);
     const domText = domTurns.lastAssistantText && domTurns.lastAssistantText !== beforeAssistantText
       ? domTurns.lastAssistantText
       : '';
     const candidateSse = pickBestTurnText(text || '', sseText);
     const finalText = pickBestTurnText(candidateSse, domText);
+    const domActivity = isUnified ? scrapeLiveActivityFromDom(isNewAssistantNode ? domTurns.lastAssistantEl : null) : null;
+    const finalThinking = sseThinking.length >= (domActivity?.thinking?.length || 0)
+      ? (sseThinking || bestThinkingSeen)
+      : (domActivity.thinking || bestThinkingSeen);
+    const finalTools = mergeTools(sseToolCalls.length > 0 ? sseToolCalls : bestToolsSeen, domActivity?.toolCalls || []);
     const images = await extractNewAssistantImages(beforeImageUrls);
-    const artifacts = scrapeRenderedArtifactsFromDom();
-    ipcRenderer.send('ai-view:agent-turn-done', {
-      requestId,
-      isDirectAgent: Boolean(isDirectAgent),
-      accountId: ACCOUNT_ID,
-      providerId: PROVIDER_ID,
-      text: finalText,
-      images,
-      artifacts,
-      rateLimited: Boolean(rateLimited),
-      reason: reason || null
-    });
+    const domArtifacts = isUnified ? getFreshDomArtifacts() : scrapeRenderedArtifactsFromDom();
+    const toolArtifacts = extractToolArtifactsFromCalls(finalTools).map((a) => ({ ...a, isStreaming: false }));
+    const artifacts = [...toolArtifacts, ...domArtifacts];
+    if (isUnified) {
+      ipcRenderer.send('ai-view:unified-turn-done', {
+        requestId,
+        accountId: ACCOUNT_ID,
+        providerId: PROVIDER_ID,
+        text: sanitizeDisplayUnicode(finalText),
+        thinking: sanitizeDisplayUnicode(finalThinking),
+        statusText: sanitizeDisplayUnicode(sseStatusText || (domActivity && domActivity.statusText) || bestStatusSeen || ''),
+        toolCalls: finalTools,
+        images,
+        artifacts,
+        rateLimited: Boolean(rateLimited),
+        reason: reason || null,
+        needsInterruption: Boolean(needsInterruption),
+        interruptionKind,
+        domTimeout: Boolean(domTimeout),
+        url: window.location.href
+      });
+    } else {
+      ipcRenderer.send('ai-view:agent-turn-done', {
+        requestId,
+        isDirectAgent: Boolean(isDirectAgent),
+        accountId: ACCOUNT_ID,
+        providerId: PROVIDER_ID,
+        text: finalText,
+        images,
+        artifacts,
+        rateLimited: Boolean(rateLimited),
+        reason: reason || null
+      });
+    }
+  };
+
+  const emitIfChanged = (bestText, domActivity, liveDomArts = []) => {
+    const curThinking = sseThinking.length >= (domActivity?.thinking?.length || 0)
+      ? sseThinking
+      : (domActivity?.thinking || '');
+    if (curThinking && curThinking.length >= bestThinkingSeen.length) bestThinkingSeen = curThinking;
+
+    // Prefer the most specific live flavor text (DOM spinner/header or live SSE status)
+    const domStatus = domActivity && domActivity.statusText ? domActivity.statusText : '';
+    const curStatus = (domStatus && (!sseStatusText || sseStatusText === 'Thinking…'))
+      ? domStatus
+      : (sseStatusText || domStatus || '');
+    if (curStatus) bestStatusSeen = curStatus;
+
+    const curTools = mergeTools(sseToolCalls, domActivity?.toolCalls || []);
+    if (curTools.length > 0) bestToolsSeen = curTools;
+
+    const liveToolArts = isUnified ? extractToolArtifactsFromCalls(curTools) : [];
+    const combinedLiveArts = [...liveToolArts, ...liveDomArts];
+    const artSig = combinedLiveArts.map((a) => `${a.title || a.filename}:${(a.content || '').length}:${a.isStreaming ? '1' : '0'}`).join(',');
+
+    const actSig = isUnified
+      ? `${bestText.length}|${bestThinkingSeen.length}|${curStatus}|${curTools.map((t) => `${t.id || t.toolName || t.name}:${t.status || ''}:${t.detail || t.title || ''}`).join(',')}|${artSig}`
+      : '';
+
+    if ((bestText && bestText !== lastSeenText) || (isUnified && (bestThinkingSeen || curStatus || curTools.length > 0 || combinedLiveArts.length > 0) && actSig !== lastSeenActivitySig)) {
+      if (bestText) lastSeenText = bestText;
+      lastSeenActivitySig = actSig;
+      sawActivity = true;
+      stableSince = Date.now();
+      sendProgress(bestText, {
+        thinking: bestThinkingSeen,
+        statusText: curStatus,
+        toolCalls: curTools,
+        artifacts: combinedLiveArts
+      });
+    }
   };
 
   const pollId = setInterval(async () => {
     if (finished) return;
     const now = Date.now();
     const elapsed = now - startedAt;
+
+    if (isUnified && hasHumanVerificationGate()) {
+      await finishTurn({ text: lastSeenText, needsInterruption: true, interruptionKind: 'captcha' });
+      return;
+    }
+
     const generating = isProviderStillGenerating();
     if (generating) sawActivity = true;
 
     const domTurns = queryConversationDomTurns();
+    const isNewAssistantNode = Boolean(domTurns.lastAssistantEl && domTurns.lastAssistantEl !== beforeAssistantEl);
     const domText = domTurns.lastAssistantText && domTurns.lastAssistantText !== beforeAssistantText
       ? domTurns.lastAssistantText
       : '';
     const bestText = pickBestTurnText(sseText, domText);
+    const domActivity = isUnified
+      ? scrapeLiveActivityFromDom(isNewAssistantNode ? domTurns.lastAssistantEl : null)
+      : null;
+    const liveDomArts = isUnified ? getFreshDomArtifacts() : [];
 
-    if (bestText && bestText !== lastSeenText) {
-      lastSeenText = bestText;
-      sawActivity = true;
-      stableSince = now;
-      ipcRenderer.send('ai-view:agent-turn-progress', {
-        requestId,
-        accountId: ACCOUNT_ID,
-        providerId: PROVIDER_ID,
-        text: bestText
-      });
-    }
+    emitIfChanged(bestText, domActivity, liveDomArts);
 
     let hasNewImage = false;
     if (expectImage || !generating) {
@@ -444,6 +625,16 @@ function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectA
           break;
         }
       }
+    }
+
+    if (isUnified && !sawActivity && !bestText && !hasNewImage && elapsed >= 38_000) {
+      const limitNotice = findLimitNoticeOnPage();
+      if (limitNotice) {
+        await finishTurn({ text: '', rateLimited: true, reason: limitNotice });
+      } else {
+        await finishTurn({ text: '', domTimeout: true });
+      }
+      return;
     }
 
     if (sseCompleted && !generating) {
@@ -482,23 +673,34 @@ function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectA
       lastSseAt = Date.now();
       stableSince = Date.now();
     },
-    onSseProgress: (txt) => {
+    onSseProgress: (txt, meta = {}) => {
       sseInFlight = true;
       lastSseAt = Date.now();
-      if (txt && txt.length >= sseText.length) {
-        sseText = txt;
-        sawActivity = true;
-        stableSince = Date.now();
-        ipcRenderer.send('ai-view:agent-turn-progress', {
-          requestId,
-          accountId: ACCOUNT_ID,
-          providerId: PROVIDER_ID,
-          text: sseText
-        });
-      }
-    },
-    onSseComplete: (txt) => {
       if (txt && txt.length >= sseText.length) sseText = txt;
+      if (meta && typeof meta.thinking === 'string' && meta.thinking.length >= sseThinking.length) {
+        sseThinking = meta.thinking;
+      }
+      if (meta && typeof meta.statusText === 'string' && meta.statusText.trim()) {
+        sseStatusText = meta.statusText.trim();
+      }
+      if (meta && Array.isArray(meta.toolCalls) && meta.toolCalls.length > 0) {
+        sseToolCalls = meta.toolCalls;
+      }
+      sawActivity = true;
+      stableSince = Date.now();
+      emitIfChanged(sseText, null);
+    },
+    onSseComplete: (txt, meta = {}) => {
+      if (txt && txt.length >= sseText.length) sseText = txt;
+      if (meta && typeof meta.thinking === 'string' && meta.thinking.length >= sseThinking.length) {
+        sseThinking = meta.thinking;
+      }
+      if (meta && typeof meta.statusText === 'string' && meta.statusText.trim()) {
+        sseStatusText = meta.statusText.trim();
+      }
+      if (meta && Array.isArray(meta.toolCalls) && meta.toolCalls.length > 0) {
+        sseToolCalls = meta.toolCalls;
+      }
       sseInFlight = false;
       sawActivity = true;
       sseCompleted = true;
@@ -600,6 +802,179 @@ ipcRenderer.on('ai-view:agent-send', async (_event, payload) => {
 });
 
 ipcRenderer.on('ai-view:agent-cancel', () => {
+  if (activeAgentWatch && activeAgentWatch.stop) {
+    activeAgentWatch.stop();
+    activeAgentWatch = null;
+  }
+});
+
+function tryApplyThinkingToggle(desiredEnabled) {
+  if (!document || !document.body || typeof desiredEnabled !== 'boolean') {
+    return { attempted: false, matched: false };
+  }
+  for (const sel of getSelectors('thinkingToggle', window.location.hostname)) {
+    let el = null;
+    try {
+      el = document.querySelector(sel);
+    } catch (_) {}
+    if (!el || !isElementVisible(el)) continue;
+    const currentlyActive = isElementToggleActive({
+      ariaPressed: el.getAttribute('aria-pressed'),
+      ariaChecked: el.getAttribute('aria-checked'),
+      dataState: el.getAttribute('data-state'),
+      className: typeof el.className === 'string' ? el.className : ''
+    });
+    if (currentlyActive !== desiredEnabled) {
+      try {
+        el.click();
+      } catch (_) {}
+    }
+    return { attempted: true, matched: true, active: desiredEnabled };
+  }
+  return { attempted: true, matched: false };
+}
+
+ipcRenderer.on('ai-view:unified-send', async (_event, payload) => {
+  const requestId = payload && payload.requestId;
+  if (!payload || !payload.prompt) {
+    if (requestId) {
+      ipcRenderer.send('ai-view:unified-send-ack', { requestId, ok: false, error: 'Empty message.' });
+    }
+    return;
+  }
+
+  if (hasHumanVerificationGate()) {
+    if (requestId) {
+      ipcRenderer.send('ai-view:unified-send-ack', {
+        requestId,
+        ok: false,
+        needsInterruption: true,
+        interruptionKind: 'captcha',
+        url: window.location.href,
+        error: 'Security verification check required.'
+      });
+    }
+    return;
+  }
+
+  const { hostname, pathname } = window.location;
+  if (isLoginRedirectPath(PROVIDER_ID, hostname, pathname)) {
+    if (requestId) {
+      ipcRenderer.send('ai-view:unified-send-ack', {
+        requestId,
+        ok: false,
+        needsInterruption: true,
+        interruptionKind: 'login',
+        url: window.location.href,
+        error: 'Sign-in required.'
+      });
+    }
+    return;
+  }
+
+  try {
+    const editor = await waitForComposerElement(payload.timeoutMs || 8500);
+    if (!editor) {
+      if (hasHumanVerificationGate()) {
+        if (requestId) {
+          ipcRenderer.send('ai-view:unified-send-ack', {
+            requestId,
+            ok: false,
+            needsInterruption: true,
+            interruptionKind: 'captcha',
+            url: window.location.href
+          });
+        }
+        return;
+      }
+      const hasLoginBtn = Boolean(findClickableByText('button, a, [role="button"]', SIGN_IN_BUTTON_TEXT));
+      if (hasLoginBtn || isLoginRedirectPath(PROVIDER_ID, window.location.hostname, window.location.pathname)) {
+        if (requestId) {
+          ipcRenderer.send('ai-view:unified-send-ack', {
+            requestId,
+            ok: false,
+            needsInterruption: true,
+            interruptionKind: 'login',
+            url: window.location.href
+          });
+        }
+        return;
+      }
+      if (requestId) {
+        ipcRenderer.send('ai-view:unified-send-ack', {
+          requestId,
+          ok: false,
+          stage: 'composer',
+          missingSelectors: ['composer'],
+          url: window.location.href,
+          error: 'Could not locate the message input box on the AI page.'
+        });
+      }
+      return;
+    }
+
+    // Every fresh Unified Chat starts stateless (no provider saved memory)
+    if (payload.startNewChat) {
+      tryEnableTemporaryNoMemoryMode({ force: true });
+    }
+
+    // Best-effort thinking mode toggle via DOM (never blocks sending if absent)
+    if (typeof payload.thinkingEnabled === 'boolean') {
+      tryApplyThinkingToggle(payload.thinkingEnabled);
+    }
+
+    const beforeTurns = queryConversationDomTurns();
+    const beforeImageUrls = collectVisibleGeneratedImageUrls();
+    const beforeArtifactKeys = new Set(
+      scrapeRenderedArtifactsFromDom().map((a) => `${a.title || ''}::${(a.content || '').length}`)
+    );
+    const attachments = Array.isArray(payload.attachments) ? payload.attachments : [];
+
+    const result = await applyHandoffToComposerAndSubmit({
+      combinedPrompt: payload.prompt,
+      attachments,
+      badgeLabel: 'Knitz-V1: sending message',
+      showOverlay: false,
+      overlayTitle: '',
+      verifySubmit: true
+    });
+    const ok = Boolean(result && result.ok);
+    if (ok && requestId) {
+      startActiveAgentTurnWatcher({
+        requestId,
+        isUnified: true,
+        expectImage: false,
+        beforeAssistantText: beforeTurns.lastAssistantText || '',
+        beforeAssistantEl: beforeTurns.lastAssistantEl || null,
+        beforeImageUrls,
+        beforeArtifactKeys
+      });
+    }
+    if (requestId) {
+      ipcRenderer.send('ai-view:unified-send-ack', {
+        requestId,
+        ok,
+        stage: ok ? null : 'send',
+        missingSelectors: ok ? [] : ['sendButton'],
+        url: window.location.href,
+        error: ok ? null : ((result && result.error) || 'Could not submit message on the AI page.')
+      });
+    }
+  } catch (err) {
+    if (requestId) {
+      ipcRenderer.send('ai-view:unified-send-ack', {
+        requestId,
+        ok: false,
+        stage: 'send',
+        missingSelectors: ['sendButton'],
+        url: window.location.href,
+        error: err && err.message ? err.message : 'Unified message send failed.'
+      });
+    }
+  }
+});
+
+ipcRenderer.on('ai-view:unified-cancel', () => {
   if (activeAgentWatch && activeAgentWatch.stop) {
     activeAgentWatch.stop();
     activeAgentWatch = null;
@@ -1030,22 +1405,26 @@ const MAIN_WORLD_FETCH_TAP_SCRIPT = `
 
   function matchCompletionEndpoint(url, method) {
     if (String(method || 'GET').toUpperCase() !== 'POST') return null;
-    if (/claude\\.ai\\/api\\/organizations\\/[^/]+\\/chat_conversations\\/[^/]+\\/(?:completion|retry_completion)/i.test(url)) {
+    let fullUrl = String(url || '');
+    try {
+      fullUrl = new URL(fullUrl, window.location.origin).href;
+    } catch (_) {}
+    if (/claude\\.ai\\/api\\/(?:organizations\\/[^/]+\\/)?chat_conversations\\/[^/]+\\/(?:completion|retry_completion)/i.test(fullUrl)) {
       return 'claude';
     }
-    if (/chatgpt\\.com\\/backend-(?:api|anon)\\/(?:f\\/)?conversation(?:\\?|$)/i.test(url)) {
+    if (/chatgpt\\.com\\/backend-(?:api|anon)\\/(?:f\\/)?conversation(?:\\?|$)/i.test(fullUrl)) {
       return 'gpt';
     }
-    if (/gemini\\.google\\.com\\/_\\/BardChatUi\\/data\\/assistant\\.lamda\\.BardFrontendService\\/StreamGenerate/i.test(url)) {
+    if (/gemini\\.google\\.com\\/_\\/BardChatUi\\/data\\/assistant\\.lamda\\.BardFrontendService\\/StreamGenerate/i.test(fullUrl)) {
       return 'gemini';
     }
-    if (/chat\\.deepseek\\.com\\/api\\/v0\\/chat\\/(?:completion|regenerate)/i.test(url)) {
+    if (/chat\\.deepseek\\.com\\/api\\/v0\\/chat\\/(?:completion|regenerate)/i.test(fullUrl)) {
       return 'deepseek';
     }
-    if (/chat\\.qwen\\.ai\\/api\\/(?:v2\\/)?chat\\/completions/i.test(url)) {
+    if (/chat\\.qwen\\.ai\\/api\\/(?:v[12]\\/)?chat\\/completions/i.test(fullUrl)) {
       return 'qwen';
     }
-    if (/grok\\.com\\/rest\\/app-chat\\/conversations\\/(?:new|[^/]+\\/responses)/i.test(url)) {
+    if (/grok\\.com\\/rest\\/app-chat\\/conversations\\/(?:new|[^/]+\\/responses)/i.test(fullUrl)) {
       return 'grok';
     }
     return null;
@@ -1095,19 +1474,53 @@ const MAIN_WORLD_FETCH_TAP_SCRIPT = `
     const decoder = new TextDecoder();
     let buffer = '';
     let fullText = '';
-    const toolBlocks = new Map(); // index -> { id, name, rawJson, output }
+    let thinkingText = '';
+    let statusText = '';
+    const toolBlocks = new Map(); // index -> { id, name, rawJson, output, status }
     let interruptedReason = null;
     let interruptedIsRateLimit = false;
     let sawStop = false;
+    let hasExplicitSummary = false;
     let lastProgressAt = 0;
+
+    const describeClaudeToolStatus = (tName, rawJson) => {
+      const low = String(tName || '').toLowerCase();
+      const mTitle = /"(?:title|path|file_path|filename|query|q|url)"\\s*:\\s*"([^"\\\\]{2,70})/i.exec(rawJson || '');
+      const hint = mTitle && mTitle[1] ? mTitle[1].trim() : '';
+      const lineCount = rawJson ? rawJson.split('\\\\n').length : 0;
+      const linesTag = lineCount >= 8 ? (' (' + lineCount + ' lines)') : '';
+      if (low === 'artifacts' || low === 'artifact') {
+        return hint ? ('Creating artifact: ' + hint + linesTag + '…') : ('Creating artifact' + linesTag + '…');
+      }
+      if (low === 'create_file' || low === 'file_create' || low === 'write_file') {
+        const shortName = hint ? hint.split(/[\\\\/]/).pop() : '';
+        return shortName ? ('Creating ' + shortName + linesTag + '…') : ('Creating file' + linesTag + '…');
+      }
+      if (low === 'str_replace' || low === 'edit_file') {
+        const shortName = hint ? hint.split(/[\\\\/]/).pop() : '';
+        return shortName ? ('Updating ' + shortName + '…') : 'Updating file…';
+      }
+      if (low.indexOf('search') !== -1) {
+        return hint ? ('Searching the web: "' + hint + '"') : 'Searching the web…';
+      }
+      if (low.indexOf('fetch') !== -1 || low.indexOf('browse') !== -1) {
+        return hint ? ('Reading ' + hint) : 'Reading webpage…';
+      }
+      if (low.indexOf('bash') !== -1 || low.indexOf('repl') !== -1 || low.indexOf('python') !== -1) {
+        return 'Running code…';
+      }
+      return 'Using ' + tName.replace(/_/g, ' ') + '…';
+    };
 
     const pushProgress = (force = false) => {
       const now = Date.now();
-      if (!force && now - lastProgressAt < 500) return;
+      if (!force && now - lastProgressAt < 350) return;
       lastProgressAt = now;
       emit('sse-progress', {
         provider: 'claude',
         text: fullText,
+        thinking: thinkingText,
+        statusText,
         rawToolBlocks: [...toolBlocks.values()]
       });
     };
@@ -1133,16 +1546,24 @@ const MAIN_WORLD_FETCH_TAP_SCRIPT = `
 
           if (evt.type === 'content_block_start' && evt.content_block) {
             const cb = evt.content_block;
-            if (cb.type === 'tool_use' || cb.type === 'server_tool_use') {
+            if (cb.type === 'thinking') {
+              if (!statusText) statusText = 'Thinking…';
+              if (typeof cb.thinking === 'string' && cb.thinking) thinkingText += cb.thinking;
+              pushProgress(true);
+            } else if (cb.type === 'tool_use' || cb.type === 'server_tool_use') {
               // Skip internal memory/past-chat search tools so only real scripts/tools are recorded
               const tName = String(cb.name || 'tool_use');
               if (!/memory|conversation_search|recent_chats/i.test(tName)) {
+                const initJson = cb.input && Object.keys(cb.input).length > 0 ? JSON.stringify(cb.input) : '';
                 toolBlocks.set(evt.index, {
                   id: cb.id || String(evt.index),
                   name: tName,
-                  rawJson: cb.input && Object.keys(cb.input).length > 0 ? JSON.stringify(cb.input) : '',
-                  output: ''
+                  rawJson: initJson,
+                  output: '',
+                  status: 'running'
                 });
+                statusText = describeClaudeToolStatus(tName, initJson);
+                pushProgress(true);
               }
             } else if (
               (cb.type === 'tool_result' || /_tool_result$/i.test(String(cb.type || ''))) &&
@@ -1150,6 +1571,7 @@ const MAIN_WORLD_FETCH_TAP_SCRIPT = `
             ) {
               for (const tb of toolBlocks.values()) {
                 if (tb.id === cb.tool_use_id) {
+                  tb.status = cb.is_error ? 'error' : 'done';
                   const rawOut = cb.content != null ? cb.content : '';
                   if (typeof rawOut === 'string') {
                     tb.output = rawOut;
@@ -1161,17 +1583,46 @@ const MAIN_WORLD_FETCH_TAP_SCRIPT = `
                   } else if (typeof rawOut === 'object') {
                     tb.output = rawOut.stdout || rawOut.stderr || rawOut.content || JSON.stringify(rawOut);
                   }
+                  pushProgress(true);
                 }
+              }
+            }
+          } else if (evt.type === 'content_block_stop') {
+            const tb = toolBlocks.get(evt.index);
+            if (tb && tb.status === 'running') {
+              if (/^(?:artifacts?|create_file|file_create|write_file|str_replace)$/i.test(tb.name) || tb.output) {
+                tb.status = 'done';
+                pushProgress(true);
               }
             }
           } else if (evt.type === 'content_block_delta' && evt.delta) {
             if (evt.delta.type === 'text_delta' && evt.delta.text) {
               fullText += evt.delta.text;
               pushProgress(false);
+            } else if (evt.delta.type === 'thinking_delta' && evt.delta.thinking) {
+              thinkingText += evt.delta.thinking;
+              if (!hasExplicitSummary) {
+                const tailLines = thinkingText.split(/\\r?\\n/).map((l) => l.trim()).filter(Boolean);
+                const latestLine = tailLines.length > 0 ? tailLines[tailLines.length - 1].replace(/^[-*#>\\d.)\\s]+/, '').replace(/[*_\\x60]/g, '').trim() : '';
+                if (latestLine.length >= 8) {
+                  statusText = latestLine.length > 92 ? (latestLine.slice(0, 91) + '…') : latestLine;
+                }
+              }
+              pushProgress(false);
+            } else if (evt.delta.type === 'thinking_summary_delta') {
+              const summaryText = typeof evt.delta.summary === 'string'
+                ? evt.delta.summary
+                : (evt.delta.summary && typeof evt.delta.summary.summary === 'string' ? evt.delta.summary.summary : '');
+              if (summaryText) {
+                hasExplicitSummary = true;
+                statusText = summaryText;
+                pushProgress(true);
+              }
             } else if (evt.delta.type === 'input_json_delta' && evt.delta.partial_json) {
               const tb = toolBlocks.get(evt.index);
               if (tb) {
                 tb.rawJson += evt.delta.partial_json;
+                statusText = describeClaudeToolStatus(tb.name, tb.rawJson);
                 pushProgress(false);
               }
             }
@@ -1197,12 +1648,16 @@ const MAIN_WORLD_FETCH_TAP_SCRIPT = `
         reason: interruptedReason || 'Stream cut off before completion',
         isRateLimit: interruptedIsRateLimit,
         text: fullText,
+        thinking: thinkingText,
+        statusText,
         rawToolBlocks: [...toolBlocks.values()]
       });
     } else {
       emit('sse-complete', {
         provider: 'claude',
         text: fullText,
+        thinking: thinkingText,
+        statusText,
         rawToolBlocks: [...toolBlocks.values()]
       });
     }
@@ -1213,7 +1668,9 @@ const MAIN_WORLD_FETCH_TAP_SCRIPT = `
     const decoder = new TextDecoder();
     let buffer = '';
     let latestText = '';
-    const toolMap = new Map(); // msgId -> { id, name, script, output }
+    let thinkingText = '';
+    let statusText = '';
+    const toolMap = new Map(); // msgId -> { id, name, script, output, status }
     let sawDone = false;
     let interruptedReason = null;
     let lastProgressAt = 0;
@@ -1225,14 +1682,20 @@ const MAIN_WORLD_FETCH_TAP_SCRIPT = `
       const s = String(p || '');
       return !s || s.includes('/message/content/parts') || s.includes('/message/content/text');
     };
+    const isThoughtPath = (p) => {
+      const s = String(p || '');
+      return s.includes('/message/content/thoughts');
+    };
 
-    const pushProgress = () => {
+    const pushProgress = (force = false) => {
       const now = Date.now();
-      if (now - lastProgressAt < 450) return;
+      if (!force && now - lastProgressAt < 350) return;
       lastProgressAt = now;
       emit('sse-progress', {
         provider: 'gpt',
         text: latestText,
+        thinking: thinkingText,
+        statusText,
         gptTools: [...toolMap.values()]
       });
     };
@@ -1281,6 +1744,13 @@ const MAIN_WORLD_FETCH_TAP_SCRIPT = `
               sawDone = true;
               continue;
             }
+            if (isThoughtPath(targetPath)) {
+              if (!targetOp || targetOp === 'append') thinkingText += evt.v;
+              else if (targetOp === 'replace' || targetOp === 'add') thinkingText = evt.v;
+              if (!statusText) statusText = 'Thinking…';
+              pushProgress();
+              continue;
+            }
             if (isContentTextPath(targetPath)) {
               if (activeToolId && toolMap.has(activeToolId)) {
                 const activeTool = toolMap.get(activeToolId);
@@ -1310,6 +1780,13 @@ const MAIN_WORLD_FETCH_TAP_SCRIPT = `
               if (typeof patch.o === 'string') lastPatchOp = patch.o;
               if (pp === '/message/status' && patch.v === 'finished_successfully') {
                 sawDone = true;
+                continue;
+              }
+              if (typeof patch.v === 'string' && isThoughtPath(pp)) {
+                if (patch.o === 'append') thinkingText += patch.v;
+                else if (patch.o === 'replace' || patch.o === 'add') thinkingText = patch.v;
+                if (!statusText) statusText = 'Thinking…';
+                patched = true;
                 continue;
               }
               if (typeof patch.v === 'string' && isContentTextPath(pp)) {
@@ -1353,6 +1830,35 @@ const MAIN_WORLD_FETCH_TAP_SCRIPT = `
               sawDone = true;
             }
 
+            // Capture ChatGPT reasoning/thought blocks & search queries
+            if (contentType === 'thoughts' && Array.isArray(msg.content?.thoughts)) {
+              const thoughtLines = msg.content.thoughts
+                .map((th) => {
+                  const s = th && typeof th.summary === 'string' ? th.summary.trim() : '';
+                  const c = th && typeof th.content === 'string' ? th.content.trim() : '';
+                  if (s) statusText = s;
+                  return [s ? ('**' + s + '**') : '', c].filter(Boolean).join('\\n');
+                })
+                .filter(Boolean)
+                .join('\\n\\n');
+              if (thoughtLines.length >= thinkingText.length) thinkingText = thoughtLines;
+              pushProgress(true);
+              continue;
+            }
+            if (contentType === 'reasoning_recap' && typeof msg.content?.content === 'string' && msg.content.content.trim()) {
+              statusText = msg.content.content.trim();
+              pushProgress(true);
+              continue;
+            }
+            if (Array.isArray(msg.metadata?.search_model_queries?.queries)) {
+              const q = msg.metadata.search_model_queries.queries[0];
+              if (typeof q === 'string' && q.trim()) {
+                const sid = msg.id || ('search_' + q.slice(0, 24));
+                toolMap.set(sid, { id: sid, name: 'web_search', script: JSON.stringify({ query: q }), output: '', status: 'running' });
+                pushProgress(true);
+              }
+            }
+
             // Never record ChatGPT's internal 'bio' memory tool into Scripts
             if (recipient === 'bio' || msg.author.name === 'bio') {
               activeToolId = null;
@@ -1362,26 +1868,29 @@ const MAIN_WORLD_FETCH_TAP_SCRIPT = `
             if (role === 'assistant' && (recipient !== 'all' || contentType === 'code')) {
               const id = msg.id || recipient;
               activeToolId = id;
-              const prev = toolMap.get(id) || { id, name: recipient !== 'all' ? recipient : 'python', script: '', output: '' };
+              const prev = toolMap.get(id) || { id, name: recipient !== 'all' ? recipient : 'python', script: '', output: '', status: 'running' };
               if (textBody.length >= prev.script.length) prev.script = textBody;
               toolMap.set(id, prev);
-              pushProgress();
+              pushProgress(true);
             } else if (role === 'tool') {
               activeToolId = null;
               const outBody = textBody || (typeof msg.metadata?.aggregate_result?.messages === 'object'
                 ? JSON.stringify(msg.metadata.aggregate_result.messages)
                 : '');
-              if (outBody) {
-                const lastTool = [...toolMap.values()].pop();
-                if (lastTool) {
-                  lastTool.output = outBody;
-                } else {
-                  toolMap.set(msg.id || 'tool_out', { id: msg.id || 'tool_out', name: msg.author.name || 'tool', script: '', output: outBody });
-                }
-                pushProgress();
+              const lastTool = [...toolMap.values()].pop();
+              if (lastTool) {
+                lastTool.status = 'done';
+                if (outBody) lastTool.output = outBody;
+                pushProgress(true);
+              } else if (outBody) {
+                toolMap.set(msg.id || 'tool_out', { id: msg.id || 'tool_out', name: msg.author.name || 'tool', script: '', output: outBody, status: 'done' });
+                pushProgress(true);
               }
             } else if (role === 'assistant') {
               activeToolId = null;
+              for (const t of toolMap.values()) {
+                if (t.status === 'running') t.status = 'done';
+              }
               if (textBody && textBody.length >= latestText.length) {
                 latestText = textBody;
                 pushProgress();
@@ -1401,6 +1910,8 @@ const MAIN_WORLD_FETCH_TAP_SCRIPT = `
         reason: interruptedReason,
         isRateLimit,
         text: latestText,
+        thinking: thinkingText,
+        statusText,
         gptTools: [...toolMap.values()]
       });
     } else if (!sawDone && (latestText.length > 0 || toolMap.size > 0)) {
@@ -1409,12 +1920,16 @@ const MAIN_WORLD_FETCH_TAP_SCRIPT = `
         reason: 'Stream cut off before completion',
         isRateLimit: false,
         text: latestText,
+        thinking: thinkingText,
+        statusText,
         gptTools: [...toolMap.values()]
       });
     } else if (sawDone || latestText || toolMap.size > 0) {
       emit('sse-complete', {
         provider: 'gpt',
         text: latestText,
+        thinking: thinkingText,
+        statusText,
         gptTools: [...toolMap.values()]
       });
     }
@@ -1461,14 +1976,54 @@ const MAIN_WORLD_FETCH_TAP_SCRIPT = `
       return res;
     }
 
-    if ((provider === 'claude' || provider === 'gpt') && res.body && typeof res.body.tee === 'function') {
+    if ((provider === 'claude' || provider === 'gpt' || provider === 'deepseek') && res.body && typeof res.body.tee === 'function') {
       try {
         const [forPage, forHub] = res.body.tee();
         const reader = forHub.getReader();
         if (provider === 'claude') {
           tapClaudeSseStream(reader);
-        } else {
+        } else if (provider === 'gpt') {
           tapGptSseStream(reader);
+        } else if (provider === 'deepseek') {
+          (async () => {
+            emit('sse-start', { provider: 'deepseek' });
+            const decoder = new TextDecoder();
+            let buf = '';
+            let ans = '';
+            let think = '';
+            let lastAt = 0;
+            try {
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buf += decoder.decode(value, { stream: true });
+                const lines = buf.split(/\\r?\\n/);
+                buf = lines.pop() || '';
+                for (const l of lines) {
+                  if (!l.startsWith('data:')) continue;
+                  const js = l.slice(5).trim();
+                  if (!js || js === '[DONE]') continue;
+                  try {
+                    const obj = JSON.parse(js);
+                    const ch = obj && obj.choices && obj.choices[0] && obj.choices[0].delta;
+                    if (ch) {
+                      if (typeof ch.reasoning_content === 'string') think += ch.reasoning_content;
+                      if (typeof ch.content === 'string') ans += ch.content;
+                    } else if (typeof obj.v === 'string') {
+                      if (String(obj.p || '').indexOf('thinking') !== -1) think += obj.v;
+                      else ans += obj.v;
+                    }
+                    const now = Date.now();
+                    if (now - lastAt >= 350) {
+                      lastAt = now;
+                      emit('sse-progress', { provider: 'deepseek', text: ans, thinking: think, statusText: think && !ans ? 'Deep thinking…' : '' });
+                    }
+                  } catch (_) {}
+                }
+              }
+            } catch (_) {}
+            emit('sse-complete', { provider: 'deepseek', text: ans, thinking: think });
+          })();
         }
         return new Response(forPage, {
           status: res.status,
@@ -1491,17 +2046,16 @@ function normalizeCapturedToolCalls(detail) {
   if (Array.isArray(detail.rawToolBlocks)) {
     for (const tb of detail.rawToolBlocks) {
       const parsed = extractPartialToolJsonFields(tb.rawJson || '', tb.name || 'tool_use');
-      if (parsed && (parsed.inputScript || tb.output)) {
-        results.push({
-          id: tb.id || null,
-          toolName: parsed.toolName,
-          title: parsed.title,
-          language: parsed.language,
-          inputScript: parsed.inputScript,
-          output: tb.output || '',
-          status: parsed.isTruncatedJson ? 'interrupted' : undefined
-        });
-      }
+      results.push({
+        id: tb.id || null,
+        toolName: (parsed && parsed.toolName) || tb.name || 'tool_use',
+        title: (parsed && parsed.title) || '',
+        language: (parsed && parsed.language) || 'text',
+        inputScript: (parsed && parsed.inputScript) || tb.rawJson || '',
+        rawJson: tb.rawJson || '',
+        output: tb.output || '',
+        status: tb.status || ((parsed && parsed.isTruncatedJson && !tb.output) ? 'running' : (tb.output ? 'done' : 'running'))
+      });
     }
   }
 
@@ -1519,8 +2073,9 @@ function normalizeCapturedToolCalls(detail) {
           title: (parsedJson && parsedJson.title) || (isCanvas ? 'canvas_document' : ''),
           language: (parsedJson && parsedJson.language) || (isCanvas ? 'markdown' : 'python'),
           inputScript: (parsedJson && parsedJson.inputScript) ? parsedJson.inputScript : (gt.script || ''),
+          rawJson: gt.script || '',
           output: gt.output || '',
-          status: (parsedJson && parsedJson.isTruncatedJson) ? 'interrupted' : undefined
+          status: gt.status || (gt.output ? 'done' : ((parsedJson && parsedJson.isTruncatedJson) ? 'interrupted' : 'running'))
         });
       }
     }
@@ -1552,7 +2107,13 @@ window.addEventListener('message', (event) => {
   const toolCalls = normalizeCapturedToolCalls(detail);
 
   if (detail.type === 'sse-progress') {
-    if (activeAgentWatch) activeAgentWatch.onSseProgress(detail.text || '');
+    if (activeAgentWatch) {
+      activeAgentWatch.onSseProgress(detail.text || '', {
+        thinking: detail.thinking || '',
+        statusText: detail.statusText || '',
+        toolCalls
+      });
+    }
     ipcRenderer.send('ai-view:stream-progress', {
       accountId: ACCOUNT_ID,
       providerId: PROVIDER_ID,
@@ -1572,7 +2133,13 @@ window.addEventListener('message', (event) => {
       clearTimeout(domSettleTimer);
       domSettleTimer = null;
     }
-    if (activeAgentWatch) activeAgentWatch.onSseComplete(finalText);
+    if (activeAgentWatch) {
+      activeAgentWatch.onSseComplete(finalText, {
+        thinking: detail.thinking || '',
+        statusText: detail.statusText || '',
+        toolCalls: domToolCalls
+      });
+    }
     ipcRenderer.send('ai-view:assistant-turn', {
       accountId: ACCOUNT_ID,
       providerId: PROVIDER_ID,
@@ -1612,6 +2179,40 @@ window.addEventListener('message', (event) => {
    2. UNIVERSAL DOM SCRAPER FOR MESSAGES, ARTIFACTS, CODE BLOCKS & FILE UPLOADS
    ============================================================================ */
 
+function stripIconFontNodes(root) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  const iconSel = 'svg, mat-icon, [class*="material-icons" i], [class*="material-symbols" i], i[class*="icon" i], span[class*="icon" i][aria-hidden="true"]';
+  for (const ic of root.querySelectorAll(iconSel)) {
+    ic.remove();
+  }
+}
+
+function readCleanNodeText(node) {
+  if (!node) return '';
+  const clone = node.cloneNode(true);
+  stripIconFontNodes(clone);
+  return sanitizeDisplayUnicode(clone.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
+let lastAutoClickedArtifactBtn = null;
+function tryExpandLatestArtifactCardInDom() {
+  if (!document || !document.body) return;
+  // If an artifact side-panel is already open in the DOM, nothing to click
+  if (document.querySelector('[data-testid*="artifact"] .cm-content, [data-testid*="artifact"] iframe[srcdoc], [data-testid*="artifact"] pre code')) {
+    return;
+  }
+  const cards = document.querySelectorAll(
+    'button[aria-label*="artifact" i], button[data-testid*="artifact" i], [data-testid*="artifact-block" i] button'
+  );
+  if (cards.length > 0) {
+    const latest = cards[cards.length - 1];
+    if (latest !== lastAutoClickedArtifactBtn) {
+      lastAutoClickedArtifactBtn = latest;
+      try { latest.click(); } catch (_) {}
+    }
+  }
+}
+
 function scrapeRenderedArtifactsFromDom() {
   if (!document || !document.body) return [];
   const artifacts = [];
@@ -1622,7 +2223,7 @@ function scrapeRenderedArtifactsFromDom() {
   const recentCodeEls = [...codeEls].slice(-10);
 
   for (const codeEl of recentCodeEls) {
-    const code = (codeEl.textContent || '').trimEnd();
+    const code = sanitizeDisplayUnicode(codeEl.textContent || '').trimEnd();
     if (!code || code.length < 20 || seenCode.has(code)) continue;
     const lines = code.split(/\r?\n/);
 
@@ -1637,18 +2238,18 @@ function scrapeRenderedArtifactsFromDom() {
     if (pre) {
       const innerHeader = pre.querySelector('div, span');
       if (innerHeader && !innerHeader.contains(codeEl)) {
-        headerCandidates.push(innerHeader.textContent || '');
+        headerCandidates.push(readCleanNodeText(innerHeader));
       }
-      if (pre.previousElementSibling) headerCandidates.push(pre.previousElementSibling.textContent || '');
+      if (pre.previousElementSibling) headerCandidates.push(readCleanNodeText(pre.previousElementSibling));
     }
     if (container && container.previousElementSibling) {
-      headerCandidates.push(container.previousElementSibling.textContent || '');
+      headerCandidates.push(readCleanNodeText(container.previousElementSibling));
     }
-    const headerLabel = headerCandidates.map((s) => s.trim()).filter(Boolean).join(' ').slice(0, 120);
+    const headerLabel = headerCandidates.filter(Boolean).join(' ').slice(0, 120);
 
     if (!language && headerLabel) {
       const firstWord = headerLabel.split(/\s+/)[0].toLowerCase();
-      if (/^(?:html|css|javascript|js|typescript|ts|python|py|bash|sh|json|sql|yaml|rust|go|svg)$/.test(firstWord)) {
+      if (/^(?:html|css|javascript|js|typescript|ts|jsx|tsx|python|py|bash|sh|json|sql|yaml|rust|go|svg|markdown|md)$/.test(firstWord)) {
         language = firstWord;
       }
     }
@@ -1658,7 +2259,7 @@ function scrapeRenderedArtifactsFromDom() {
     if (fileMatch && lines.length < 2) continue;
     seenCode.add(code);
     artifacts.push({
-      language: language || 'txt',
+      language: language || '',
       filename: fileMatch ? fileMatch[1] : '',
       title: fileMatch ? fileMatch[1] : '',
       content: code
@@ -1666,40 +2267,40 @@ function scrapeRenderedArtifactsFromDom() {
   }
 
   // 2. Extract Claude side-panel Artifacts / ChatGPT Canvas CodeMirror editors, <pre><code>, or HTML iframe preview
+  const panelIframes = document.querySelectorAll('[data-testid*="artifact"] iframe[srcdoc], [class*="artifact" i] iframe[srcdoc], iframe[title*="artifact" i][srcdoc]');
+  for (const ifr of [...panelIframes].slice(-2)) {
+    const htmlCode = sanitizeDisplayUnicode(ifr.getAttribute('srcdoc') || '').trimEnd();
+    if (!htmlCode || htmlCode.length < 40 || seenCode.has(htmlCode)) continue;
+    seenCode.add(htmlCode);
+    const panelRoot = ifr.closest('[data-testid*="artifact"], [class*="artifact" i]');
+    const titleEl = panelRoot && panelRoot.querySelector('[data-testid*="title" i], h1, h2, h3, header');
+    const titleTxt = titleEl ? readCleanNodeText(titleEl).slice(0, 80) : '';
+    const fileMatch = titleTxt.match(/([A-Za-z0-9_./-]+\.[A-Za-z0-9]{1,6})\b/);
+    artifacts.push({
+      language: 'html',
+      filename: fileMatch ? fileMatch[1] : '',
+      title: titleTxt || 'HTML Preview',
+      content: htmlCode
+    });
+  }
+
   const panelEditors = document.querySelectorAll(
     '[data-testid*="artifact"] .cm-content, [class*="artifact" i] .cm-content, [class*="canvas" i] .cm-content, ' +
     '[data-testid*="artifact"] pre code, [class*="artifact" i] pre code, [class*="canvas" i] pre code'
   );
   for (const cmEl of [...panelEditors].slice(-5)) {
-    const code = (cmEl.innerText || cmEl.textContent || '').trimEnd();
+    const code = sanitizeDisplayUnicode(cmEl.innerText || cmEl.textContent || '').trimEnd();
     if (!code || code.length < 40 || seenCode.has(code)) continue;
     seenCode.add(code);
     const panelRoot = cmEl.closest('[data-testid*="artifact"], [class*="artifact" i], [class*="canvas" i]');
     const titleEl = panelRoot && panelRoot.querySelector('[data-testid*="title" i], h1, h2, h3, header');
-    const titleTxt = titleEl ? (titleEl.textContent || '').trim().slice(0, 80) : '';
+    const titleTxt = titleEl ? readCleanNodeText(titleEl).slice(0, 80) : '';
     const fileMatch = titleTxt.match(/([A-Za-z0-9_./-]+\.[A-Za-z0-9]{1,6})\b/);
     artifacts.push({
       language: '',
       filename: fileMatch ? fileMatch[1] : '',
-      title: titleTxt || 'artifact',
+      title: titleTxt || 'Artifact',
       content: code
-    });
-  }
-
-  const panelIframes = document.querySelectorAll('[data-testid*="artifact"] iframe[srcdoc], [class*="artifact" i] iframe[srcdoc]');
-  for (const ifr of [...panelIframes].slice(-2)) {
-    const htmlCode = (ifr.getAttribute('srcdoc') || '').trimEnd();
-    if (!htmlCode || htmlCode.length < 40 || seenCode.has(htmlCode)) continue;
-    seenCode.add(htmlCode);
-    const panelRoot = ifr.closest('[data-testid*="artifact"], [class*="artifact" i]');
-    const titleEl = panelRoot && panelRoot.querySelector('[data-testid*="title" i], h1, h2, h3, header');
-    const titleTxt = titleEl ? (titleEl.textContent || '').trim().slice(0, 80) : '';
-    const fileMatch = titleTxt.match(/([A-Za-z0-9_./-]+\.[A-Za-z0-9]{1,6})\b/);
-    artifacts.push({
-      language: 'html',
-      filename: fileMatch ? fileMatch[1] : '',
-      title: titleTxt || 'artifact.html',
-      content: htmlCode
     });
   }
 
@@ -1710,14 +2311,14 @@ function scrapeRenderedArtifactsFromDom() {
     'immersive-panel [contenteditable="true"], immersive-editor'
   );
   for (const proseEl of [...prosePanels].slice(-3)) {
-    const docText = (proseEl.innerText || proseEl.textContent || '').trimEnd();
+    const docText = sanitizeDisplayUnicode(proseEl.innerText || proseEl.textContent || '').trimEnd();
     if (!docText || docText.length < 60 || seenCode.has(docText)) continue;
     seenCode.add(docText);
     const panelRoot = proseEl.closest(
       '[data-testid*="artifact"], [class*="artifact" i], [class*="canvas" i], [data-testid*="canvas" i], immersive-panel'
     ) || proseEl.parentElement;
     const titleEl = panelRoot && panelRoot.querySelector('[data-testid*="title" i], h1, h2, h3, header');
-    const titleTxt = titleEl ? (titleEl.textContent || '').trim().split(/\r?\n/)[0].slice(0, 80) : '';
+    const titleTxt = titleEl ? readCleanNodeText(titleEl).split(/\r?\n/)[0].slice(0, 80) : '';
     const fileMatch = titleTxt.match(/([A-Za-z0-9_./-]+\.[A-Za-z0-9]{1,6})\b/);
     const slug = titleTxt
       ? `${titleTxt.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'document'}.md`
@@ -1983,7 +2584,179 @@ function queryConversationDomTurns() {
     lastAssistantText = serializeAssistantNodeWithCodeFences(lastAssistantEl);
   }
 
-  return { lastUserText, lastAssistantText };
+  return { lastUserText, lastAssistantText, lastAssistantEl };
+}
+
+/**
+ * Find the DOM elements belonging to the active/newest assistant response region — including
+ * sibling thinking accordions, whimsical spinner flavor words, and artifact/tool progress cards
+ * that mount AFTER the last user message BEFORE `.font-claude-message` even exists!
+ */
+function collectLatestTurnActivityRoots(assistantEl) {
+  const roots = [];
+  const addUnique = (el) => {
+    if (!el || !el.isConnected) return;
+    for (const r of roots) {
+      if (r === el || r.contains(el)) return;
+    }
+    roots.push(el);
+  };
+
+  if (assistantEl && assistantEl.isConnected) {
+    // Include the assistant message's turn wrapper so sibling thinking/tool headers above it are included!
+    const turnWrap = assistantEl.closest('[data-testid*="turn" i], article, [data-message-id]') || assistantEl.parentElement || assistantEl;
+    addUnique(turnWrap);
+  }
+
+  // Also walk forward from the last user message container to capture pre-response thinking spinners
+  const userSelectors = getSelectors('userMessage', window.location.hostname);
+  let lastUserNode = null;
+  for (const sel of userSelectors) {
+    const nodes = document.querySelectorAll(sel);
+    if (nodes.length > 0) {
+      lastUserNode = nodes[nodes.length - 1];
+      break;
+    }
+  }
+  if (lastUserNode) {
+    let row = lastUserNode;
+    // Ascend up to 5 levels to find the conversation list item whose nextElementSibling is the assistant turn
+    for (let up = 0; up < 6 && row && row.parentElement && row.parentElement !== document.body; up++) {
+      if (row.nextElementSibling) {
+        let sib = row.nextElementSibling;
+        let guard = 0;
+        while (sib && guard < 4) {
+          if (!sib.matches('form, footer, nav, aside') && !sib.querySelector('textarea, [contenteditable="true"]')) {
+            addUnique(sib);
+          }
+          sib = sib.nextElementSibling;
+          guard++;
+        }
+        break;
+      }
+      row = row.parentElement;
+    }
+  }
+  return roots;
+}
+
+/**
+ * Scrape live thinking blocks, provider flavor/status text (mirroring Claude's real thinking headers &
+ * spinner verbs like "Simmering…", "Pondering…", "Crafting…", "Thought for 6s", Gemini's "Show thinking",
+ * ChatGPT's "Reasoned for 4s" / "Searching the web"), and visible tool-use headers from the active turn.
+ */
+function scrapeLiveActivityFromDom(assistantEl) {
+  const out = { thinking: '', statusText: '', toolCalls: [] };
+  if (!document || !document.body) return out;
+  const scopes = collectLatestTurnActivityRoots(assistantEl);
+
+  const ignoreUiBtnRe = /^(?:copy|copied|edit|retry|regenerate|share|good\s+response|bad\s+response|helpful|not\s+helpful|report|stop|send|reply|more|close|open|download|code|preview|show\s+thinking|hide\s+thinking|view|sources?|\d+\s*sources?)$/i;
+  // Matches any real status/thinking/tool flavor line: known status prefixes, "Thought/Reasoned for Xs",
+  // gerund spinner words ("Simmering…", "Pondering…", "Synthesizing layout…"), or lines ending in ellipsis
+  const statusRe = /^(?:(?:thought|reasoned|worked)\s+for\s+\d+\s*[smh]\w*|(?:deep\s+)?thinking\b.*|pondering\b.*|simmering\b.*|crafting\b.*|brewing\b.*|synthesizing\b.*|mulling\b.*|noodling\b.*|percolating\b.*|marinating\b.*|tinkering\b.*|weaving\b.*|sketching\b.*|assembling\b.*|polishing\b.*|reasoning\b.*|searching\b.*|reading\b.*|analyzing\b.*|browsing\b.*|checking\b.*|working\b.*|generating\b.*|running\b.*|executing\b.*|creating\b.*|updating\b.*|editing\b.*|writing\b.*|drafting\b.*|planning\b.*|looking\s+up\b.*|fetching\b.*|just\s+a\s+sec\b.*|[A-Z][a-z]{2,18}ing(?:\s+[^.\n]{1,55})?(?:…|\.\.\.)?)$/i;
+
+  const thinkSelectors = [
+    'model-thoughts',
+    '[data-testid*="thinking" i]',
+    '[data-testid*="thought" i]',
+    '[data-test-id*="thought" i]',
+    '[class*="thinking" i]',
+    '[class*="thought" i]',
+    '[class*="reasoning" i]',
+    '[aria-label*="thinking" i]'
+  ];
+  const seenNodes = new Set();
+  const thinkChunks = [];
+  const seenTools = new Set();
+  const toolLabelRe = /^(?:searched?\s+(?:the\s+web|google|x|for\b.*)|web\s+search\b.*|read(?:ing)?\s+(?:\d+\s+)?(?:pages?|sources?|webpage|url|file).*|ran\s+code|running\s+code|analyz(?:ed|ing)\s+.*|generat(?:ed|ing)\s+image.*|creat(?:ed|ing)\s+(?:artifact|file).*|updat(?:ed|ing)\s+(?:artifact|file).*|brows(?:ed|ing)\s+.*|using\s+.*)/i;
+
+  for (const scope of scopes) {
+    // 1. Extract thinking headers & reasoning body text from thinking containers
+    for (const sel of thinkSelectors) {
+      for (const el of scope.querySelectorAll(sel)) {
+        if (!el || seenNodes.has(el)) continue;
+        let nested = false;
+        for (const prev of seenNodes) {
+          if (prev.contains(el)) { nested = true; break; }
+        }
+        if (nested) continue;
+        seenNodes.add(el);
+
+        // Check if container has a dedicated summary/button header mirroring the live thought summary
+        const headerBtn = el.querySelector('button, summary, [role="button"]');
+        if (headerBtn) {
+          const hdrTxt = readCleanNodeText(headerBtn);
+          if (hdrTxt && hdrTxt.length >= 3 && hdrTxt.length <= 105 && !ignoreUiBtnRe.test(hdrTxt)) {
+            out.statusText = hdrTxt;
+          }
+        }
+
+        const clone = el.cloneNode(true);
+        stripIconFontNodes(clone);
+        if (headerBtn) {
+          for (const b of clone.querySelectorAll('button, summary')) b.remove();
+        }
+        const raw = sanitizeDisplayUnicode(clone.innerText || clone.textContent || '').trim();
+        if (!raw) continue;
+        if (raw.length <= 95 && !ignoreUiBtnRe.test(raw) && (statusRe.test(raw) || raw.endsWith('…') || raw.endsWith('...'))) {
+          if (!out.statusText) out.statusText = raw;
+        } else if (raw.length >= 12) {
+          thinkChunks.push(raw);
+        }
+      }
+    }
+
+    // 2. Scan compact leaf labels/buttons/shimmers inside the active turn for live flavor text & tool cards
+    for (const node of scope.querySelectorAll('button, summary, [role="button"], [role="status"], [class*="shimmer" i], [class*="status" i], span, p, div')) {
+      if (!node || node.children.length > 3) continue;
+      // Ignore nodes inside user message bubbles
+      if (node.closest('[data-testid="user-message"], .font-user-message, [data-message-author-role="user"], user-query')) continue;
+      const txt = readCleanNodeText(node);
+      if (!txt || txt.length < 4 || txt.length > 105 || ignoreUiBtnRe.test(txt)) continue;
+
+      const looksLikeLiveFlavor = statusRe.test(txt) ||
+        ((txt.endsWith('…') || txt.endsWith('...')) && txt.split(/\s+/).length <= 10);
+      if (!out.statusText && looksLikeLiveFlavor) {
+        out.statusText = txt;
+      }
+      if (toolLabelRe.test(txt)) {
+        const low = txt.toLowerCase();
+        if (!seenTools.has(low)) {
+          seenTools.add(low);
+          const isDone = /^(?:searched|read\b|ran\b|analyzed|generated|created|updated|browsed)/i.test(txt);
+          const name = /search/i.test(low) ? 'web_search'
+            : /read|brows/i.test(low) ? 'web_fetch'
+            : /code|analyz/i.test(low) ? 'python'
+            : /image/i.test(low) ? 'image_gen'
+            : /artifact|file/i.test(low) ? 'artifacts'
+            : 'tool';
+          out.toolCalls.push({
+            id: `dom_${seenTools.size}_${name}`,
+            toolName: name,
+            detail: txt,
+            status: isDone ? 'done' : 'running'
+          });
+        }
+      }
+    }
+  }
+
+  if (thinkChunks.length > 0) {
+    out.thinking = thinkChunks.join('\n\n').slice(0, 8000);
+  }
+
+  // 3. Fallback: live status regions (aria-live / role="status") anywhere on page
+  if (!out.statusText) {
+    for (const el of document.querySelectorAll('[role="status"], [aria-live="polite"], [class*="shimmer" i]')) {
+      const txt = readCleanNodeText(el);
+      if (txt && txt.length >= 4 && txt.length <= 95 && !ignoreUiBtnRe.test(txt) && (statusRe.test(txt) || txt.endsWith('…') || txt.endsWith('...'))) {
+        out.statusText = txt;
+        break;
+      }
+    }
+  }
+
+  return out;
 }
 
 function serializeAssistantNodeWithCodeFences(rootEl) {
@@ -2051,7 +2824,8 @@ function serializeAssistantNodeWithCodeFences(rootEl) {
     }
     box.remove();
   }
-  // Strip screen-reader prefixes, action buttons, toolbars, and timestamps before reading text
+  // Strip screen-reader prefixes, action buttons, toolbars, icon fonts, and timestamps before reading text
+  stripIconFontNodes(clone);
   for (const junk of clone.querySelectorAll('.sr-only, button, [role="toolbar"], time, svg, [data-testid*="action"], [data-testid*="feedback"]')) {
     junk.remove();
   }
@@ -2063,9 +2837,9 @@ function serializeAssistantNodeWithCodeFences(rootEl) {
   document.body.appendChild(measureHost);
   let rendered = '';
   try { rendered = clone.innerText || ''; } finally { measureHost.remove(); }
-  return (rendered || clone.textContent || '')
+  return sanitizeDisplayUnicode(rendered || clone.textContent || '')
     .replace(/^(?:Claude responded:|ChatGPT said:)\s*/i, '')
- .replace(/@@FENCE(\d+)@@/g, (_, n) => fences[Number(n)] || '')
+    .replace(/@@FENCE(\d+)@@/g, (_, n) => sanitizeDisplayUnicode(fences[Number(n)] || ''))
     .trim();
 }
 
@@ -2191,11 +2965,21 @@ function findComposerElement() {
   return null;
 }
 
-function findSendButton() {
+function findSendButton(editor = null) {
   if (!document) return null;
   for (const sel of getSelectors('sendButton', window.location.hostname)) {
     const btn = document.querySelector(sel);
     if (btn && !btn.disabled && isElementVisible(btn)) return btn;
+  }
+  // Scoped fallback inside the composer's own form/container (catches icon-only submit buttons)
+  const scope = editor && typeof editor.closest === 'function'
+    ? (editor.closest('form, fieldset') || editor.parentElement?.parentElement || null)
+    : null;
+  if (scope) {
+    const candidates = scope.querySelectorAll('button[type="submit"], button[aria-label*="submit" i], div[role="button"][aria-disabled="false"]');
+    for (const btn of candidates) {
+      if (btn && !btn.disabled && isElementVisible(btn)) return btn;
+    }
   }
   return null;
 }
@@ -2214,19 +2998,28 @@ function writeComposerText(el, newText) {
 
   if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
     setNativeInputValue(el, newText);
-    return true;
+    return readComposerText(el).length > 0;
   }
 
   // Select all contents inside ProseMirror / Quill / contenteditable and replace via native editing command or paste
-  const selection = window.getSelection();
-  if (selection) {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    selection.removeAllRanges();
-    selection.addRange(range);
-  }
+  const selectAll = () => {
+    const selection = window.getSelection();
+    if (selection) {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+  };
+  selectAll();
 
-  let applied = false;
+  const textLanded = () => {
+    const current = readComposerText(el);
+    if (!current) return false;
+    const probe = String(newText || '').trim().slice(0, 24);
+    return !probe || current.includes(probe) || current.length >= Math.min(12, probe.length);
+  };
+
   try {
     const dt = new DataTransfer();
     dt.setData('text/plain', newText);
@@ -2236,23 +3029,40 @@ function writeComposerText(el, newText) {
       cancelable: true
     });
     el.dispatchEvent(pasteEvt);
-    if (pasteEvt.defaultPrevented) {
-      applied = true;
-    }
   } catch (_) {}
 
-  if (!applied) {
-    try {
-      applied = document.execCommand('insertText', false, newText);
-    } catch (_) {}
-  }
+  if (textLanded()) return true;
 
-  if (!applied) {
+  try {
+    selectAll();
+    document.execCommand('insertText', false, newText);
+  } catch (_) {}
+
+  if (textLanded()) return true;
+
+  // ProseMirror / Quill / Lexical structured paragraph fallback when view is unfocused/offscreen
+  try {
+    const lines = String(newText || '').split(/\r?\n/);
+    const frag = document.createDocumentFragment();
+    for (const line of lines) {
+      const p = document.createElement('p');
+      if (line) p.textContent = line;
+      else p.appendChild(document.createElement('br'));
+      frag.appendChild(p);
+    }
+    el.replaceChildren(frag);
+    if (el.classList) {
+      el.classList.remove('ql-blank', 'is-empty', 'is-editor-empty');
+    }
+    el.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertFromPaste', data: newText }));
+    el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: newText }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  } catch (_) {
     el.textContent = newText;
     el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: newText }));
   }
 
-  return true;
+  return textLanded();
 }
 
 async function waitForComposerElement(timeoutMs = 4000) {
@@ -2275,6 +3085,8 @@ const HANDOFF_ENVELOPE_MARKERS = [
 function isAlreadyWrappedHandoffPrompt(text) {
   const s = String(text || '');
   if (s.startsWith(FRESH_SESSION_PROMPT_PREFIX)) return true;
+  if (s.startsWith(FRESH_CHAT_NO_MEMORY_DIRECTIVE)) return true;
+  if (hasWritingStyleBlock(s)) return true;
   return HANDOFF_ENVELOPE_MARKERS.some((m) => s.includes(m));
 }
 
@@ -2744,7 +3556,8 @@ async function applyHandoffToComposerAndSubmit({
   attachments = [],
   badgeLabel = '',
   showOverlay = true,
-  overlayTitle = 'Continuing conversation...'
+  overlayTitle = 'Continuing conversation...',
+  verifySubmit = false
 }) {
   if (showOverlay) {
     showHandoffOverlay({
@@ -2799,7 +3612,15 @@ async function applyHandoffToComposerAndSubmit({
       .map((a) => a.filename)
       .filter(Boolean);
 
-    writeComposerText(editor, finalText);
+    let wroteOk = writeComposerText(editor, finalText);
+    if (!wroteOk && verifySubmit) {
+      try {
+        editor.focus();
+        await ipcRenderer.invoke('ai-view:native-composer-submit', { action: 'insert', text: finalText });
+        await new Promise((r) => setTimeout(r, 120));
+        wroteOk = readComposerText(editor).length > 0;
+      } catch (_) {}
+    }
 
     if (unattachedFiles.length > 0) {
       if (showOverlay) hideHandoffOverlay();
@@ -2823,20 +3644,43 @@ async function applyHandoffToComposerAndSubmit({
         detail: attachResult.verified ? 'Waiting for uploads to finish...' : 'Submitting prompt...'
       });
     }
-    const sendBtn = attachResult.verified
+    const waitForBtn = async (limitMs) => {
+      await new Promise((r) => setTimeout(r, 150));
+      let btn = findSendButton(editor);
+      if (!btn) {
+        const btnDeadline = Date.now() + limitMs;
+        while (Date.now() < btnDeadline && !btn) {
+          await new Promise((r) => setTimeout(r, 150));
+          btn = findSendButton(editor);
+        }
+      }
+      return btn;
+    };
+
+    let sendBtn = attachResult.verified
       ? await waitForSendReadyAfterUpload(10_000)
-      : await (async () => {
-          await new Promise((r) => setTimeout(r, 140));
-          let btn = findSendButton();
-          if (!btn) {
-            const btnDeadline = Date.now() + 1500;
-            while (Date.now() < btnDeadline && !btn) {
-              await new Promise((r) => setTimeout(r, 150));
-              btn = findSendButton();
-            }
+      : await waitForBtn(1800);
+
+    // If Send stayed disabled on ProseMirror/Quill despite text being in DOM, re-insert via trusted Chromium IME input
+    if (verifySubmit && (!sendBtn || sendBtn.disabled)) {
+      try {
+        editor.focus();
+        if (editor.isContentEditable) {
+          const sel = window.getSelection();
+          if (sel) {
+            const range = document.createRange();
+            range.selectNodeContents(editor);
+            sel.removeAllRanges();
+            sel.addRange(range);
           }
-          return btn;
-        })();
+          editor.replaceChildren();
+        } else if (editor.tagName === 'TEXTAREA' || editor.tagName === 'INPUT') {
+          setNativeInputValue(editor, '');
+        }
+        await ipcRenderer.invoke('ai-view:native-composer-submit', { action: 'insert', text: finalText });
+        sendBtn = await waitForBtn(1200);
+      } catch (_) {}
+    }
 
     if (showOverlay) {
       showHandoffOverlay({
@@ -2844,8 +3688,39 @@ async function applyHandoffToComposerAndSubmit({
         detail: 'Submitting prompt...'
       });
     }
+
+    const beforeSubmitTurns = queryConversationDomTurns();
+    const beforeSubmitSse = sseActiveUntil;
+    const beforeComposerLen = readComposerText(editor).length;
+
+    const triggerClick = (btn) => {
+      try {
+        btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+        btn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+        btn.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+      } catch (_) {}
+      btn.click();
+    };
+
+    const checkSubmitted = async (waitMs = 1500) => {
+      const deadline = Date.now() + waitMs;
+      while (Date.now() < deadline) {
+        if (sseActiveUntil > beforeSubmitSse) return true;
+        if (isProviderStillGenerating()) return true;
+        const liveEd = findComposerElement() || editor;
+        if (!liveEd || !liveEd.isConnected) return true;
+        const curLen = readComposerText(liveEd).length;
+        if (beforeComposerLen > 0 && curLen === 0) return true;
+        if (beforeComposerLen >= 20 && curLen < Math.floor(beforeComposerLen * 0.25)) return true;
+        const nowTurns = queryConversationDomTurns();
+        if (nowTurns.lastUserText && nowTurns.lastUserText !== beforeSubmitTurns.lastUserText) return true;
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      return false;
+    };
+
     if (sendBtn && !sendBtn.disabled) {
-      sendBtn.click();
+      triggerClick(sendBtn);
     } else {
       editor.focus();
       editor.dispatchEvent(new KeyboardEvent('keydown', {
@@ -2857,6 +3732,41 @@ async function applyHandoffToComposerAndSubmit({
         cancelable: true
       }));
     }
+
+    if (verifySubmit) {
+      let submitted = await checkSubmitted(1400);
+      if (!submitted) {
+        // Fallback: trusted native Chromium Return key (and re-insert if composer somehow wiped)
+        const liveEd = findComposerElement() || editor;
+        if (liveEd) {
+          liveEd.focus();
+          const curText = readComposerText(liveEd);
+          const action = curText.length === 0 ? 'insert-and-submit' : 'submit';
+          await ipcRenderer.invoke('ai-view:native-composer-submit', {
+            action,
+            text: action === 'insert-and-submit' ? finalText : ''
+          });
+          submitted = await checkSubmitted(1600);
+        }
+      }
+      if (!submitted) {
+        const retryBtn = findSendButton(editor);
+        if (retryBtn && !retryBtn.disabled) {
+          triggerClick(retryBtn);
+          submitted = await checkSubmitted(1200);
+        }
+      }
+      if (!submitted) {
+        if (showOverlay) hideHandoffOverlay();
+        return {
+          ok: false,
+          unattachedFiles: [],
+          attachedFilenames,
+          error: 'Could not deliver the prompt to the AI page. Open the helper window to check if sign-in or verification is needed.'
+        };
+      }
+    }
+
     if (showOverlay) hideHandoffOverlay();
     return { ok: true, unattachedFiles: [], attachedFilenames };
   } finally {
@@ -3156,8 +4066,8 @@ function isNativeNoMemoryChatActive() {
 
 let tempChatToggleActivatedForUrl = '';
 
-function tryEnableTemporaryNoMemoryMode() {
-  if (accountConfig.disableAiMemory === false) return;
+function tryEnableTemporaryNoMemoryMode({ force = false } = {}) {
+  if (!force && accountConfig.disableAiMemory === false) return;
   if (!document || !document.body) return;
   if (isNativeNoMemoryChatActive()) return;
   if (hasHumanVerificationGate()) return;
@@ -3213,11 +4123,17 @@ function tryEnableTemporaryNoMemoryMode() {
   }
 }
 
-function maybeWrapFirstTurnForNoMemory(event) {
-  if (accountConfig.disableAiMemory === false) return false;
+function maybeWrapFirstTurnDirectives(event) {
   if (contextSyncMeta.needsHandoff || directAgentMeta.enabled) return false;
   if (handoffInProgress || Date.now() < handoffBypassUntil) return false;
-  if (isNativeNoMemoryChatActive()) return false;
+
+  const includeMemoryPrefix = accountConfig.disableAiMemory !== false && !isNativeNoMemoryChatActive();
+  const stylePrefix = buildWritingStylePrefix({
+    preset: accountConfig.writingStylePreset,
+    custom: accountConfig.writingStyleCustom
+  });
+  const combinedPrefix = `${includeMemoryPrefix ? FRESH_SESSION_PROMPT_PREFIX : ''}${stylePrefix}`;
+  if (!combinedPrefix) return false;
 
   const editor = findComposerElement();
   if (!editor) return false;
@@ -3230,7 +4146,7 @@ function maybeWrapFirstTurnForNoMemory(event) {
     return false;
   }
 
-  const wrapped = `${FRESH_SESSION_PROMPT_PREFIX}${userPrompt}`;
+  const wrapped = `${combinedPrefix}${userPrompt}`;
   if (event && event.type === 'keydown') {
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -3316,7 +4232,7 @@ function installInteractionListeners() {
         interceptPromptSendForSmartHandoff(e);
         return;
       }
-      maybeWrapFirstTurnForNoMemory(e);
+      maybeWrapFirstTurnDirectives(e);
     }
   }, true);
 
@@ -3345,7 +4261,7 @@ function installInteractionListeners() {
         interceptPromptSendForSmartHandoff(e);
         return;
       }
-      maybeWrapFirstTurnForNoMemory(e);
+      maybeWrapFirstTurnDirectives(e);
     }
   }, true);
 }
@@ -3817,6 +4733,31 @@ function tryAutoConnectGoogleSso() {
    src/providers/selectors.js (usually after a redesign), so the user sees why handoff or the
    agent stopped working instead of a silent failure. Only checked on signed-in chat pages. */
 const selectorHealth = createSelectorHealthTracker({ failAfter: 4 });
+let lastReportedInterruptionKey = '';
+
+function checkBackgroundInterruptionState() {
+  if (!document || !document.body) return;
+  const { hostname, pathname, href } = window.location;
+  const challenge = hasHumanVerificationGate();
+  const loginGate = !challenge && isLoginRedirectPath(PROVIDER_ID, hostname, pathname);
+  const composerReady = !challenge && !loginGate && Boolean(findComposerElement());
+
+  let nextKey = 'clear';
+  if (challenge) nextKey = 'captcha';
+  else if (loginGate) nextKey = 'login';
+  else if (!composerReady) return; // Wait until either an interruption or a ready composer settles
+
+  if (nextKey === lastReportedInterruptionKey) return;
+  lastReportedInterruptionKey = nextKey;
+  ipcRenderer.send('ai-view:interruption-state', {
+    accountId: ACCOUNT_ID,
+    providerId: PROVIDER_ID,
+    active: nextKey !== 'clear',
+    kind: nextKey === 'clear' ? null : nextKey,
+    url: href
+  });
+}
+
 let selectorHealthHref = '';
 
 function reportSelectorHealth(healthy, missing = []) {
@@ -4340,6 +5281,9 @@ function runPeriodicChecks() {
   } catch (_) {}
   try {
     checkPageSelectorHealth();
+  } catch (_) {}
+  try {
+    checkBackgroundInterruptionState();
   } catch (_) {}
 }
 

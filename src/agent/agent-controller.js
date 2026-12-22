@@ -51,6 +51,7 @@ class AgentController {
     compileContextHandoff = null,
     markContextSynced = null,
     getActiveWebViewLabel = null,
+    getWritingStyle = null,
     onStateChange = null,
     onAssistantDelta = null,
     createAttachmentPreview = null
@@ -76,6 +77,7 @@ class AgentController {
     this.compileContextHandoff = compileContextHandoff;
     this.markContextSynced = markContextSynced;
     this.getActiveWebViewLabel = getActiveWebViewLabel || (() => 'Active Web AI');
+    this.getWritingStyle = typeof getWritingStyle === 'function' ? getWritingStyle : null;
     this.onStateChange = onStateChange;
     this.onAssistantDelta = onAssistantDelta;
     this.createAttachmentPreview = createAttachmentPreview;
@@ -507,7 +509,8 @@ class AgentController {
       roster: this.getRoster(),
       fileList,
       prepackedContext: prepacked.promptSection,
-      tokenSaver: useTokenSaver
+      tokenSaver: useTokenSaver,
+      writingStyle: this.getWritingStyle ? this.getWritingStyle() : null
     });
   }
 
@@ -1218,7 +1221,8 @@ class AgentController {
           roster: this.getRoster(),
           fileList,
           prepackedContext: prepacked.promptSection,
-          tokenSaver: useTokenSaver
+          tokenSaver: useTokenSaver,
+          writingStyle: this.getWritingStyle ? this.getWritingStyle() : null
         };
       },
       getActiveLabel: this.getActiveWebViewLabel,
@@ -2118,7 +2122,8 @@ class AgentController {
       host,
       protectedRoots: this.protectedRoots,
       autoApplySafeEdits: Boolean(this.config.autoApplySafeEdits),
-      tokenSaver: this.config.tokenSaver !== false
+      tokenSaver: this.config.tokenSaver !== false,
+      getWritingStyle: this.getWritingStyle
     });
     if (this._restoreSessionMessages.length > 0) {
       this.session.messages = this._restoreSessionMessages;

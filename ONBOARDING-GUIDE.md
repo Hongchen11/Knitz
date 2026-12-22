@@ -1,5 +1,17 @@
 # Onboarding Guide: Knitz
 
+## Table of Contents
+
+- [Overview](#overview)
+- [Tech Stack](#tech-stack)
+- [Architecture](#architecture)
+- [Key Entry Points](#key-entry-points)
+- [Request Lifecycle](#request-lifecycle)
+- [Directory Map](#directory-map)
+- [Conventions](#conventions)
+- [Common Tasks](#common-tasks)
+- [Where to Look](#where-to-look)
+
 ## Overview
 Knitz is a multi-account workspace for Claude, ChatGPT, Gemini, DeepSeek, Qwen and Grok with usage tracking and cooldown rotation. It allows users to manage and switch between multiple AI accounts seamlessly, with automatic rate limit detection and smart account switching.
 

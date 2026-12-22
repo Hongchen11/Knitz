@@ -546,7 +546,8 @@ class WebViewChatClient {
       roster: meta.roster || null,
       fileList: meta.fileList || [],
       prepackedContext: meta.prepackedContext || '',
-      tokenSaver: meta.tokenSaver !== false
+      tokenSaver: meta.tokenSaver !== false,
+      writingStyle: meta.writingStyle || null
     });
     const currentRequestBlock = formatCurrentUserRequest(lastUserText);
     const priorMessages = lastUserIdx > 0 ? nonSystem.slice(0, lastUserIdx) : nonSystem.filter((m) => m !== lastUserMsg);

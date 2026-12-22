@@ -22,6 +22,7 @@ const { formatRosterForPrompt, extractFileOperationsFromReply } = require('./mul
 const { buildSafeCommandEnv } = require('./command-safety');
 const { compactToolResultForWeb, shouldStopAfterCleanPlan, isBridgeRefusalReply } = require('./token-saver');
 const { searchCode } = require('./context-index');
+const { buildWritingStyleDirective } = require('../writing-style');
 
 const MAX_ATTACH_TOTAL_BYTES = 25 * 1024 * 1024; // 25 MB total upload cap per turn
 const MAX_ATTACH_FILES = 8;
@@ -49,6 +50,12 @@ const SYSTEM_PROMPT = [
   '- If propose_plan returns validation_failed, fix the error and retry; if rejected_by_user, acknowledge and stop.',
   '- Keep final replies concise and direct.'
 ].join('\n');
+
+function buildAgentSystemPrompt(writingStyle = null) {
+  const styleDirective = writingStyle ? buildWritingStyleDirective(writingStyle) : '';
+  if (!styleDirective) return SYSTEM_PROMPT;
+  return `${SYSTEM_PROMPT}\n\nWriting Style (follow silently for all replies to the user):\n${styleDirective}`;
+}
 
 const READ_ONLY_TOOL_NAMES = new Set([
   TOOLS.SUMMARIZE_FOLDER,
@@ -185,6 +192,7 @@ class AgentSession {
     autoApplySafeEdits = false,
     permissionMode = null,
     tokenSaver = false,
+    getWritingStyle = null,
     runCommandImpl = executeShellCommand
   }) {
     this.client = client;
@@ -197,14 +205,20 @@ class AgentSession {
     this.autoApplySafeEdits = Boolean(autoApplySafeEdits);
     this.permissionMode = permissionMode;
     this.tokenSaver = Boolean(tokenSaver);
+    this.getWritingStyle = typeof getWritingStyle === 'function' ? getWritingStyle : null;
     this.runCommandImpl = runCommandImpl;
     this.messages = [];
     this._queuedWebAttachments = [];
     this.reset();
   }
 
+  _currentSystemPrompt() {
+    const styleCfg = this.getWritingStyle ? this.getWritingStyle() : null;
+    return buildAgentSystemPrompt(styleCfg);
+  }
+
   reset() {
-    this.messages = [{ role: 'system', content: SYSTEM_PROMPT }];
+    this.messages = [{ role: 'system', content: this._currentSystemPrompt() }];
     this._queuedWebAttachments = [];
   }
 
@@ -314,6 +328,9 @@ class AgentSession {
     if (!cleanInput) throw new Error('Prompt is empty.');
 
     const composed = this._buildUserMessage(cleanInput, { workspaceSummary, roster, fileList });
+    if (this.messages[0] && this.messages[0].role === 'system') {
+      this.messages[0].content = this._currentSystemPrompt();
+    }
     const pendingOutgoing = [
       { kind: 'prompt', description: 'Your message', bytes: Buffer.byteLength(cleanInput, 'utf8') },
       {
@@ -896,6 +913,7 @@ module.exports = {
   MAX_TOOL_ROUNDS,
   MAX_HISTORY_BYTES,
   SYSTEM_PROMPT,
+  buildAgentSystemPrompt,
   estimateConversationBytes,
   compactHistoryToBudget,
   executeShellCommand,

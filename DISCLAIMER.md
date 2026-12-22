@@ -9,8 +9,13 @@ The app is provided **"as is", without warranty of any kind**. The authors and c
 ## Your accounts and third-party services
 
 - Knitz is an independent project. It is **not affiliated with, endorsed by or sponsored by** any AI service or company it works with. All product names and trademarks belong to their owners.
-- It opens third-party AI services in the app, and you sign in with your own accounts. Each service has its own terms of use. **You are responsible for following them.** Using or automating a service in a way its terms do not allow may lead to limits or a ban on your account.
-- Third-party services change without notice. A change on their side can break features of this app at any time.
+- **Knitz-V1 and Unified Chat disclosure.** **Knitz-V1** is not a proprietary or Knitz-hosted AI model. It is a local conversation interface that sends your messages through hidden background browser sessions on your computer using your own signed-in **Claude, Gemini, and ChatGPT** accounts in order (`Claude → Gemini → ChatGPT`). Third-party models (**DeepSeek**, **Qwen**, and **Grok**) are never included in the Knitz-V1 rotation pool and are only contacted when you explicitly select them as standalone models.
+- **Provider Terms of Service and account ban risk.** Each AI service has its own terms of use, and **you are responsible for following them**. Driving an AI website through background browser automation or switching across multiple accounts to continue past message or rate limits may violate a provider's terms (for example, OpenAI's terms prohibit circumventing rate limits) and may lead to warnings, temporary restrictions, or a permanent ban on your accounts.
+- Third-party services change their page layouts without notice. A change on their side can break background message routing, thinking-mode toggles, or artifact previews at any time. When a security check (CAPTCHA), 2FA challenge, or sign-in prompt appears, Knitz never attempts to bypass it — it opens that live session in a separate helper window for you to complete directly.
+
+## Local artifact storage and previews
+
+- When Unified Chat captures or downloads generated artifacts (such as HTML, SVG, code, markdown, or images), Knitz automatically saves them locally on your computer inside its dedicated `artifacts` data folder (or the custom folder you pick in Settings) and renders visual previews inside an isolated, preload-free sandbox with external network requests blocked. Review generated code or files carefully before opening or running them outside Knitz.
 
 ## Agent features
 

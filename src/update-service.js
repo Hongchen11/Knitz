@@ -3,6 +3,8 @@
 
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const execFileAsync = promisify(execFile);
 const MAX_GIT_OUTPUT_BYTES = 1024 * 1024;
@@ -10,8 +12,144 @@ const GIT_TIMEOUT_MS = 60_000;
 const GITHUB_FETCH_TIMEOUT_MS = 15_000;
 const MAX_RELEASE_NOTES_CHARS = 8_000;
 const DEFAULT_GITHUB_REPO = 'hubforge-labs/Knitz';
+const CURATED_NOTES_REL_PATH = 'docs/WHATS-NEW.md';
+const DEFAULT_MAINTENANCE_SUMMARY = [
+  '### Reliability & Maintenance',
+  '- Behind-the-scenes stability and maintenance improvements to keep Knitz running smoothly.'
+].join('\n');
 
-const SKIP_SECTION_RE = /^\s*(?:install(?:ation)?|setup|checksums?|sha-?256|downloads?|verification)\b/i;
+const SKIP_SECTION_RE = /^\s*(?:install(?:ation)?|setup|checksums?|sha-?256|downloads?|verification|new\s+contributors?|contributors?|full\s+changelog|technical\s+(?:details|notes|changelog)|developer\s+(?:notes|changes)|for\s+developers|internal\s+changes|build\s*(?:&|and)\s*ci|ci\s*(?:&|and)\s*build|chores?|dependencies)\b/i;
+const WHATS_CHANGED_HEADING_RE = /^what'?s\s+changed$/i;
+const TECHNICAL_DETAILS_SUMMARY_RE = /\b(?:technical|developer|commit|checksum|sha-?256|full\s+changelog|pull\s+requests?|git\b|internal)\b/i;
+
+const CONVENTIONAL_PREFIX_RE = /^(feat|feature|fix|bugfix|perf|performance|refactor|ui|ux|docs|doc|chore|ci|test|tests|build|style|types|deps|security|revert)(?:\(([^)]+)\))?!?:\s*(.+)$/i;
+const INTERNAL_COMMIT_TYPES = new Set(['ci', 'chore', 'test', 'tests', 'build', 'style', 'types', 'deps', 'revert', 'docs', 'doc']);
+const INTERNAL_COMMIT_SCOPES = new Set([
+  'ci', 'build', 'deps', 'dependencies', 'types', 'typecheck', 'test', 'tests',
+  'release', 'releases', 'repo', 'workflow', 'workflows', 'site', 'website',
+  'docs', 'doc', 'readme', 'github', 'scripts', 'lint', 'meta'
+]);
+
+const INTERNAL_TEXT_RE = /\b(?:builder-debug\.yml|pull_request_target|artifact\s+filenames?|social\s+preview|og:url|social\s+card\s+metadata|readme\s+anchor|unit\s+tests?|typecheck|tsconfig|package-lock|eslint|github\s+actions?|ci\.yml|release\.yml|CODEOWNERS|SECURITY\.md|CODE_OF_CONDUCT|CONTRIBUTING\.md|skip\s+ci|contributors?\s+list|made\s+(?:their|his|her)\s+first\s+contribution|auto-create-failing-test-issues|dependabot)\b/i;
+const BUMP_ONLY_RE = /^\s*(?:bump(?:ed)?\s+(?:app\s+)?version(?:\s+to)?\s+v?\d+\.\d+\.\d+[^\n]*|release\s+v?\d+\.\d+\.\d+\s*|v?\d+\.\d+\.\d+\s*)$/i;
+const MERGE_COMMIT_RE = /^\s*merge\s+(?:pull\s+request|branch|remote-tracking\s+branch)\b/i;
+const GITHUB_AUTO_ITEM_RE = /\bby\s+@[A-Za-z0-9_.-]+(?:\[bot\])?\s+in\s+(?:https?:\/\/github\.com\/|#\d+)|\bhttps?:\/\/github\.com\/[^/\s]+\/[^/\s]+\/(?:pull|commit)\//i;
+
+/** @type {Record<string, string>} */
+const SCOPE_LABELS = {
+  project: 'Projects',
+  projects: 'Projects',
+  handoff: 'Continue Your Work',
+  handover: 'Continue Your Work',
+  context: 'Continue Your Work',
+  update: 'App Updates',
+  updates: 'App Updates',
+  updater: 'App Updates',
+  agent: 'Agent Mode',
+  'code-assist': 'Code Assist',
+  codeassist: 'Code Assist',
+  account: 'Accounts',
+  accounts: 'Accounts',
+  auth: 'Sign-In',
+  oauth: 'Sign-In',
+  sso: 'Sign-In',
+  login: 'Sign-In',
+  ui: 'Interface',
+  ux: 'Interface',
+  topbar: 'Top Bar',
+  sidebar: 'Sidebar',
+  settings: 'Settings',
+  preferences: 'Settings',
+  provider: 'AI Services',
+  providers: 'AI Services',
+  claude: 'Claude',
+  chatgpt: 'ChatGPT',
+  gemini: 'Gemini',
+  deepseek: 'DeepSeek',
+  qwen: 'Qwen',
+  grok: 'Grok',
+  security: 'Security & Privacy',
+  perf: 'Performance',
+  performance: 'Performance',
+  network: 'Connection',
+  connectivity: 'Connection',
+  browser: 'Browser Sign-In',
+  shortcuts: 'Keyboard Shortcuts',
+  tray: 'System Tray',
+  window: 'App Window'
+};
+
+/** @type {Array<[RegExp, string | ((...args: any[]) => string)]>} */
+const TECHNICAL_TERM_REPLACEMENTS = [
+  [/\brestore\s+SSE\s+capture\s+via\s+postMessage\b/gi, 'fixed saving live AI responses reliably'],
+  [/\bSSE\s+capture\s+via\s+postMessage\b/gi, 'reliable saving of live AI responses'],
+  [/\bSSE\s+capture\b/gi, 'saving live AI responses'],
+  [/\bvia\s+postMessage\b/gi, 'between the app and AI chat'],
+  [/\bpostMessage\b/gi, 'in-app messaging'],
+  [/\bSSE\b/g, 'live AI responses'],
+  [/\bWebContentsView\b/gi, 'AI chat view'],
+  [/\bwebview\b/gi, 'AI chat view'],
+  [/\bpreload(?:\s+script)?\b/gi, 'AI page integration'],
+  [/\bIPC(?:\s+channels?)?\b/g, 'internal app communication'],
+  [/\bOAuth(?:\s+popup)?\b/gi, 'browser sign-in'],
+  [/\bDOM\s+selectors?\b/gi, 'AI website layout detection'],
+  [/\bselectors?\b/gi, 'AI website layout detection'],
+  [/\bcooldown\s+clear\b/gi, 'resetting an account wait timer'],
+  [/\bcooldown\b/gi, 'account wait timer'],
+  [/\bguard\s+null\s+([a-z0-9 _-]+?)(?=\s+(?:during|when|on|in|after|before)\b|$)/gi, 'prevent an error with missing $1'],
+  [/\bnull\s+(?:check|guard|pointer|reference)\b/gi, 'missing data error'],
+  [/\bunmount\b/gi, 'cleanly close'],
+  [/\btopbar\b/gi, 'top bar'],
+  [/\bin-app\s+update\s+prompt\s+with\s+release\s+notes\b/gi, 'an in-app update window that shows what is new before updating'],
+  [/\bupdate\s+prompt\b/gi, 'update window'],
+  [/\brelease\s+notes\s+prompt\b/gi, 'update summary window'],
+  [/\brelease\s+notes\b/gi, 'update summary'],
+  [/\bchangelog\b/gi, 'update summary'],
+  [/\bmodal\b/gi, 'window'],
+  [/\bhandover\b/gi, 'work handoff'],
+  [/\bstartup\s+race\b/gi, 'startup timing issue'],
+  [/\brace\s+condition\b/gi, 'timing issue'],
+  [/\bfast-forward(?:s|ing|ed)?\b/gi, 'update'],
+  [/\bworktree\b/gi, 'app folder'],
+  [/\bSemVer\b/gi, 'version numbers'],
+  [/\bPowerShell\s+UTF-8\s+output\b/gi, 'text display for international characters in Windows commands'],
+  [/\bUTF-8\s+output\b/gi, 'text display for international characters'],
+  [/\s*\(\d+\/\d+\s+row\)/gi, ''],
+  [/\bUI\b/g, 'interface'],
+  [/\bUX\b/g, 'experience']
+];
+
+/** @type {Array<[RegExp, string]>} */
+const IMPERATIVE_VERB_MAP = [
+  [/^add\s+/i, 'Added '],
+  [/^fix\s+/i, 'Fixed '],
+  [/^prevent\s+/i, 'Prevented '],
+  [/^restore\s+/i, 'Restored '],
+  [/^keep\s+/i, 'Kept '],
+  [/^simplify\s+/i, 'Simplified '],
+  [/^improve\s+/i, 'Improved '],
+  [/^speed\s+up\s+/i, 'Sped up '],
+  [/^center\s+/i, 'Centered '],
+  [/^remove\s+/i, 'Removed '],
+  [/^update\s+/i, 'Updated '],
+  [/^allow\s+/i, 'Allowed '],
+  [/^support\s+/i, 'Added support for '],
+  [/^show\s+/i, 'Now shows '],
+  [/^hide\s+/i, 'Now hides '],
+  [/^enable\s+/i, 'Enabled '],
+  [/^disable\s+/i, 'Disabled '],
+  [/^scope\s+/i, 'Scoped '],
+  [/^use\s+/i, 'Now uses '],
+  [/^cleanly\s+close\s+/i, 'Cleanly closes '],
+  [/^rename\s+/i, 'Renamed '],
+  [/^replace\s+/i, 'Replaced '],
+  [/^move\s+/i, 'Moved '],
+  [/^make\s+/i, 'Made '],
+  [/^ensure\s+/i, 'Ensured '],
+  [/^preserve\s+/i, 'Preserved '],
+  [/^handle\s+/i, 'Improved handling for '],
+  [/^guard\s+/i, 'Prevented issues with ']
+];
 
 /**
  * @param {string} raw
@@ -102,12 +240,28 @@ function decodeHtmlEntities(text) {
 }
 
 /**
+ * Strip technical `<details>` blocks (e.g., collapsible developer/commit/checksum sections).
+ * @param {string} text
+ * @returns {string}
+ */
+function stripTechnicalDetailsBlocks(text) {
+  return String(text || '').replace(/<details\b[^>]*>([\s\S]*?)<\/details>/gi, (whole, inner) => {
+    const summaryMatch = /<summary\b[^>]*>([\s\S]*?)<\/summary>/i.exec(inner);
+    const summaryText = summaryMatch ? summaryMatch[1].replace(/<[^>]+>/g, '').trim() : '';
+    if (!summaryText || TECHNICAL_DETAILS_SUMMARY_RE.test(summaryText)) {
+      return '';
+    }
+    return whole;
+  });
+}
+
+/**
  * Convert HTML release notes (e.g. from electron-updater's GitHub Atom feed) into clean Markdown.
  * @param {string} html
  * @returns {string}
  */
 function htmlToMarkdown(html) {
-  let s = String(html || '');
+  let s = stripTechnicalDetailsBlocks(String(html || ''));
   s = s.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
   s = s.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_, lvl, inner) => {
     const hashes = '#'.repeat(Math.min(4, Math.max(2, Number(lvl) || 3)));
@@ -135,16 +289,271 @@ function htmlToMarkdown(html) {
 }
 
 /**
- * Strip download/checksum boilerplate sections and normalize whitespace for display.
+ * Strip GitHub PR attributions, issue/PR numbers, commit hashes, CI flags, and version-bump tails.
+ * @param {string} text
+ * @returns {string}
+ */
+function stripGithubMetadata(text) {
+  let s = String(text || '').trim();
+  // Convert markdown links to their readable text, dropping pure PR/commit URL links
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/github\.com\/[^)]+)\)/gi, (_, label) => {
+    if (/^(?:#\d+|[0-9a-f]{7,40}|https?:\/\/)/i.test(label.trim())) return '';
+    return label;
+  });
+  // Remove "by @user in https://github.com/..." or "by @user in #123"
+  s = s.replace(/\s+by\s+@[A-Za-z0-9_.-]+(?:\[bot\])?(?:\s+in\s+(?:https?:\/\/\S+|#\d+))?/gi, '');
+  // Remove standalone "in https://github.com/owner/repo/pull/123" or ".../commit/abc1234"
+  s = s.replace(/\s+in\s+https?:\/\/github\.com\/[^/\s]+\/[^/\s]+\/(?:pull|issues|commit)\/\S+/gi, '');
+  // Remove bare GitHub PR/commit/compare URLs
+  s = s.replace(/\s*https?:\/\/github\.com\/[^/\s]+\/[^/\s]+\/(?:pull|issues|commit|compare)\/\S+/gi, '');
+  // Remove CI tags like [skip ci]
+  s = s.replace(/\s*\[(?:skip\s+ci|ci\s+skip|skip\s+actions?)\]/gi, '');
+  // Remove PR / issue number parentheticals like (#101), (#101, #102), [#101]
+  s = s.replace(/\s*[([]\s*#\d+(?:\s*,\s*#\d+)*\s*[)\]]/g, '');
+  // Remove commit hash parentheticals like (7ebee36) or ([7ebee36])
+  s = s.replace(/\s*\(\s*\[?[0-9a-f]{7,12}\]?\s*\)/gi, '');
+  // Remove trailing version bump phrases like ", and bump to 1.3.2" or "and bump version to v1.3.2"
+  s = s.replace(/(?:,\s*and|\s+and|,)\s+bump(?:ed)?(?:\s+version)?\s+to\s+v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\b/gi, '');
+  // Clean stray trailing punctuation left over from removals
+  s = s.replace(/\s{2,}/g, ' ').replace(/\s+([,.;:!?])/g, '$1').replace(/,\s*$/, '').trim();
+  return s;
+}
+
+/**
+ * Determine if a commit/PR subject line is purely internal/developer maintenance.
+ * @param {string} rawLine
+ * @returns {boolean}
+ */
+function isInternalChangeLine(rawLine) {
+  const cleaned = stripGithubMetadata(rawLine);
+  if (!cleaned) return true;
+  if (BUMP_ONLY_RE.test(cleaned) || MERGE_COMMIT_RE.test(cleaned)) return true;
+  if (INTERNAL_TEXT_RE.test(cleaned)) return true;
+
+  const m = CONVENTIONAL_PREFIX_RE.exec(cleaned);
+  if (m) {
+    const type = m[1].toLowerCase();
+    const scope = (m[2] || '').trim().toLowerCase();
+    const body = m[3].trim();
+    if (!body || BUMP_ONLY_RE.test(body)) return true;
+    if (scope && INTERNAL_COMMIT_SCOPES.has(scope)) return true;
+    if (INTERNAL_COMMIT_TYPES.has(type)) {
+      // Allow genuinely user-visible app renames or explicit user-facing announcements
+      if (type === 'chore' && /\brename\s+the\s+app\b/i.test(body)) return false;
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Translate technical commit shorthand into clear, plain-language prose.
+ * @param {string} text
+ * @returns {string}
+ */
+function humanizeTechnicalText(text) {
+  let s = String(text || '').trim();
+  for (const [pattern, replacement] of TECHNICAL_TERM_REPLACEMENTS) {
+    s = typeof replacement === 'function' ? s.replace(pattern, replacement) : s.replace(pattern, replacement);
+  }
+  s = s.replace(/\s{2,}/g, ' ').replace(/\s+([,.;:!?])/g, '$1').trim();
+
+  // Fix awkward double-verb joins like "fixed ... , keep ..." -> "fixed ... and kept ..."
+  s = s.replace(/,\s+keep\s+/i, ' and kept ');
+  s = s.replace(/,\s+fix\s+/i, ', fixed ');
+  s = s.replace(/\band\s+scope\s+/i, 'and scoped ');
+
+  // Convert leading imperative verb to natural past/present wording
+  for (const [verbRe, natural] of IMPERATIVE_VERB_MAP) {
+    if (verbRe.test(s)) {
+      s = s.replace(verbRe, natural);
+      break;
+    }
+  }
+
+  // Capitalize first letter (without mangling brand names or already-cased words)
+  if (/^[a-z]/.test(s)) {
+    s = s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  if (s && !/[.!?…]$/.test(s)) {
+    s += '.';
+  }
+  return s;
+}
+
+/**
+ * Convert a single raw commit subject or GitHub PR bullet into a categorized, user-friendly bullet.
+ * Returns `null` when the change is purely internal/developer-only.
+ * @param {string} rawLine
+ * @param {'new' | 'improvement' | 'fix'} [defaultCategory]
+ * @returns {{ category: 'new' | 'improvement' | 'fix', text: string } | null}
+ */
+function transformCommitLineForUser(rawLine, defaultCategory = 'improvement') {
+  if (isInternalChangeLine(rawLine)) return null;
+  const cleaned = stripGithubMetadata(rawLine);
+  if (!cleaned) return null;
+
+  let category = defaultCategory;
+  let scopeLabel = '';
+  let body = cleaned;
+
+  const m = CONVENTIONAL_PREFIX_RE.exec(cleaned);
+  if (m) {
+    const kind = m[1].toLowerCase();
+    const rawScope = (m[2] || '').trim().toLowerCase();
+    body = m[3].trim();
+    if (kind === 'feat' || kind === 'feature') category = 'new';
+    else if (kind === 'fix' || kind === 'bugfix' || kind === 'security') category = 'fix';
+    else category = 'improvement';
+
+    if (rawScope && SCOPE_LABELS[rawScope]) {
+      scopeLabel = SCOPE_LABELS[rawScope];
+    }
+  }
+
+  const humanized = humanizeTechnicalText(body);
+  if (!humanized) return null;
+
+  const alreadyStartsWithScope = scopeLabel
+    && new RegExp(`^\\*?\\*?${scopeLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(humanized);
+  const text = scopeLabel && !alreadyStartsWithScope
+    ? `**${scopeLabel}:** ${humanized}`
+    : humanized;
+
+  return { category, text };
+}
+
+/**
+ * Map a section heading to a user-friendly category or heading title.
+ * @param {string} headingTitle
+ * @returns {{ category: 'new' | 'improvement' | 'fix' | null, cleanTitle: string }}
+ */
+function normalizeSectionHeading(headingTitle) {
+  const title = String(headingTitle || '').trim();
+  if (/^(?:what'?s\s+new|new\s+features?|features?|highlights?)$/i.test(title)) {
+    return { category: 'new', cleanTitle: "What's New" };
+  }
+  if (/^(?:fixes?\s*(?:&|and)\s*patches?|bug\s*fixes?|fixes?|patches?|security(?:\s+fixes?)?)$/i.test(title)) {
+    return { category: 'fix', cleanTitle: 'Bug Fixes' };
+  }
+  if (/^(?:improvements?(?:\s*(?:&|and)\s*other\s+changes?)?|enhancements?|other\s+changes?|changes?)$/i.test(title)) {
+    return { category: 'improvement', cleanTitle: 'Improvements' };
+  }
+  return { category: null, cleanTitle: title };
+}
+
+/**
+ * Detect whether a markdown body looks primarily like GitHub auto-generated PR / commit notes.
+ * @param {string[]} lines
+ * @returns {boolean}
+ */
+function looksLikeGithubAutoNotes(lines) {
+  let bulletCount = 0;
+  let commitOrGhCount = 0;
+  let hasWhatsChanged = false;
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (/^#{1,6}\s+what'?s\s+changed$/i.test(trimmed)) {
+      hasWhatsChanged = true;
+      continue;
+    }
+    const bullet = /^[-*•]\s+(.+)$/.exec(trimmed);
+    if (!bullet) continue;
+    bulletCount += 1;
+    const item = bullet[1].trim();
+    if (CONVENTIONAL_PREFIX_RE.test(item) || GITHUB_AUTO_ITEM_RE.test(item) || INTERNAL_TEXT_RE.test(item)) {
+      commitOrGhCount += 1;
+    }
+  }
+  if (bulletCount === 0) return false;
+  return commitOrGhCount > 0 && (hasWhatsChanged || commitOrGhCount >= Math.ceil(bulletCount * 0.4));
+}
+
+/**
+ * Extract an explicit `<!-- user-notes:start --> ... <!-- user-notes:end -->` block if present.
+ * @param {string} text
+ * @returns {string | null}
+ */
+function extractExplicitUserNotes(text) {
+  const m = /<!--\s*user-notes[:-]start\s*-->([\s\S]*?)<!--\s*user-notes[:-]end\s*-->/i.exec(String(text || ''));
+  return m ? m[1].trim() : null;
+}
+
+/**
+ * Render categorized user-friendly bullets into clean Markdown sections.
+ * @param {{ newItems: string[], improvements: string[], fixes: string[] }} buckets
+ * @param {{ hadFilteredInternal?: boolean, extraNote?: string }} [opts]
+ * @returns {string}
+ */
+function renderUserFriendlySections({ newItems, improvements, fixes }, { hadFilteredInternal = false, extraNote = '' } = {}) {
+  const dedupe = (arr) => {
+    const seen = new Set();
+    /** @type {string[]} */
+    const out = [];
+    for (const item of arr) {
+      const key = item.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(item);
+    }
+    return out;
+  };
+
+  const uniqueNew = dedupe(newItems);
+  const uniqueImprovements = dedupe(improvements);
+  const uniqueFixes = dedupe(fixes);
+
+  const sections = [];
+  if (uniqueNew.length) {
+    sections.push(`### What's New\n${uniqueNew.map((s) => `- ${s}`).join('\n')}`);
+  }
+  if (uniqueImprovements.length) {
+    sections.push(`### Improvements\n${uniqueImprovements.map((s) => `- ${s}`).join('\n')}`);
+  }
+  if (uniqueFixes.length) {
+    sections.push(`### Bug Fixes\n${uniqueFixes.map((s) => `- ${s}`).join('\n')}`);
+  }
+  if (sections.length === 0 && hadFilteredInternal) {
+    sections.push(DEFAULT_MAINTENANCE_SUMMARY);
+  }
+  if (extraNote) {
+    sections.push(extraNote);
+  }
+  return sections.join('\n\n').trim();
+}
+
+/**
+ * Strip download/checksum/GitHub boilerplate sections and transform raw PR/commit notes
+ * into clear, non-technical, user-first Markdown.
  * @param {string} markdown
  * @returns {string}
  */
 function cleanReleaseMarkdown(markdown) {
-  const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n');
-  const out = [];
+  const explicitBlock = extractExplicitUserNotes(markdown);
+  const sourceText = stripTechnicalDetailsBlocks(explicitBlock !== null ? explicitBlock : String(markdown || ''))
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/\r\n?/g, '\n');
+
+  const rawLines = sourceText.split('\n');
+
+  // If the author wrote a human summary above an auto-generated "## What's Changed" dump,
+  // prefer the author's curated summary and drop the raw GitHub PR dump.
+  const whatsChangedIdx = rawLines.findIndex((l) => /^#{1,6}\s+what'?s\s+changed$/i.test(l.trim()));
+  let effectiveLines = rawLines;
+  if (whatsChangedIdx > 0) {
+    const before = rawLines.slice(0, whatsChangedIdx).filter((l) => l.trim() && !/^---+$/.test(l.trim()));
+    const after = rawLines.slice(whatsChangedIdx);
+    if (before.length > 0 && looksLikeGithubAutoNotes(after)) {
+      effectiveLines = rawLines.slice(0, whatsChangedIdx);
+    }
+  }
+
+  // First pass: strip skipped sections and boilerplate lines
+  /** @type {string[]} */
+  const filteredLines = [];
   let skippingLevel = 0;
 
-  for (const rawLine of lines) {
+  for (const rawLine of effectiveLines) {
     const trimmed = rawLine.trim();
     const heading = /^(#{1,6})\s+(.+)$/.exec(trimmed);
     if (heading) {
@@ -158,12 +567,99 @@ function cleanReleaseMarkdown(markdown) {
         skippingLevel = level;
         continue;
       }
-      out.push(`${heading[1]} ${title}`);
+      if (WHATS_CHANGED_HEADING_RE.test(title)) {
+        continue;
+      }
+      filteredLines.push(`${heading[1]} ${title}`);
       continue;
     }
     if (skippingLevel > 0) continue;
     if (/^\*\*full changelog\*\*/i.test(trimmed) || /^full changelog:/i.test(trimmed)) continue;
-    out.push(rawLine.replace(/[ \t]+$/g, ''));
+    filteredLines.push(rawLine.replace(/[ \t]+$/g, ''));
+  }
+
+  // If this looks like GitHub auto-generated commit/PR notes, transform into user-first sections
+  if (looksLikeGithubAutoNotes(filteredLines)) {
+    /** @type {string[]} */
+    const newItems = [];
+    /** @type {string[]} */
+    const improvements = [];
+    /** @type {string[]} */
+    const fixes = [];
+    /** @type {string[]} */
+    const introParagraphs = [];
+    let currentCategory = /** @type {'new' | 'improvement' | 'fix'} */ ('improvement');
+    let sawHeadingOrBullet = false;
+    let hadFilteredInternal = false;
+
+    for (const rawLine of filteredLines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) continue;
+      const heading = /^(#{1,6})\s+(.+)$/.exec(trimmed);
+      if (heading) {
+        sawHeadingOrBullet = true;
+        const { category } = normalizeSectionHeading(heading[2]);
+        if (category) currentCategory = category;
+        continue;
+      }
+      const bullet = /^[-*•]\s+(.+)$/.exec(trimmed);
+      if (bullet) {
+        sawHeadingOrBullet = true;
+        const transformed = transformCommitLineForUser(bullet[1], currentCategory);
+        if (!transformed) {
+          hadFilteredInternal = true;
+          continue;
+        }
+        if (transformed.category === 'new') newItems.push(transformed.text);
+        else if (transformed.category === 'fix') fixes.push(transformed.text);
+        else improvements.push(transformed.text);
+        continue;
+      }
+      if (!sawHeadingOrBullet && !INTERNAL_TEXT_RE.test(trimmed)) {
+        const cleanIntro = stripGithubMetadata(trimmed);
+        if (cleanIntro) introParagraphs.push(cleanIntro);
+      }
+    }
+
+    const body = renderUserFriendlySections({ newItems, improvements, fixes }, { hadFilteredInternal });
+    let combined = [introParagraphs.join('\n\n'), body].filter(Boolean).join('\n\n').trim();
+    if (combined.length > MAX_RELEASE_NOTES_CHARS) {
+      combined = `${combined.slice(0, MAX_RELEASE_NOTES_CHARS - 1).trimEnd()}…`;
+    }
+    return combined;
+  }
+
+  // Otherwise, preserve human-written release notes while gently cleaning GitHub metadata
+  const out = [];
+  for (const rawLine of filteredLines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      out.push('');
+      continue;
+    }
+    const heading = /^(#{1,6})\s+(.+)$/.exec(trimmed);
+    if (heading) {
+      const { cleanTitle } = normalizeSectionHeading(heading[2]);
+      out.push(`${heading[1]} ${cleanTitle}`);
+      continue;
+    }
+    const bullet = /^(\s*)([-*•])\s+(.+)$/.exec(rawLine);
+    if (bullet) {
+      const indent = bullet[1];
+      const itemText = bullet[3];
+      if (CONVENTIONAL_PREFIX_RE.test(itemText) || GITHUB_AUTO_ITEM_RE.test(itemText)) {
+        const transformed = transformCommitLineForUser(itemText, 'improvement');
+        if (transformed) out.push(`${indent}- ${transformed.text}`);
+        continue;
+      }
+      const cleanedItem = stripGithubMetadata(itemText);
+      if (cleanedItem && !INTERNAL_TEXT_RE.test(cleanedItem)) {
+        out.push(`${indent}- ${cleanedItem}`);
+      }
+      continue;
+    }
+    const cleanedLine = stripGithubMetadata(rawLine);
+    if (cleanedLine) out.push(cleanedLine);
   }
 
   let cleaned = out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
@@ -174,7 +670,28 @@ function cleanReleaseMarkdown(markdown) {
 }
 
 /**
- * Normalize `electron-updater` or GitHub REST release notes into safe, readable Markdown.
+ * Clean a release title so raw commit messages or redundant version numbers never appear in the modal.
+ * @param {unknown} rawName
+ * @param {string} [version]
+ * @returns {string}
+ */
+function sanitizeReleaseName(rawName, version = '') {
+  const raw = typeof rawName === 'string' ? rawName.trim() : '';
+  if (!raw) return '';
+  if (CONVENTIONAL_PREFIX_RE.test(raw) || INTERNAL_TEXT_RE.test(raw)) return '';
+  if (/\bcommits?\s+on\s+\S+/i.test(raw)) return '';
+
+  let cleaned = stripGithubMetadata(raw);
+  // Strip redundant leading version prefix like "v1.3.1 — " or "Knitz v1.3.1 - "
+  cleaned = cleaned.replace(/^(?:knitz\s+)?v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\s*[\u2014\u2013\-:]\s*|\s*$)/i, '').trim();
+  if (!cleaned) return '';
+  if (version && cleaned.replace(/^v/i, '') === String(version).replace(/^v/i, '')) return '';
+  if (/^v?\d+\.\d+\.\d+$/i.test(cleaned)) return '';
+  return cleaned;
+}
+
+/**
+ * Normalize `electron-updater` or GitHub REST release notes into safe, user-friendly Markdown.
  * @param {unknown} rawNotes
  * @returns {string}
  */
@@ -208,9 +725,66 @@ function normalizeReleaseNotes(rawNotes) {
       : combined;
   }
   if (typeof rawNotes !== 'string') return '';
-  const looksLikeHtml = /<(?:h[1-6]|ul|ol|li|p|div|br|strong|b|code|tt|a|blockquote|table|section|hr)\b/i.test(rawNotes);
+  const looksLikeHtml = /<(?:h[1-6]|ul|ol|li|p|div|br|strong|b|code|tt|a|blockquote|table|section|hr|details)\b/i.test(rawNotes);
   const markdown = looksLikeHtml ? htmlToMarkdown(rawNotes) : rawNotes;
   return cleanReleaseMarkdown(markdown);
+}
+
+/**
+ * Extract curated plain-English release notes from a `WHATS-NEW.md` document for versions
+ * strictly newer than `fromVersion` (and up to `toVersion`, if provided).
+ * @param {string} markdown
+ * @param {{ fromVersion?: string, toVersion?: string, includeUnreleased?: boolean }} [opts]
+ * @returns {string}
+ */
+function extractCuratedReleaseNotes(markdown, { fromVersion = '', toVersion = '', includeUnreleased = false } = {}) {
+  const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n');
+  /** @type {Array<{ version: string, isUnreleased: boolean, body: string[] }>} */
+  const entries = [];
+  /** @type {{ version: string, isUnreleased: boolean, body: string[] } | null} */
+  let current = null;
+
+  for (const line of lines) {
+    const h2 = /^##\s+(.+)$/.exec(line.trim());
+    if (h2) {
+      const title = h2[1].trim();
+      const verMatch = /^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b/i.exec(title);
+      if (verMatch) {
+        current = { version: verMatch[1], isUnreleased: false, body: [] };
+        entries.push(current);
+      } else if (/^unreleased\b/i.test(title)) {
+        current = { version: '', isUnreleased: true, body: [] };
+        entries.push(current);
+      } else {
+        current = null;
+      }
+      continue;
+    }
+    if (current) {
+      current.body.push(line);
+    }
+  }
+
+  /** @type {Array<{ ver: string, note: string }>} */
+  const matched = [];
+  for (const entry of entries) {
+    const bodyMd = cleanReleaseMarkdown(entry.body.join('\n'));
+    if (!bodyMd) continue;
+    if (entry.isUnreleased) {
+      if (includeUnreleased) matched.push({ ver: '', note: bodyMd });
+      continue;
+    }
+    if (fromVersion && !isNewerVersion(entry.version, fromVersion)) continue;
+    if (toVersion && isNewerVersion(entry.version, toVersion)) continue;
+    matched.push({ ver: entry.version, note: bodyMd });
+  }
+
+  if (matched.length === 0) return '';
+  if (matched.length === 1) return matched[0].note;
+  return matched
+    .map(({ ver, note }) => (ver ? `## v${ver}\n${note}` : note))
+    .join('\n\n')
+    .trim();
 }
 
 /**
@@ -285,16 +859,16 @@ async function fetchLatestGithubRelease({
       signal: controller.signal
     });
     if (!res.ok) {
-      return { ok: false, error: `GitHub Releases returned HTTP ${res.status}.` };
+      return { ok: false, error: `Update service returned HTTP ${res.status}.` };
     }
     const data = /** @type {Record<string, any>} */ (await res.json());
     if (!data || typeof data !== 'object' || data.draft || data.prerelease) {
-      return { ok: false, error: 'No stable release metadata found.' };
+      return { ok: false, error: 'No stable update metadata found.' };
     }
     const rawTag = String(data.tag_name || '').trim();
     const parsed = parseSemver(rawTag);
     if (!parsed) {
-      return { ok: false, error: `Latest release tag "${rawTag}" is not valid SemVer.` };
+      return { ok: false, error: `Latest version tag "${rawTag}" is not a valid version number.` };
     }
     const version = rawTag.replace(/^v/i, '');
     const fallbackUrl = `https://github.com/${repo}/releases/latest`;
@@ -306,7 +880,7 @@ async function fetchLatestGithubRelease({
       ok: true,
       available: isNewerVersion(version, currentVersion),
       version,
-      releaseName: typeof data.name === 'string' ? data.name.trim() : '',
+      releaseName: sanitizeReleaseName(data.name, version),
       releaseDate: typeof data.published_at === 'string' ? data.published_at : '',
       releaseNotes: normalizeReleaseNotes(data.body || ''),
       downloadUrl,
@@ -314,13 +888,15 @@ async function fetchLatestGithubRelease({
     };
   } catch (err) {
     const msg = err && typeof err === 'object' && 'message' in err ? String(err.message) : String(err);
-    return { ok: false, error: `Could not reach GitHub Releases: ${msg}` };
+    return { ok: false, error: `Could not reach the update service: ${msg}` };
   } finally {
     clearTimeout(timer);
   }
 }
 
 /**
+ * Convert raw incoming commit subjects into user-first, plain-language update notes.
+ * Purely internal/CI/build/chore commits are filtered out instead of shown to everyday users.
  * @param {string} subjectsText
  * @param {number} totalCommits
  * @returns {string}
@@ -333,34 +909,28 @@ function formatCommitSubjectsAsNotes(subjectsText, totalCommits) {
   if (lines.length === 0) return '';
 
   /** @type {string[]} */
-  const features = [];
+  const newItems = [];
+  /** @type {string[]} */
+  const improvements = [];
   /** @type {string[]} */
   const fixes = [];
-  /** @type {string[]} */
-  const other = [];
+  let hadFilteredInternal = false;
 
   for (const subject of lines) {
-    const m = /^(feat|fix|perf|refactor|ui|docs|chore|test|security)(?:\([^)]+\))?!?:\s*(.+)$/i.exec(subject);
-    if (!m) {
-      other.push(subject);
+    const transformed = transformCommitLineForUser(subject, 'improvement');
+    if (!transformed) {
+      hadFilteredInternal = true;
       continue;
     }
-    const kind = m[1].toLowerCase();
-    const rest = m[2].trim();
-    if (kind === 'feat') features.push(rest);
-    else if (kind === 'fix' || kind === 'security') fixes.push(rest);
-    else if (kind === 'perf' || kind === 'refactor' || kind === 'ui' || kind === 'docs') other.push(rest);
-    else other.push(subject);
+    if (transformed.category === 'new') newItems.push(transformed.text);
+    else if (transformed.category === 'fix') fixes.push(transformed.text);
+    else improvements.push(transformed.text);
   }
 
-  const sections = [];
-  if (features.length) sections.push(`### New Features\n${features.map((s) => `- ${s}`).join('\n')}`);
-  if (fixes.length) sections.push(`### Fixes & Patches\n${fixes.map((s) => `- ${s}`).join('\n')}`);
-  if (other.length) sections.push(`### Improvements & Other Changes\n${other.map((s) => `- ${s}`).join('\n')}`);
-  if (totalCommits > lines.length) {
-    sections.push(`_Plus ${totalCommits - lines.length} earlier commit${totalCommits - lines.length === 1 ? '' : 's'}._`);
-  }
-  return sections.join('\n\n');
+  const extraNote = totalCommits > lines.length && (newItems.length + improvements.length + fixes.length) > 0
+    ? '_Plus additional behind-the-scenes improvements and fixes._'
+    : '';
+  return renderUserFriendlySections({ newItems, improvements, fixes }, { hadFilteredInternal, extraNote });
 }
 
 /**
@@ -376,6 +946,33 @@ async function runGit(repoPath, args) {
     windowsHide: true
   });
   return String(result.stdout || '').trim();
+}
+
+/**
+ * @param {string} repoPath
+ * @param {string} revPath
+ * @returns {Promise<string>}
+ */
+async function readGitFileOptional(repoPath, revPath) {
+  try {
+    return await runGit(repoPath, ['show', revPath]);
+  } catch (_) {
+    return '';
+  }
+}
+
+/**
+ * @param {string} repoPath
+ * @returns {string}
+ */
+function readLocalPackageVersion(repoPath) {
+  try {
+    const raw = fs.readFileSync(path.join(repoPath, 'package.json'), 'utf8');
+    const pkg = JSON.parse(raw);
+    return typeof pkg.version === 'string' && parseSemver(pkg.version) ? pkg.version.trim() : '';
+  } catch (_) {
+    return '';
+  }
 }
 
 /**
@@ -413,22 +1010,63 @@ async function checkSourceUpdate(appPath, { includeDetails = false } = {}) {
     }
     let releaseNotes = '';
     let targetCommit = '';
+    let targetVersion = '';
     if (available) {
-      const subjects = await runGit(tracking.repoPath, ['log', '--no-merges', '--format=%s', '-n', '25', 'HEAD..FETCH_HEAD']);
       targetCommit = (await runGit(tracking.repoPath, ['rev-parse', 'FETCH_HEAD'])).slice(0, 12);
-      releaseNotes = formatCommitSubjectsAsNotes(subjects, remoteOnly);
+
+      // Check whether the incoming update bumps package.json to a newer version
+      const localVersion = readLocalPackageVersion(tracking.repoPath);
+      const remotePkgRaw = await readGitFileOptional(tracking.repoPath, 'FETCH_HEAD:package.json');
+      if (remotePkgRaw) {
+        try {
+          const remotePkg = JSON.parse(remotePkgRaw);
+          if (typeof remotePkg.version === 'string' && parseSemver(remotePkg.version)) {
+            const candidate = remotePkg.version.trim();
+            if (!localVersion || isNewerVersion(candidate, localVersion)) {
+              targetVersion = candidate;
+            }
+          }
+        } catch (_) { /* ignore malformed remote package.json */ }
+      }
+
+      // Prefer curated user-facing release notes from docs/WHATS-NEW.md when updated
+      const remoteWhatsNew = await readGitFileOptional(tracking.repoPath, `FETCH_HEAD:${CURATED_NOTES_REL_PATH}`);
+      if (remoteWhatsNew) {
+        if (targetVersion && localVersion && isNewerVersion(targetVersion, localVersion)) {
+          releaseNotes = extractCuratedReleaseNotes(remoteWhatsNew, {
+            fromVersion: localVersion,
+            toVersion: targetVersion,
+            includeUnreleased: false
+          });
+        } else {
+          const localWhatsNew = await readGitFileOptional(tracking.repoPath, `HEAD:${CURATED_NOTES_REL_PATH}`);
+          if (remoteWhatsNew !== localWhatsNew) {
+            releaseNotes = extractCuratedReleaseNotes(remoteWhatsNew, {
+              fromVersion: localVersion,
+              includeUnreleased: true
+            });
+          }
+        }
+      }
+
+      // Fall back to user-friendly summary of incoming changes
+      if (!releaseNotes) {
+        const subjects = await runGit(tracking.repoPath, ['log', '--no-merges', '--format=%s', '-n', '25', 'HEAD..FETCH_HEAD']);
+        releaseNotes = formatCommitSubjectsAsNotes(subjects, remoteOnly);
+      }
     }
     return {
       ok: true,
       available,
       commitCount: available ? remoteOnly : 0,
       targetCommit,
+      targetVersion,
       releaseNotes
     };
   } catch (err) {
     const e = /** @type {{ stderr?: string, message?: string }} */ (err || {});
     const detail = String(e.stderr || e.message || 'Unknown Git error').trim();
-    return { ok: false, error: `Could not check the source checkout: ${detail}` };
+    return { ok: false, error: `Could not check for updates: ${detail}` };
   }
 }
 
@@ -458,7 +1096,7 @@ async function updateSourceCheckout(appPath) {
   } catch (err) {
     const e = /** @type {{ stderr?: string, message?: string }} */ (err || {});
     const detail = String(e.stderr || e.message || 'Unknown Git error').trim();
-    return { ok: false, error: `Could not update the source checkout: ${detail}` };
+    return { ok: false, error: `Could not install the update: ${detail}` };
   }
 }
 
@@ -468,8 +1106,12 @@ module.exports = {
   isNewerVersion,
   decodeHtmlEntities,
   htmlToMarkdown,
+  stripGithubMetadata,
+  humanizeTechnicalText,
+  sanitizeReleaseName,
   cleanReleaseMarkdown,
   normalizeReleaseNotes,
+  extractCuratedReleaseNotes,
   pickReleaseAssetUrl,
   fetchLatestGithubRelease,
   formatCommitSubjectsAsNotes,

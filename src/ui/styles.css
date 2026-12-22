@@ -37,8 +37,8 @@
   --status-cooldown-text: #f87171;
   --status-cooldown-dot: #ef4444;
 
-  --font-sans: 'Segoe UI', 'SansFallback', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --font-mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, 'Noto Sans', 'Ubuntu', 'Cantarell', 'DejaVu Sans', 'SansFallback', 'Noto Sans CJK SC', 'Noto Sans Symbols 2', 'Noto Color Emoji', 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif;
+  --font-mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, ui-monospace, SFMono-Regular, Menlo, 'DejaVu Sans Mono', 'Noto Color Emoji', monospace;
 
   --sidebar-width: 312px;
   --sidebar-collapsed-width: 64px;

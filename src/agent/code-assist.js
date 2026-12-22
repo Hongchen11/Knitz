@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Code Assist: turns /generate, /refactor, /fix, /explain, /review and /test (or a plain
@@ -12,6 +13,11 @@ const COMMON_RULES = [
 
 const DEFAULT_TARGET = 'the most relevant source files for the request, inferred from the project summary, file list and nearby code';
 
+/**
+ * @typedef {{ label: string, aliases: string[], readOnly: boolean, requiresTarget: boolean, targetHint?: string, summary: string, rules: string[] }} CodeAssistMode
+ */
+
+/** @type {Record<string, CodeAssistMode>} */
 const MODES = {
   generate: {
     label: 'Code generation',
@@ -115,6 +121,7 @@ for (const [id, mode] of Object.entries(MODES)) {
   for (const alias of mode.aliases) ALIASES.set(alias, id);
 }
 
+/** @type {Array<[string, RegExp]>} */
 const NATURAL = [
   ['test', /^(?:please\s+)?(?:write|add|generate|create)\s+(?:some\s+|the\s+|new\s+)?(?:unit\s+)?tests?\b/i],
   ['explain', /^(?:please\s+)?explain\b/i],
@@ -123,6 +130,10 @@ const NATURAL = [
   ['fix', /^(?:please\s+)?(?:fix|debug)\b.*\b(?:bug|error|crash|issue|failing|broken)\b|^(?:please\s+)?find\s+bugs?\b/i]
 ];
 
+/**
+ * @param {string | null | undefined} text
+ * @returns {{ id: string, target: string, source: 'slash' | 'natural' } | null}
+ */
 function detectCodeAssist(text) {
   const clean = String(text || '').trim();
   if (!clean) return null;
@@ -137,6 +148,11 @@ function detectCodeAssist(text) {
   return null;
 }
 
+/**
+ * @param {CodeAssistMode} mode
+ * @param {string} target
+ * @returns {string}
+ */
 function buildPrompt(mode, target) {
   const lines = ['[Code assist: ' + mode.label + ']', 'Request: ' + (target || DEFAULT_TARGET), '', 'Rules for this task:'];
   mode.rules.concat(COMMON_RULES).forEach((rule, i) => lines.push((i + 1) + '. ' + rule));
@@ -144,6 +160,10 @@ function buildPrompt(mode, target) {
   return lines.join('\n');
 }
 
+/**
+ * @param {string | null | undefined} text
+ * @returns {{ id: string, error: string | undefined } | { id: string, label: string, readOnly: boolean, source: 'slash' | 'natural', prompt: string } | null}
+ */
 function expandCodeAssist(text) {
   const hit = detectCodeAssist(text);
   if (!hit) return null;
@@ -158,6 +178,9 @@ function expandCodeAssist(text) {
   };
 }
 
+/**
+ * @returns {Array<{ id: string, command: string, label: string, summary: string, readOnly: boolean }>}
+ */
 function listCodeAssistCommands() {
   return Object.entries(MODES).map(([id, mode]) => ({
     id,

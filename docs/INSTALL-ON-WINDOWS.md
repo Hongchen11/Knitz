@@ -6,6 +6,17 @@ This takes a few minutes. You don't need to know anything about computers. Do on
 
 When you see a **red box** in a picture, that is where you click.
 
+## Table of Contents
+
+- [Step 1: Download the app](#step-1-download-the-app)
+- [Step 2: Open the file](#step-2-open-the-file)
+- [Step 3: Get past the blue warning](#step-3-get-past-the-blue-warning)
+- [Step 4: Click "I Agree"](#step-4-click-i-agree)
+- [Step 5: Click "Next"](#step-5-click-next)
+- [Step 6: Click "Install"](#step-6-click-install)
+- [Step 7: Click "Finish"](#step-7-click-finish)
+- [If something goes wrong](#if-something-goes-wrong)
+
 ## Step 1: Download the app
 
 1. Open the **[download page](https://hubforge-labs.github.io/Knitz/)**.

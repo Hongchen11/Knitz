@@ -257,12 +257,13 @@ function shouldHandOffGoogleAuthToFirefox(rawUrl, { hasGoogleCookies = false } =
 }
 
 class BrowserAuthManager {
-  constructor({ dataDir, getElectronSession, onSync, onStateChange }) {
+  constructor({ dataDir, getElectronSession, onSync, onStateChange, spawnImpl = spawn }) {
     this.dataDir = dataDir;
     this.authRootDir = path.join(dataDir, 'firefox-auth');
     this.getElectronSession = getElectronSession;
     this.onSync = onSync;
     this.onStateChange = onStateChange;
+    this.spawnImpl = typeof spawnImpl === 'function' ? spawnImpl : spawn;
     this.activeJob = null;
     this._switchingAccounts = false;
   }
@@ -342,10 +343,19 @@ class BrowserAuthManager {
 
   /**
    * Launch Firefox for sign-in using either:
-   * - customFirefoxProfile: { name, dir } (one of the user's real Firefox profiles!), OR
+   * - customFirefoxProfile: { name, dir } (one of the user's real Firefox profiles — only used
+   *   when `allowUserProfileImport` is true or `confirmUserProfileImport` returns true), OR
    * - null (a dedicated isolated blank profile managed by Knitz).
    */
-  async launchSignIn({ account, targetProvider = 'gemini', mode = 'all', customFirefoxProfile = null, browser = null }) {
+  async launchSignIn({
+    account,
+    targetProvider = 'gemini',
+    mode = 'all',
+    customFirefoxProfile = undefined,
+    allowUserProfileImport = false,
+    confirmUserProfileImport = null,
+    browser = null
+  }) {
     if (browser && browser.engine === 'chromium') {
       return this._launchChromiumSignIn({ account, targetProvider, mode, browser });
     }
@@ -356,8 +366,20 @@ class BrowserAuthManager {
       throw e;
     }
 
-    const chosenProfile = customFirefoxProfile || account.firefoxProfile || null;
-    const isUserProfile = Boolean(chosenProfile && chosenProfile.dir && fs.existsSync(chosenProfile.dir));
+    let chosenProfile = customFirefoxProfile !== undefined
+      ? customFirefoxProfile
+      : (account.firefoxProfile || null);
+    let isUserProfile = Boolean(chosenProfile && chosenProfile.dir && fs.existsSync(chosenProfile.dir));
+    if (isUserProfile && !allowUserProfileImport) {
+      const requestedName = chosenProfile.name || path.basename(chosenProfile.dir);
+      const allowed = typeof confirmUserProfileImport === 'function'
+        ? Boolean(await confirmUserProfileImport({ account, profile: chosenProfile, profileName: requestedName }))
+        : false;
+      if (!allowed) {
+        chosenProfile = null;
+        isUserProfile = false;
+      }
+    }
     const profileDir = isUserProfile
       ? chosenProfile.dir
       : this.ensureCleanManagedProfile(account.id, browser);
@@ -402,7 +424,7 @@ class BrowserAuthManager {
         MOZ_NO_REMOTE: '1',
         MOZ_DISABLE_AUTO_SAFE_MODE: '1'
       };
-      proc = spawn(
+      proc = this.spawnImpl(
         firefoxBin,
         [
           // On Windows firefox.exe is a launcher that otherwise exits at once, long before sign-in is done
@@ -417,7 +439,7 @@ class BrowserAuthManager {
       const args = useNamedFlag
         ? ['-P', chosenProfile.name, ...urls]
         : ['--profile', profileDir, ...urls];
-      proc = spawn(firefoxBin, args, {
+      proc = this.spawnImpl(firefoxBin, args, {
         env: { ...process.env },
         stdio: 'ignore',
         detached: false

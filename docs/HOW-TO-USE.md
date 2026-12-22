@@ -8,6 +8,18 @@ The accounts in these pictures are examples. Yours will have your own names.
 
 Don't have the app yet? [Install it first, step by step with pictures](INSTALL-ON-WINDOWS.md).
 
+## Table of Contents
+
+- [Quick reference](#quick-reference)
+- [Step 1: Click "Add account"](#step-1-click-add-account)
+- [Step 2: Sign in](#step-2-sign-in)
+- [Step 3: Pick an AI](#step-3-pick-an-ai)
+- [Step 4: Change to another account](#step-4-change-to-another-account)
+- [Step 5: When you run out of messages](#step-5-when-you-run-out-of-messages)
+- [What does each account say?](#what-does-each-account-say)
+- [Keys you can press](#keys-you-can-press)
+- [Something is not working?](#something-is-not-working)
+
 ## Quick reference
 
 | Shortcut or status | What it means |

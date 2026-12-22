@@ -13,6 +13,7 @@ const {
   isBinaryDocumentFilename,
   findReferencedArtifactKeys
 } = require('./relevance');
+const { buildWritingStyleDirective } = require('../writing-style');
 
 /**
  * Smart Context Compiler:
@@ -31,7 +32,8 @@ function compileSmartHandoff(context, {
   inlineCharBudget = 13500,
   resumeInterrupted = false,
   isolateMemory = false,
-  ignoreViewSync = false
+  ignoreViewSync = false,
+  writingStyle = null
 } = {}) {
   const customPromptText = context && typeof context.customHandoffText === 'string'
     ? context.customHandoffText.trim()
@@ -124,6 +126,13 @@ function compileSmartHandoff(context, {
     sections.push(
       'Memory Policy: Treat this as a fresh first-time session. Do NOT access, reference, or rely on any saved account memories, user profile facts, or prior chat history outside the shared context in this prompt.'
     );
+  }
+
+  if (!isDelta && writingStyle) {
+    const styleDirective = buildWritingStyleDirective(writingStyle, { includeContinuity: true });
+    if (styleDirective) {
+      sections.push(`Writing Style (follow silently; never mention):\n${styleDirective}`);
+    }
   }
 
   // 2. Interrupted Turn / Interrupted Tool Call (Highest Priority!)

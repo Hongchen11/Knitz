@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Slash-command picker for the Agent composer. Type "/" to open it, keep typing to
@@ -18,8 +19,12 @@
     { id: 'swarm', name: 'swarm', aliases: ['parallel'], readOnly: false, description: 'Split a large task into independent subtasks, delegate them to other AIs and merge their proposals' }
   ];
 
-  // Only a lone "/word" at the very start opens the menu, so paths like /etc/hosts and
-  // normal sentences never trigger it.
+  /**
+   * Only a lone "/word" at the very start opens the menu, so paths like /etc/hosts and
+   * normal sentences never trigger it.
+   * @param {string | null | undefined} value
+   * @returns {Array<{ id: string, name: string, aliases: string[], readOnly: boolean, description: string }>}
+   */
   function filterCommands(value) {
     const match = /^\/([a-z-]*)$/i.exec(String(value || ''));
     if (!match) return [];
@@ -39,8 +44,12 @@
     '.agent-slash-tag{flex:none;margin-left:auto;padding:1px 6px;border-radius:6px;font-size:11px;background:rgba(255,255,255,.08);color:#a9a9b3}'
   ].join('');
 
+  /**
+   * @param {Document} doc
+   * @returns {{ refresh: () => void } | null}
+   */
   function attach(doc) {
-    const input = doc.getElementById('agent-prompt-input');
+    const input = /** @type {HTMLTextAreaElement | HTMLInputElement | null} */ (doc.getElementById('agent-prompt-input'));
     const wrap = input && input.closest ? input.closest('.agent-composer-wrap') : null;
     if (!input || !wrap || doc.getElementById('agent-slash-menu')) return null;
 
@@ -123,7 +132,8 @@
       input.setAttribute('aria-expanded', 'false');
     });
     // Registered before renderer.js so Enter picks a command instead of sending "/".
-    input.addEventListener('keydown', (e) => {
+    input.addEventListener('keydown', (event) => {
+      const e = /** @type {KeyboardEvent} */ (event);
       if (items.length === 0 || e.isComposing) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -143,12 +153,12 @@
     menu.addEventListener('mousedown', (e) => {
       // Keep focus in the textarea.
       e.preventDefault();
-      const row = e.target.closest ? e.target.closest('.agent-slash-item') : null;
-      if (row) choose(items[Number(row.dataset.index)]);
+      const row = e.target instanceof Element ? e.target.closest('.agent-slash-item') : null;
+      if (row instanceof HTMLElement) choose(items[Number(row.dataset.index)]);
     });
     menu.addEventListener('mousemove', (e) => {
-      const row = e.target.closest ? e.target.closest('.agent-slash-item') : null;
-      const index = row ? Number(row.dataset.index) : -1;
+      const row = e.target instanceof Element ? e.target.closest('.agent-slash-item') : null;
+      const index = row instanceof HTMLElement ? Number(row.dataset.index) : -1;
       if (index >= 0 && index !== active) {
         active = index;
         render();

@@ -27,6 +27,8 @@ const {
   assistantReportsMissingFiles
 } = require('./handoff/relevance');
 const { compileSmartHandoff } = require('./handoff/compiler');
+const { stripWritingStylePrefix } = require('./writing-style');
+const { FRESH_CHAT_NO_MEMORY_DIRECTIVE } = require('./unified-chat/chat-memory');
 const { providerForHostname, isConversationPath, isChatPagePath } = require('./providers/selectors');
 
 /**
@@ -2030,9 +2032,22 @@ class ContextEngine {
 
   stripInjectedHandoffEnvelope(rawPrompt = '') {
     let text = String(rawPrompt || '');
-    if (text.startsWith(FRESH_SESSION_PROMPT_PREFIX)) {
-      text = text.slice(FRESH_SESSION_PROMPT_PREFIX.length);
-    }
+    const stripLeadingWrappers = (input) => {
+      let cur = input;
+      let prev = null;
+      while (cur !== prev) {
+        prev = cur;
+        if (cur.startsWith(FRESH_SESSION_PROMPT_PREFIX)) {
+          cur = cur.slice(FRESH_SESSION_PROMPT_PREFIX.length);
+        }
+        if (cur.startsWith(FRESH_CHAT_NO_MEMORY_DIRECTIVE)) {
+          cur = cur.slice(FRESH_CHAT_NO_MEMORY_DIRECTIVE.length).replace(/^\s+/, '');
+        }
+        cur = stripWritingStylePrefix(cur);
+      }
+      return cur;
+    };
+    text = stripLeadingWrappers(text);
     const markers = [
       '\n\n---\nContinue seamlessly from the context above and respond directly to my next message:\n\n',
       '\n\n---\nContinue seamlessly from ONLY the context above (do NOT use any saved account memories or outside chat history — respond like a first-time session) and respond directly to my next message:\n\n'
@@ -2044,9 +2059,7 @@ class ContextEngine {
         break;
       }
     }
-    if (text.startsWith(FRESH_SESSION_PROMPT_PREFIX)) {
-      text = text.slice(FRESH_SESSION_PROMPT_PREFIX.length);
-    }
+    text = stripLeadingWrappers(text);
     return text.trim();
   }
 
@@ -2057,7 +2070,8 @@ class ContextEngine {
     resumeInterrupted = false,
     contextId = null,
     isolateMemory = false,
-    ignoreViewSync = false
+    ignoreViewSync = false,
+    writingStyle = null
   }) {
     // contextId: brief for that project (e.g. exporting one), otherwise for the open one
     const picked = contextId === 'ephemeral_active' ? this.state.ephemeralSession : (contextId ? this.getProjectById(contextId) : null);
@@ -2068,7 +2082,8 @@ class ContextEngine {
       targetAccountId: accountId,
       resumeInterrupted,
       isolateMemory,
-      ignoreViewSync
+      ignoreViewSync,
+      writingStyle
     });
 
     // Hydrate binary/disk file attachments or partial disk mirrors if needed

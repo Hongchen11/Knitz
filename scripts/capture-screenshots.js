@@ -699,8 +699,14 @@ async function main() {
       backgroundThrottling: false
     }
   });
-  win.webContents.on('console-message', (_e, level, message, line, sourceId) => {
-    if (level >= 2) console.warn(`  [page] ${message} (${path.basename(sourceId || '')}:${line})`);
+  win.webContents.on('console-message', (event, legacyLevel, legacyMessage, legacyLine, legacySourceId) => {
+    const isDetails = event && typeof event === 'object' && 'message' in event;
+    const level = isDetails ? event.level : legacyLevel;
+    const message = isDetails ? event.message : legacyMessage;
+    const line = isDetails ? event.lineNumber : legacyLine;
+    const sourceId = isDetails ? event.sourceId : legacySourceId;
+    const isWarnOrErr = typeof level === 'string' ? (level === 'warning' || level === 'error') : level >= 2;
+    if (isWarnOrErr) console.warn(`  [page] ${message} (${path.basename(sourceId || '')}:${line})`);
   });
   await win.loadFile(path.join(ROOT, 'src', 'ui', 'index.html'));
   win.showInactive();

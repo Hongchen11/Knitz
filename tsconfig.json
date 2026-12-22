@@ -35,6 +35,19 @@
     "src/agent/workspace-tools.js",
     "src/agent/multi-ai-router.js",
     "src/safe-json.js",
-    "src/connectivity-helper.js"
+    "src/connectivity-helper.js",
+    "src/ui/activity-groups.js",
+    "src/agent/mission-state.js",
+    "src/ui/slash-menu.js",
+    "src/agent/code-assist.js",
+    "src/sso-helper.js",
+    "src/linux-browsers.js",
+    "src/writing-style.js",
+    "src/unified-chat/activity-format.js",
+    "src/unified-chat/chat-memory.js",
+    "src/unified-chat/dom-report.js",
+    "src/unified-chat/artifact-store.js",
+    "src/unified-chat/interruption-window.js",
+    "src/unified-chat/unified-controller.js"
   ]
 }

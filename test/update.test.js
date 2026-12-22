@@ -11,7 +11,9 @@ const {
   compareSemver,
   isNewerVersion,
   decodeHtmlEntities,
+  sanitizeReleaseName,
   normalizeReleaseNotes,
+  extractCuratedReleaseNotes,
   pickReleaseAssetUrl,
   fetchLatestGithubRelease,
   formatCommitSubjectsAsNotes,
@@ -31,7 +33,7 @@ function initRepo(repoPath) {
   git(repoPath, 'config', 'user.email', 'knitz-test@example.invalid');
 }
 
-test('source updater refuses dirty worktrees and non-main branches, summarizes incoming commits, and fast-forwards main', async () => {
+test('source updater refuses dirty worktrees and non-main branches, summarizes incoming changes in plain language, and fast-forwards main', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-update-'));
   const remotePath = path.join(root, 'remote.git');
   const localPath = path.join(root, 'local');
@@ -51,9 +53,11 @@ test('source updater refuses dirty worktrees and non-main branches, summarizes i
     git(contributorPath, 'config', 'user.name', 'Knitz Test');
     git(contributorPath, 'config', 'user.email', 'knitz-test@example.invalid');
     fs.writeFileSync(path.join(contributorPath, 'version.txt'), 'two\n');
-    git(contributorPath, 'commit', '-am', 'feat: show release notes prompt on update');
+    git(contributorPath, 'commit', '-am', 'feat(updates): show release notes prompt on update');
     fs.writeFileSync(path.join(contributorPath, 'version.txt'), 'three\n');
     git(contributorPath, 'commit', '-am', 'fix: prevent stale update state');
+    fs.writeFileSync(path.join(contributorPath, 'version.txt'), 'four\n');
+    git(contributorPath, 'commit', '-am', 'ci: stop uploading builder-debug.yml to releases');
     git(contributorPath, 'push', 'origin', 'main');
 
     const available = await checkSourceUpdate(localPath);
@@ -62,12 +66,13 @@ test('source updater refuses dirty worktrees and non-main branches, summarizes i
     const detailed = await checkSourceUpdate(localPath, { includeDetails: true });
     assert.equal(detailed.ok, true);
     assert.equal(detailed.available, true);
-    assert.equal(detailed.commitCount, 2);
+    assert.equal(detailed.commitCount, 3);
     assert.equal(detailed.targetCommit.length, 12);
-    assert.match(detailed.releaseNotes, /### New Features/);
-    assert.match(detailed.releaseNotes, /show release notes prompt on update/);
-    assert.match(detailed.releaseNotes, /### Fixes & Patches/);
-    assert.match(detailed.releaseNotes, /prevent stale update state/);
+    assert.match(detailed.releaseNotes, /### What's New/);
+    assert.match(detailed.releaseNotes, /\*\*App Updates:\*\* Now shows update summary window on update\./);
+    assert.match(detailed.releaseNotes, /### Bug Fixes/);
+    assert.match(detailed.releaseNotes, /Prevented stale update state\./);
+    assert.doesNotMatch(detailed.releaseNotes, /builder-debug\.yml|\bfeat\(|\bfix:|\bci:/i);
 
     fs.writeFileSync(path.join(localPath, 'uncommitted.txt'), 'keep me\n');
     const dirty = await updateSourceCheckout(localPath);
@@ -81,7 +86,7 @@ test('source updater refuses dirty worktrees and non-main branches, summarizes i
       updated: true,
       commit: git(localPath, 'rev-parse', 'HEAD').slice(0, 12)
     });
-    assert.equal(fs.readFileSync(path.join(localPath, 'version.txt'), 'utf8').replace(/\r\n/g, '\n'), 'three\n');
+    assert.equal(fs.readFileSync(path.join(localPath, 'version.txt'), 'utf8').replace(/\r\n/g, '\n'), 'four\n');
 
     const upToDateDetailed = await checkSourceUpdate(localPath, { includeDetails: true });
     assert.equal(upToDateDetailed.ok, true);
@@ -92,6 +97,61 @@ test('source updater refuses dirty worktrees and non-main branches, summarizes i
     const featureBranch = await updateSourceCheckout(localPath);
     assert.equal(featureBranch.ok, false);
     assert.match(featureBranch.error, /only available on the main branch/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('source updater prefers curated user-facing notes from docs/WHATS-NEW.md and detects bumped version', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-curated-'));
+  const remotePath = path.join(root, 'remote.git');
+  const localPath = path.join(root, 'local');
+  const contributorPath = path.join(root, 'contributor');
+
+  try {
+    fs.mkdirSync(remotePath, { recursive: true });
+    git(remotePath, 'init', '--bare', '-b', 'main');
+    initRepo(localPath);
+    fs.writeFileSync(path.join(localPath, 'package.json'), JSON.stringify({ name: 'knitz', version: '1.3.1' }, null, 2));
+    fs.mkdirSync(path.join(localPath, 'docs'), { recursive: true });
+    fs.writeFileSync(path.join(localPath, 'docs', 'WHATS-NEW.md'), '# What\'s New\n\n## v1.3.1\n\n### What\'s New\n- Built-in updates.\n');
+    git(localPath, 'add', '.');
+    git(localPath, 'commit', '-m', 'chore: initial 1.3.1');
+    git(localPath, 'remote', 'add', 'origin', remotePath);
+    git(localPath, 'push', '-u', 'origin', 'main');
+
+    git(root, 'clone', remotePath, contributorPath);
+    git(contributorPath, 'config', 'user.name', 'Knitz Test');
+    git(contributorPath, 'config', 'user.email', 'knitz-test@example.invalid');
+    fs.writeFileSync(path.join(contributorPath, 'package.json'), JSON.stringify({ name: 'knitz', version: '1.3.2' }, null, 2));
+    fs.writeFileSync(
+      path.join(contributorPath, 'docs', 'WHATS-NEW.md'),
+      [
+        '# What\'s New',
+        '',
+        '## v1.3.2',
+        '',
+        'Your active project now stays open while checking your accounts.',
+        '',
+        '### Bug Fixes',
+        '- **Projects:** AI replies are now saved reliably while working in a project.',
+        '',
+        '## v1.3.1',
+        '',
+        '### What\'s New',
+        '- Built-in updates.'
+      ].join('\n')
+    );
+    git(contributorPath, 'commit', '-am', 'fix(projects): restore SSE capture via postMessage and bump to 1.3.2 (#101)');
+    git(contributorPath, 'push', 'origin', 'main');
+
+    const detailed = await checkSourceUpdate(localPath, { includeDetails: true });
+    assert.equal(detailed.ok, true);
+    assert.equal(detailed.available, true);
+    assert.equal(detailed.targetVersion, '1.3.2');
+    assert.match(detailed.releaseNotes, /Your active project now stays open/);
+    assert.match(detailed.releaseNotes, /AI replies are now saved reliably/);
+    assert.doesNotMatch(detailed.releaseNotes, /SSE|postMessage|Built-in updates/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -118,32 +178,97 @@ test('SemVer parsing and comparison handles v-prefixes, prereleases, and invalid
   assert.equal(isNewerVersion('1.2.9', '1.3.0'), false);
 });
 
-test('normalizeReleaseNotes converts HTML & multi-release arrays, strips scripts and checksum boilerplate', () => {
+test('normalizeReleaseNotes strips GitHub PR boilerplate, translates commit messages, and preserves human-written notes', () => {
   const html = [
     '<script>alert("xss")</script>',
     '<h2>New Features</h2>',
-    '<ul><li><strong>Update modal:</strong> View changelogs via <code>#modal-app-update</code> &amp; update in place</li></ul>',
+    '<ul><li><strong>Update window:</strong> See what changed &amp; update right inside the app</li></ul>',
     '<h3>Fixes &amp; Patches</h3>',
     '<ul><li>Fixed <a href="https://github.com/hubforge-labs/Knitz/pull/70">focus ring (#70)</a></li></ul>',
     '<h2>Checksums</h2>',
     '<p>sha256: deadbeef</p>',
+    '<details><summary>Technical Details</summary><p>Internal SHA info</p></details>',
     '<p><strong>Full Changelog</strong>: https://github.com/hubforge-labs/Knitz/compare/v1.3.0...v1.3.1</p>'
   ].join('\n');
 
   const md = normalizeReleaseNotes(html);
-  assert.doesNotMatch(md, /alert|script|Checksums|deadbeef|Full Changelog/i);
-  assert.match(md, /## New Features/);
-  assert.match(md, /\*\*Update modal:\*\*/);
-  assert.match(md, /`#modal-app-update` & update in place/);
-  assert.match(md, /### Fixes & Patches/);
-  assert.match(md, /- Fixed focus ring \(#70\)/);
+  assert.doesNotMatch(md, /alert|script|Checksums|deadbeef|Full Changelog|Technical Details|\(#70\)/i);
+  assert.match(md, /## What's New/);
+  assert.match(md, /\*\*Update window:\*\*/);
+  assert.match(md, /See what changed & update right inside the app/);
+  assert.match(md, /### Bug Fixes/);
+  assert.match(md, /- Fixed focus ring$/m);
 
-  const singleArr = normalizeReleaseNotes([{ version: '1.3.1', note: '### Fixes\n- Patched startup race' }]);
-  assert.equal(singleArr, '### Fixes\n- Patched startup race');
+  // GitHub auto-generated release notes with commit prefixes, PR URLs, bots, and internal chores
+  const ghAuto = [
+    '## What\'s Changed',
+    '### New Features',
+    '* feat(updates): add in-app update prompt with release notes and bump to 1.3.1 by @Huerte in https://github.com/hubforge-labs/Knitz/pull/100',
+    '### Fixes & Patches',
+    '* fix(projects): restore SSE capture via postMessage, keep project active on Accounts tab, and bump to 1.3.2 by @Huerte in https://github.com/hubforge-labs/Knitz/pull/101',
+    '### Other Changes',
+    '* chore(build): include version number in installer artifact filenames by @Huerte in https://github.com/hubforge-labs/Knitz/pull/102',
+    '* ci: stop uploading builder-debug.yml to releases by @Huerte in https://github.com/hubforge-labs/Knitz/pull/95',
+    '* chore: update contributors list [skip ci] by @github-actions[bot] in https://github.com/hubforge-labs/Knitz/pull/97',
+    '',
+    '## New Contributors',
+    '* @someone made their first contribution in https://github.com/hubforge-labs/Knitz/pull/99',
+    '',
+    '**Full Changelog**: https://github.com/hubforge-labs/Knitz/compare/v1.3.0...v1.3.2'
+  ].join('\n');
+
+  const cleanedGh = normalizeReleaseNotes(ghAuto);
+  assert.match(cleanedGh, /### What's New/);
+  assert.match(cleanedGh, /\*\*App Updates:\*\* Added an in-app update window/);
+  assert.match(cleanedGh, /### Bug Fixes/);
+  assert.match(cleanedGh, /\*\*Projects:\*\* Fixed saving live AI responses reliably/);
+  assert.match(cleanedGh, /kept project active on Accounts tab/i);
+  assert.doesNotMatch(
+    cleanedGh,
+    /feat\(|fix\(|chore\(|ci:|SSE|postMessage|@Huerte|github\.com|pull\/|bump to|artifact filenames|builder-debug|contributors|Full Changelog|What's Changed/i
+  );
+
+  // Human summary above auto-generated What's Changed keeps only the human summary
+  const hybrid = [
+    'This update makes switching between Projects and Accounts smooth and reliable.',
+    '',
+    '### Bug Fixes',
+    '- Your active project now stays open when checking Accounts.',
+    '',
+    '## What\'s Changed',
+    '* fix(projects): restore SSE capture via postMessage by @Huerte in https://github.com/hubforge-labs/Knitz/pull/101'
+  ].join('\n');
+  const cleanedHybrid = normalizeReleaseNotes(hybrid);
+  assert.match(cleanedHybrid, /Your active project now stays open/);
+  assert.doesNotMatch(cleanedHybrid, /SSE|postMessage|@Huerte/);
+
+  // Explicit user-notes marker extracts only the curated user section
+  const marked = [
+    '<!-- user-notes:start -->',
+    '### What\'s New',
+    '- Easier one-click updates right inside Knitz.',
+    '<!-- user-notes:end -->',
+    '## What\'s Changed',
+    '* chore: bump version to 1.3.2 by @Huerte in https://github.com/hubforge-labs/Knitz/pull/105'
+  ].join('\n');
+  assert.equal(normalizeReleaseNotes(marked), '### What\'s New\n- Easier one-click updates right inside Knitz.');
+
+  // Internal-only release falls back to friendly maintenance summary
+  const internalOnly = [
+    '## What\'s Changed',
+    '* ci: stop uploading builder-debug.yml to releases by @Huerte in https://github.com/hubforge-labs/Knitz/pull/95',
+    '* chore(types): check safe-json helper by @Huerte in https://github.com/hubforge-labs/Knitz/pull/93'
+  ].join('\n');
+  const cleanedInternal = normalizeReleaseNotes(internalOnly);
+  assert.match(cleanedInternal, /### Reliability & Maintenance/);
+  assert.doesNotMatch(cleanedInternal, /builder-debug|safe-json|chore|ci:/i);
+
+  const singleArr = normalizeReleaseNotes([{ version: '1.3.1', note: '### Fixes\n- Patched startup timing issue' }]);
+  assert.equal(singleArr, '### Bug Fixes\n- Patched startup timing issue');
 
   const multiArr = normalizeReleaseNotes([
-    { version: '1.3.2', note: '### New Features\n- Added changelog prompt' },
-    { version: 'v1.3.1', note: '### Fixes\n- Fixed tray icon' }
+    { version: '1.3.2', note: '### What\'s New\n- Added update summary window' },
+    { version: 'v1.3.1', note: '### Bug Fixes\n- Fixed tray icon' }
   ]);
   assert.match(multiArr, /## v1\.3\.2/);
   assert.match(multiArr, /## v1\.3\.1/);
@@ -153,17 +278,44 @@ test('normalizeReleaseNotes converts HTML & multi-release arrays, strips scripts
   assert.equal(normalizeReleaseNotes(42), '');
 });
 
-test('formatCommitSubjectsAsNotes groups feat, fix, and improvements cleanly', () => {
+test('formatCommitSubjectsAsNotes filters developer chores and writes plain-English user notes', () => {
   const notes = formatCommitSubjectsAsNotes([
     'feat(ui): add in-app release notes dialog',
     'fix: guard null account during cooldown clear',
     'perf: speed up context search',
-    'plain commit message'
-  ].join('\n'), 6);
-  assert.match(notes, /### New Features\n- add in-app release notes dialog/);
-  assert.match(notes, /### Fixes & Patches\n- guard null account during cooldown clear/);
-  assert.match(notes, /### Improvements & Other Changes\n- speed up context search\n- plain commit message/);
-  assert.match(notes, /Plus 2 earlier commits/);
+    'chore(build): include version number in installer artifact filenames',
+    'ci: open PR for contributor updates instead of pushing to main',
+    'docs(site): add support@hubforge.tech contact links and SECURITY.md',
+    'fix(projects): restore SSE capture via postMessage, keep project active on Accounts tab, and bump to 1.3.2 (#101)'
+  ].join('\n'), 10);
+
+  assert.match(notes, /### What's New/);
+  assert.match(notes, /\*\*Interface:\*\* Added in-app update summary dialog\./);
+  assert.match(notes, /### Improvements/);
+  assert.match(notes, /Sped up context search\./);
+  assert.match(notes, /### Bug Fixes/);
+  assert.match(notes, /Prevented an error with missing account during resetting an account wait timer\./);
+  assert.match(notes, /\*\*Projects:\*\* Fixed saving live AI responses reliably and kept project active on Accounts tab\./);
+  assert.match(notes, /behind-the-scenes improvements and fixes/);
+  assert.doesNotMatch(notes, /commits?|chore|artifact filenames|SECURITY\.md|SSE|postMessage|bump to|#101|\bci:/i);
+});
+
+test('sanitizeReleaseName and extractCuratedReleaseNotes handle docs/WHATS-NEW.md cleanly', () => {
+  assert.equal(sanitizeReleaseName('v1.3.1 — Smoother Updates', '1.3.1'), 'Smoother Updates');
+  assert.equal(sanitizeReleaseName('v1.3.2', '1.3.2'), '');
+  assert.equal(sanitizeReleaseName('fix(projects): restore SSE capture (#101)', '1.3.2'), '');
+  assert.equal(sanitizeReleaseName('3 new commits on main', ''), '');
+
+  const whatsNewPath = path.join(__dirname, '..', 'docs', 'WHATS-NEW.md');
+  const whatsNewMd = fs.readFileSync(whatsNewPath, 'utf8');
+  const for132 = extractCuratedReleaseNotes(whatsNewMd, { fromVersion: '1.3.1', toVersion: '1.3.2' });
+  assert.match(for132, /Projects/);
+  assert.doesNotMatch(for132, /Built-in update window|SSE|postMessage/);
+
+  const multi = extractCuratedReleaseNotes(whatsNewMd, { fromVersion: '1.3.0', toVersion: '1.3.2' });
+  assert.match(multi, /## v1\.3\.2/);
+  assert.match(multi, /## v1\.3\.1/);
+  assert.doesNotMatch(multi, /## v1\.3\.0/);
 });
 
 test('pickReleaseAssetUrl and fetchLatestGithubRelease choose safe platform downloads and parse releases', async () => {
@@ -193,12 +345,12 @@ test('pickReleaseAssetUrl and fetchLatestGithubRelease choose safe platform down
     status: 200,
     json: async () => ({
       tag_name: 'v1.3.1',
-      name: 'v1.3.1 — In-App Update Prompt & Release Notes',
+      name: 'v1.3.1 — Built-In Update Window',
       published_at: '2026-12-20T13:00:00Z',
       draft: false,
       prerelease: false,
       html_url: 'https://github.com/hubforge-labs/Knitz/releases/tag/v1.3.1',
-      body: '### Improvements\n- Added automatic update prompt\n\n### Installation\nDownload below.',
+      body: '### Improvements\n- Added automatic update window\n\n### Installation\nDownload below.',
       assets
     })
   });
@@ -212,8 +364,9 @@ test('pickReleaseAssetUrl and fetchLatestGithubRelease choose safe platform down
   assert.equal(newer.ok, true);
   assert.equal(newer.available, true);
   assert.equal(newer.version, '1.3.1');
+  assert.equal(newer.releaseName, 'Built-In Update Window');
   assert.match(newer.downloadUrl, /\.tar\.gz$/);
-  assert.equal(newer.releaseNotes, '### Improvements\n- Added automatic update prompt');
+  assert.equal(newer.releaseNotes, '### Improvements\n- Added automatic update window');
 
   const same = await fetchLatestGithubRelease({
     currentVersion: '1.3.1',
@@ -231,17 +384,26 @@ test('pickReleaseAssetUrl and fetchLatestGithubRelease choose safe platform down
   assert.match(httpErr.error, /503/);
 });
 
-test('UI & store contract: update prompt modal, release notes view, and skippedUpdateVersion preference are wired', () => {
+test('UI & store contract: update modal uses non-technical user-first copy and hides Git/GitHub jargon', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'index.html'), 'utf8');
   const renderer = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'renderer.js'), 'utf8');
+  const mainJs = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.js'), 'utf8');
 
   assert.match(html, /id="modal-app-update"/);
   assert.match(html, /id="app-update-notes"/);
+  assert.match(html, /id="app-update-summary"/);
   assert.match(html, /id="btn-app-update-confirm"/);
   assert.match(html, /id="btn-app-update-skip"/);
   assert.match(html, /id="btn-settings-check-updates"/);
   assert.match(renderer, /openModal\('modal-app-update'\)/);
   assert.match(renderer, /renderRichText\(notesMd\)/);
+
+  // Ensure Git / GitHub technical jargon does not appear in the update modal UI
+  const modalHtmlMatch = /id="modal-app-update"[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/.exec(html);
+  assert.ok(modalHtmlMatch, 'modal-app-update markup found');
+  assert.doesNotMatch(modalHtmlMatch[0], /\b(?:github|changelog|commit|commits|patches|main branch)\b/i);
+  assert.doesNotMatch(renderer, /Fast-forwards your local main branch|complete GitHub changelog|re-download from GitHub/i);
+  assert.doesNotMatch(mainJs, /new commit\$\{|commits\/main|main@\$\{/);
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-store-upd-'));
   try {

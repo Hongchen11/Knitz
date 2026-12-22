@@ -5,6 +5,10 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { readJsonFileSafely, keepDamagedFile } = require('./safe-json');
+const {
+  DEFAULT_WRITING_STYLE_PRESET,
+  normalizeWritingStyleConfig
+} = require('./writing-style');
 
 const PROVIDERS = {
   claude: {
@@ -295,7 +299,12 @@ class AccountStore {
         syncAccountSwitchAcrossProviders: false,
         hideSetupCallout: false,
         signInBrowser: 'auto',
-        skippedUpdateVersion: ''
+        skippedUpdateVersion: '',
+        knitzV1DisclosureAccepted: false,
+        unifiedChatEnabled: true,
+        artifactsDir: '',
+        writingStylePreset: DEFAULT_WRITING_STYLE_PRESET,
+        writingStyleCustom: ''
       },
       providerSettings,
       accounts: [firstAccount]
@@ -361,6 +370,10 @@ class AccountStore {
         return normalized;
       });
     }
+
+    const normalizedStyle = normalizeWritingStyleConfig(state.preferences);
+    state.preferences.writingStylePreset = normalizedStyle.preset;
+    state.preferences.writingStyleCustom = normalizedStyle.custom;
 
     if (!PROVIDER_IDS.includes(state.activeProvider)) {
       state.activeProvider = 'claude';
@@ -646,6 +659,9 @@ class AccountStore {
       clean[key] = value;
     }
     this.state.preferences = { ...this.state.preferences, ...clean };
+    const normalizedStyle = normalizeWritingStyleConfig(this.state.preferences);
+    this.state.preferences.writingStylePreset = normalizedStyle.preset;
+    this.state.preferences.writingStyleCustom = normalizedStyle.custom;
     this.save();
     return this.state.preferences;
   }
