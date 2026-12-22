@@ -1,3 +1,5 @@
+
+// @ts-check
 'use strict';
 
 /**
@@ -16,6 +18,28 @@ const crypto = require('crypto');
 const posix = require('path').posix;
 const { execFileSync } = require('child_process');
 
+/**
+ * @typedef {{ kind: 'snap' | 'flatpak', id: string }} Sandbox
+ */
+
+/**
+ * @typedef {{ path: string, sandbox: Sandbox | null }} BrowserResult
+ */
+
+/**
+ * @typedef {{ id: string, linux?: string[] }} BrowserDefinition
+ */
+
+/**
+ * @typedef {{
+ *   which?: (cmd: string) => string | null,
+ *   exists?: (path: string) => boolean,
+ *   readHead?: (file: string) => string,
+ *   home?: string
+ * }} LinuxBrowserDependencies
+ */
+
+/** @type {Record<string, string[]>} */
 const FLATPAK_IDS = {
   chrome: ['com.google.Chrome'],
   edge: ['com.microsoft.Edge'],
@@ -25,9 +49,15 @@ const FLATPAK_IDS = {
   firefox: ['org.mozilla.firefox']
 };
 
+/** @type {string[]} */
 const SNAP_BIN_DIRS = ['/snap/bin', '/var/lib/snapd/snap/bin'];
+
 const PROFILE_FOLDER = 'knitz-signin';
 
+/**
+ * @param {string} cmd
+ * @returns {string | null}
+ */
 function whichSync(cmd) {
   try {
     const out = execFileSync('which', [cmd], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -37,6 +67,10 @@ function whichSync(cmd) {
   }
 }
 
+/**
+ * @param {string} file
+ * @returns {string}
+ */
 function readHead(file) {
   let fd = null;
   try {
@@ -51,7 +85,13 @@ function readHead(file) {
   }
 }
 
-/** If this command is a Snap (directly, or a distro wrapper script for one), return the snap's name */
+/**
+ * If this command is a Snap (directly, or a distro wrapper script for one), return the snap's name.
+ *
+ * @param {string} binPath
+ * @param {string} head
+ * @returns {string | null}
+ */
 function snapNameFor(binPath, head) {
   for (const dir of SNAP_BIN_DIRS) {
     if (binPath.startsWith(dir + '/')) return posix.basename(binPath).split('.')[0];
@@ -67,6 +107,10 @@ function snapNameFor(binPath, head) {
  * Find a browser on Linux. Returns { path, sandbox } or null.
  * sandbox is null for a normal install, or { kind: 'snap' | 'flatpak', id }.
  * A normal install wins over Snap, and Snap over Flatpak.
+ *
+ * @param {BrowserDefinition} def
+ * @param {LinuxBrowserDependencies} [deps]
+ * @returns {BrowserResult | null}
  */
 function findLinuxBrowser(def, deps = {}) {
   const which = deps.which || whichSync;
@@ -74,7 +118,14 @@ function findLinuxBrowser(def, deps = {}) {
   const head = deps.readHead || readHead;
   const home = deps.home || os.homedir();
 
+  /** @type {BrowserResult | null} */
   let snapHit = null;
+
+  /**
+   * @param {string} name
+   * @param {string | null} fallbackPath
+   * @returns {void}
+   */
   const takeSnap = (name, fallbackPath) => {
     // Ubuntu ships wrapper scripts even when the snap itself isn't installed
     const real = SNAP_BIN_DIRS.map((d) => posix.join(d, name)).find((p) => exists(p));
@@ -108,11 +159,22 @@ function findLinuxBrowser(def, deps = {}) {
   return null;
 }
 
+/**
+ * @param {string} dataDir
+ * @returns {string}
+ */
 function dataDirTag(dataDir) {
   return crypto.createHash('sha256').update(String(dataDir)).digest('hex').slice(0, 10);
 }
 
-/** Folder for this app's sign-in profiles that the sandboxed browser is allowed to read and write */
+/**
+ * Folder for this app's sign-in profiles that the sandboxed browser is allowed to read and write.
+ *
+ * @param {Sandbox} sandbox
+ * @param {string} dataDir
+ * @param {string} [home]
+ * @returns {string}
+ */
 function sandboxProfileRoot(sandbox, dataDir, home = os.homedir()) {
   const base = sandbox.kind === 'snap'
     ? posix.join(home, 'snap', sandbox.id, 'common')
@@ -120,9 +182,22 @@ function sandboxProfileRoot(sandbox, dataDir, home = os.homedir()) {
   return posix.join(base, PROFILE_FOLDER, dataDirTag(dataDir));
 }
 
-/** Every place a sandboxed sign-in profile for this account could be (used when removing the account) */
+/**
+ * Every place a sandboxed sign-in profile for this account could be (used when removing the account).
+ *
+ * @param {string | number} accountId
+ * @param {string} dataDir
+ * @param {string} [home]
+ * @returns {string[]}
+ */
 function sandboxAccountDirs(accountId, dataDir, home = os.homedir()) {
+  /** @type {string[]} */
   const dirs = [];
+
+  /**
+   * @param {string} dir
+   * @returns {string[]}
+   */
   const list = (dir) => {
     try {
       return fs.readdirSync(dir);
@@ -130,6 +205,7 @@ function sandboxAccountDirs(accountId, dataDir, home = os.homedir()) {
       return [];
     }
   };
+
   const bases = [
     ...list(posix.join(home, 'snap')).map((n) => posix.join(home, 'snap', n, 'common')),
     ...list(posix.join(home, '.var', 'app')).map((n) => posix.join(home, '.var', 'app', n))
@@ -145,9 +221,16 @@ function sandboxAccountDirs(accountId, dataDir, home = os.homedir()) {
 
 // Programs that only start the browser. Signalling them would kill the browser
 // before it has saved the login, or not reach it at all.
+/** @type {Set<string>} */
 const LAUNCHER_NAMES = new Set(['bwrap', 'flatpak', 'snap', 'snap-confine', 'snap-exec', 'sh', 'bash', 'dash']);
 
-/** PIDs of the main browser process(es) using this profile folder */
+/**
+ * PIDs of the main browser process(es) using this profile folder.
+ *
+ * @param {string} profileDir
+ * @param {string} [procRoot]
+ * @returns {number[]}
+ */
 function findProfilePids(profileDir, procRoot = '/proc') {
   let entries;
   try {
@@ -155,7 +238,10 @@ function findProfilePids(profileDir, procRoot = '/proc') {
   } catch (_) {
     return [];
   }
+
+  /** @type {number[]} */
   const pids = [];
+
   for (const entry of entries) {
     if (!/^\d+$/.test(entry)) continue;
     let cmd, comm;
@@ -176,6 +262,11 @@ function findProfilePids(profileDir, procRoot = '/proc') {
   return pids;
 }
 
+/**
+ * @param {number[]} pids
+ * @param {NodeJS.Signals} signal
+ * @returns {void}
+ */
 function signalPids(pids, signal) {
   for (const pid of pids) {
     try {
