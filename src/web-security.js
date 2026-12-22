@@ -137,14 +137,37 @@ function isAllowedAiViewNavigation(url) {
   return Boolean(u) && u.protocol === 'https:';
 }
 
+const SUPPORT_EMAIL = 'support@hubforge.tech';
+
 /** Only web links may be handed to the system browser. */
 function isSafeExternalUrl(url) {
   const u = parseUrl(url);
   return Boolean(u) && (u.protocol === 'https:' || u.protocol === 'http:');
 }
 
+/**
+ * Only allow pre-filled mailto: links addressed strictly to Knitz's support email
+ * with `subject` and `body` query parameters (no cc/bcc/attach header injection).
+ * @param {string} url
+ * @param {string} [expectedAddress]
+ */
+function isSafeSupportMailtoUrl(url, expectedAddress = SUPPORT_EMAIL) {
+  const raw = String(url || '').trim();
+  if (!raw || raw.length > 8000 || /[\r\n]/.test(raw)) return false;
+  const u = parseUrl(raw);
+  if (!u || u.protocol !== 'mailto:') return false;
+  const recipient = decodeURIComponent(u.pathname || '').trim().toLowerCase();
+  if (recipient !== String(expectedAddress || '').trim().toLowerCase()) return false;
+  for (const key of u.searchParams.keys()) {
+    const k = key.toLowerCase();
+    if (k !== 'subject' && k !== 'body') return false;
+  }
+  return true;
+}
+
 module.exports = {
   PROVIDER_HOST_SUFFIXES,
+  SUPPORT_EMAIL,
   resolvePreloadPath,
   isProviderUrl,
   decideProviderPermission,
@@ -152,5 +175,6 @@ module.exports = {
   applyProviderPermissionPolicy,
   applyShellPermissionPolicy,
   isAllowedAiViewNavigation,
-  isSafeExternalUrl
+  isSafeExternalUrl,
+  isSafeSupportMailtoUrl
 };

@@ -124,6 +124,7 @@ contextBridge.exposeInMainWorld('knitz', {
   unifiedSetWebViewFallback: (open) => ipcRenderer.invoke('knitz:unified-set-webview-fallback', open),
   unifiedSendPrompt: (payload) => ipcRenderer.invoke('knitz:unified-send', payload),
   unifiedStopRun: () => ipcRenderer.invoke('knitz:unified-stop'),
+  unifiedRetryMessage: (messageId) => ipcRenderer.invoke('knitz:unified-retry-message', messageId),
   unifiedPickAttachments: () => ipcRenderer.invoke('knitz:unified-pick-attachments'),
   unifiedOpenArtifact: (payload) => ipcRenderer.invoke('knitz:unified-open-artifact', payload),
   unifiedSetArtifactMode: (mode) => ipcRenderer.invoke('knitz:unified-set-artifact-mode', mode),
@@ -134,6 +135,8 @@ contextBridge.exposeInMainWorld('knitz', {
   unifiedOpenHelperWindow: (payload = {}) => ipcRenderer.invoke('knitz:unified-open-helper-window', payload),
   unifiedSubmitDomReport: (url) => ipcRenderer.invoke('knitz:unified-submit-dom-report', url),
   unifiedDismissDomReport: () => ipcRenderer.invoke('knitz:unified-dismiss-dom-report'),
+  openSyncedHistoryChat: (payload) => ipcRenderer.invoke('knitz:open-synced-history-chat', payload),
+  sendErrorReportEmail: (payload = {}) => ipcRenderer.invoke('knitz:send-error-report-email', payload),
 
   onSnapshot: (callback) => {
     const listener = (_event, snapshot) => callback(snapshot);

@@ -12,6 +12,35 @@
 
 Plain-language highlights of each Knitz update.
 
+## v2.2.0
+
+Knitz 2.2 delivers **dramatically faster responses**, **automatic error failover inside Knitz V1**, **self-healing AI page detection with instant remote hotfixes**, a **minimal uncluttered chatbox with wrapped response cards, Copy, Retry, and arrival timestamps**, **rich previews for every attached file and image**, **active-AI-synced collapsible chat history**, **direct email error reporting to `support@hubforge.tech`**, **quiet background patch updates**, and a **fix for background window focus stealing**.
+
+### Faster Responses & Zero Focus Stealing
+- **Pre-Warmed Background Sessions:** Knitz now pre-warms your next ready AI session in the background right after launch, when switching models, and when starting a new chat — cutting cold-start wait times dramatically.
+- **Instant Event-Driven Delivery & Smooth 60 fps Streaming:** Replaced sluggish polling delays with instant element observation, zero-delay send detection, faster completion settling, and incremental live-card streaming so replies appear faster and stream smoothly even in long conversations.
+- **No More Unexpected Window Pop-Ups:** Fixed an issue where background AI sends or sign-in clicks could steal OS focus and pull Knitz over another app while you were waiting for a reply.
+
+### Smarter Knitz V1 Failover & Self-Healing Layout Resilience
+- **Automatic Failover on Contained-AI Errors:** If one AI inside Knitz V1 (`Claude → Gemini → ChatGPT`) hits a layout mismatch, send failure, timeout, security gate, or crash, Knitz V1 now skips the failing provider and automatically routes your prompt to a different ready AI before ever showing an error dialog.
+- **Self-Healing Page Detection:** Added behavioral and geometric fallback discovery, Shadow DOM traversal, and selector-free live reply tracking so Knitz keeps working even when AI websites redesign their pages.
+- **Cryptographically Signed Remote Hotfixes:** Knitz can now pull verified, data-only layout fixes in the background automatically whenever an AI site changes, keeping everything working without waiting for a full app reinstall.
+
+### Cleaner Chatbox, Responses & Attachment Previews
+- **Minimal Single-Menu Chatbox:** Consolidated **Extended Thinking** (now with a compact inline toggle switch), **Writing Style**, and **Project** selection into one clean options menu next to **`+`**, showing compact removable chips only when an option is active.
+- **Wrapped AI Responses with Copy, Retry & Timestamps:** AI replies now sit in cleanly wrapped, comfortably padded cards with subtle **Copy** and **Retry** buttons and an arrival timestamp below every response, while removing the extra account pill from replies.
+- **Unwrapped Thinking Indicator & Animating Knitz Logo:** Moved the thinking indicator cleanly above the response card with no box wrapper — showing the animating Knitz logo and `[AI] is thinking…`. Enlarged the Knitz logo in the sidebar rail and fresh-chat hero, and replaced generic loading spinners across the app with the animating Knitz logo.
+- **Universal Attachment Previews:** Click any attached image or file — both in the composer tray and inside sent messages — to preview zoomable images, syntax/formatted text and JSON (with one-click copy), scrollable CSV/TSV tables, PDFs, audio/video players, and structured file cards.
+
+### Active-AI History, Sidebar & Settings Refinements
+- **Synced & Collapsible History per AI:** **Knitz V1** keeps its own independent history, while direct AIs (`Claude`, `Gemini`, `ChatGPT`, `DeepSeek`, `Qwen`, `Grok`) automatically sync and display that AI's conversations. Lists now collapse cleanly to **5** recent items with a **Show more / Show fewer** toggle so large histories stay tidy.
+- **Improved Sidebar & Top Bar Flow:** Moved **New chat** right between the AI model dropdown and the chat history list, added an **Add account** button inside the Accounts tab, moved **Conversation memory** into **Settings**, matched the **Projects** tab styling to the **Agent** tab, and removed the extra route pill inside the top bar `⋯` menu.
+- **Fixed Project Message Counts:** Messages sent and received through Unified Chat now update your active project's saved message count immediately.
+
+### Direct Email Support & Quiet Patch Updates
+- **Email Error Reports (`support@hubforge.tech`):** Replaced GitHub issue links with pre-filled safe diagnostic emails to **support@hubforge.tech** (plus one-click **Copy for webmail**), so anyone can report an issue without a GitHub account. Added **Settings → Report an error** for reporting any issue Knitz didn't catch automatically.
+- **Quiet Patch Update Lifecycle:** Minor bugfix patches (`x.y.Z`) no longer interrupt you with repeated update pop-ups, while major and feature releases continue to notify you cleanly with full highlights.
+
 ## v2.1.0
 
 Knitz 2.1 introduces a **dedicated Unified Chat tab & centered fresh-chat home screen**, **file & image attachments and inline writing styles**, **MCP tools and returned-file cards in Agent Mode**, **customizable app themes**, a **streamlined top bar and sidebar**, **confirmation dialogs for all destructive actions**, and **clear Terms of Use & Privacy Disclosures**.

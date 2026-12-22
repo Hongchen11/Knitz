@@ -21,7 +21,8 @@ const {
   decideProviderPermission,
   decideShellPermission,
   isAllowedAiViewNavigation,
-  isSafeExternalUrl
+  isSafeExternalUrl,
+  isSafeSupportMailtoUrl
 } = require('../src/web-security');
 const {
   assessCommandRisk,
@@ -173,6 +174,12 @@ test('AI views may only navigate to https; only web links go to the system brows
   assert.equal(isSafeExternalUrl('file:///etc/passwd'), false);
   assert.equal(isSafeExternalUrl('javascript:alert(1)'), false);
   assert.equal(isSafeExternalUrl('smb://host/share'), false);
+
+  assert.equal(isSafeSupportMailtoUrl('mailto:support@hubforge.tech?subject=Bug&body=Details'), true);
+  assert.equal(isSafeSupportMailtoUrl('mailto:other@evil.example?subject=Bug'), false);
+  assert.equal(isSafeSupportMailtoUrl('mailto:support@hubforge.tech?cc=evil@example.com&subject=Bug'), false);
+  assert.equal(isSafeSupportMailtoUrl('mailto:support@hubforge.tech?attach=/etc/passwd'), false);
+  assert.equal(isSafeSupportMailtoUrl('https://github.com/'), false);
 });
 
 test('resolvePreloadPath sandboxes the bundle and refuses to package without it', () => {
@@ -210,7 +217,13 @@ test('the AI-view preload bundles to a file that only requires electron', async 
 });
 
 test('modules bundled into the sandboxed preload stay free of Node built-ins', () => {
-  for (const file of ['stream-parsing.js', 'sso-helper.js', 'connectivity-helper.js', path.join('providers', 'selectors.js')]) {
+  for (const file of [
+    'stream-parsing.js',
+    'sso-helper.js',
+    'connectivity-helper.js',
+    path.join('providers', 'selectors.js'),
+    path.join('providers', 'dom-heuristics.js')
+  ]) {
     const code = fs.readFileSync(path.join(__dirname, '..', 'src', file), 'utf8');
     assert.doesNotMatch(code, /\brequire\(/, `${file} must not require anything`);
   }

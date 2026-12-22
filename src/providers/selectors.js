@@ -371,15 +371,122 @@ function providerForHostname(hostname) {
 }
 
 /**
+ * Validate a single CSS selector string from a remote override manifest.
+ * Data-only guard: rejects malformed syntax, control characters, or suspicious payloads.
+ * @param {unknown} raw
+ * @returns {string | null}
+ */
+function sanitizeSelectorString(raw) {
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (!s || s.length > 240) return null;
+  if (/[\x00-\x1f\x7f]/.test(s)) return null;
+  if (/(?:javascript:|expression\s*\(|@import|<script)/i.test(s)) return null;
+  const count = (re) => (s.match(re) || []).length;
+  if (count(/\[/g) !== count(/\]/g)) return null;
+  if (count(/\(/g) !== count(/\)/g)) return null;
+  if (count(/"/g) % 2 !== 0) return null;
+  return s;
+}
+
+/**
+ * Strictly sanitize a selector-override map `{ [feature]: { any?: string[], [providerId]?: string[] } }`.
+ * Unknown features, unknown provider keys, duplicates, and invalid selectors are dropped.
+ * @param {unknown} raw
+ * @returns {Record<string, Record<string, string[]>>}
+ */
+function sanitizeSelectorOverrides(raw) {
+  /** @type {Record<string, Record<string, string[]>>} */
+  const clean = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return clean;
+  const allowedProviders = new Set(['any', ...Object.keys(PROVIDER_HOSTS)]);
+  for (const [feature, scopeMap] of Object.entries(raw)) {
+    if (!Object.prototype.hasOwnProperty.call(SELECTORS, feature)) continue;
+    if (!scopeMap || typeof scopeMap !== 'object' || Array.isArray(scopeMap)) continue;
+    /** @type {Record<string, string[]>} */
+    const cleanScope = {};
+    for (const [scopeKey, list] of Object.entries(scopeMap)) {
+      if (!allowedProviders.has(scopeKey) || !Array.isArray(list)) continue;
+      const seen = new Set();
+      const out = [];
+      for (const item of list) {
+        if (out.length >= 30) break;
+        const valid = sanitizeSelectorString(item);
+        if (valid && !seen.has(valid)) {
+          seen.add(valid);
+          out.push(valid);
+        }
+      }
+      if (out.length > 0) cleanScope[scopeKey] = out;
+    }
+    if (Object.keys(cleanScope).length > 0) clean[feature] = cleanScope;
+  }
+  return clean;
+}
+
+/** @type {Record<string, Record<string, string[]>>} */
+let activeSelectorOverrides = {};
+
+/**
+ * Replace runtime selector overrides (typically pushed from a verified remote manifest).
+ * Overrides are prepended ahead of the bundled `SELECTORS` defaults.
+ * @param {unknown} rawOverrides
+ * @returns {Record<string, Record<string, string[]>>}
+ */
+function setSelectorOverrides(rawOverrides) {
+  activeSelectorOverrides = sanitizeSelectorOverrides(rawOverrides);
+  return getSelectorOverrides();
+}
+
+/** Return a deep copy of the currently active selector overrides. */
+function getSelectorOverrides() {
+  /** @type {Record<string, Record<string, string[]>>} */
+  const copy = {};
+  for (const [feature, scopeMap] of Object.entries(activeSelectorOverrides)) {
+    copy[feature] = {};
+    for (const [scopeKey, list] of Object.entries(scopeMap)) {
+      copy[feature][scopeKey] = list.slice();
+    }
+  }
+  return copy;
+}
+
+/** Clear all runtime selector overrides (revert strictly to bundled defaults). */
+function clearSelectorOverrides() {
+  activeSelectorOverrides = {};
+}
+
+/**
  * Selectors for one feature on the page at `hostname`. Returns a copy; empty when the feature
- * does not apply to this site.
+ * does not apply to this site. Verified runtime overrides are tried first, followed by bundled defaults.
  */
 function getSelectors(feature, hostname) {
   const entry = SELECTORS[feature];
   if (!entry) return [];
-  if (entry.any) return entry.any.slice();
   const provider = providerForHostname(hostname);
-  return provider && entry[provider] ? entry[provider].slice() : [];
+  const base = entry.any
+    ? entry.any
+    : (provider && entry[provider] ? entry[provider] : []);
+
+  const overrideEntry = activeSelectorOverrides[feature];
+  if (!overrideEntry) return base.slice();
+
+  const merged = [];
+  const seen = new Set();
+  const addList = (list) => {
+    if (!Array.isArray(list)) return;
+    for (const sel of list) {
+      if (!seen.has(sel)) {
+        seen.add(sel);
+        merged.push(sel);
+      }
+    }
+  };
+
+  if (provider && overrideEntry[provider]) addList(overrideEntry[provider]);
+  if (overrideEntry.any && (entry.any || provider)) addList(overrideEntry.any);
+  addList(base);
+  return merged;
 }
 
 function isChatPagePath(providerId, pathname) {
@@ -610,6 +717,11 @@ module.exports = {
   isLoginRedirectPath,
   providerForHostname,
   getSelectors,
+  sanitizeSelectorString,
+  sanitizeSelectorOverrides,
+  setSelectorOverrides,
+  getSelectorOverrides,
+  clearSelectorOverrides,
   isChatPagePath,
   isConversationPath,
   createSelectorHealthTracker

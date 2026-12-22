@@ -15,7 +15,7 @@
       <nav class="sidebar-rail" aria-label="Primary navigation">
         <div class="sidebar-rail-top">
           <button id="btn-sidebar-brand" class="sidebar-rail-brand" type="button" title="Knitz — click to expand or collapse drawer (Alt+B)" aria-label="Knitz">
-            <img src="../../icon.png" alt="" width="24" height="24" draggable="false" decoding="async" />
+            <img src="../../icon.png" alt="" width="34" height="34" draggable="false" decoding="async" />
           </button>
         </div>
 
@@ -90,15 +90,15 @@
         </div>
 
         <div id="sidebar-pane-chat" role="tabpanel" aria-labelledby="tab-btn-chat" class="sidebar-pane">
+          <div class="agent-panel-top sidebar-chat-new-wrap">
+            <button id="btn-chat-tab-new-chat" class="agent-new-conv-btn" type="button" title="Start a new chat">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+              <span>New chat</span>
+            </button>
+          </div>
           <div class="sidebar-pane-section sidebar-chat-history-section">
             <div class="sidebar-section-heading">Chats</div>
             <div id="unified-chat-sidebar-list" class="sidebar-simple-list"></div>
-          </div>
-          <div class="sidebar-footer">
-            <button id="btn-chat-tab-new-chat" class="footer-main-btn" type="button" title="Start a new chat">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-              <span>New chat</span>
-            </button>
           </div>
         </div>
 
@@ -143,19 +143,24 @@
         </div>
 
         <div id="accounts-list" class="accounts-list"></div>
+        <div class="sidebar-footer">
+          <button id="btn-accounts-tab-add" class="footer-main-btn" type="button" title="Add another account">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg>
+            <span>Add account</span>
+          </button>
+        </div>
       </div>
 
       <div id="sidebar-pane-history" role="tabpanel" aria-labelledby="tab-btn-history" class="sidebar-pane hidden">
         <div class="projects-intro">
-          Every new chat starts completely fresh without AI memory. Hover briefly for actions, or pause on an item to preview its summary.
+          Every new chat starts completely fresh. Hover briefly for actions, or pause on an item to preview its summary.
         </div>
-        <div id="history-active-memory-box" class="active-context-box history-active-memory-box"></div>
         <div id="unified-history-search-wrap" class="search-wrap">
           <svg class="search-icon" aria-hidden="true" viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="11" cy="11" r="8"></circle>
             <path d="m21 21-4.3-4.3"></path>
           </svg>
-          <input id="unified-history-search" type="text" placeholder="Search history &amp; memories…" aria-label="Search chat history and memories" autocomplete="off" />
+          <input id="unified-history-search" type="text" placeholder="Search chat history…" aria-label="Search chat history" autocomplete="off" />
         </div>
         <div id="unified-history-list" class="sidebar-simple-list unified-history-list"></div>
         <div class="sidebar-footer">
@@ -167,16 +172,23 @@
       </div>
 
       <div id="sidebar-pane-projects" role="tabpanel" aria-labelledby="tab-btn-projects" class="sidebar-pane hidden">
-        <div class="projects-intro">
-          A project remembers your work (code, files and what you talked about), so any AI or account can pick up where you left off.
-        </div>
-        <div id="active-context-card" class="active-context-box"></div>
-        <div id="projects-sidebar-list" class="accounts-list"></div>
-        <div class="sidebar-footer">
-          <button id="btn-sidebar-new-project" class="footer-main-btn" type="button">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+        <div class="agent-panel-top">
+          <button id="btn-sidebar-new-project" class="agent-new-conv-btn" type="button" title="Create a new project">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
             <span>New project</span>
           </button>
+        </div>
+        <div class="agent-panel-scroll">
+          <section id="active-context-card" class="agent-sidebar-section hidden" aria-label="Active project"></section>
+          <section class="agent-sidebar-section agent-conversation-section" aria-label="Your projects">
+            <div class="agent-conversation-heading">
+              <span>Your projects</span>
+              <button id="btn-projects-heading-new" class="agent-heading-icon-btn" type="button" title="New project" aria-label="New project">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 10v6"/><path d="M9 13h6"/><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+              </button>
+            </div>
+            <div id="projects-sidebar-list" class="agent-projects-tree"></div>
+          </section>
         </div>
       </div>
 
@@ -395,14 +407,8 @@
             </details>
 
             <!-- Unified Chat Right -->
-            <button id="btn-top-unified-memory" class="chip-btn ghost topbar-memory-btn unified-topbar-only hidden" type="button" title="View or edit this conversation's independent compacted memory">
-              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-              <span id="top-unified-memory-label">Memory</span>
-              <span class="topbar-mem-dot" aria-hidden="true"></span>
-            </button>
-
             <details id="unified-more-menu" class="unified-more-menu unified-topbar-only hidden">
-              <summary class="icon-btn unified-more-btn" title="Chat options, routing &amp; website view" aria-label="Chat options">
+              <summary class="icon-btn unified-more-btn" title="Chat options &amp; website view" aria-label="Chat options">
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="1"></circle>
                   <circle cx="19" cy="12" r="1"></circle>
@@ -410,10 +416,6 @@
                 </svg>
               </summary>
               <div class="unified-more-pop" role="menu" aria-label="Unified chat options">
-                <div class="unified-more-route">
-                  <span id="unified-route-pill" class="unified-route-pill">Knitz-V1 · Claude → Gemini → ChatGPT</span>
-                </div>
-                <div class="unified-more-sep" role="separator"></div>
                 <button id="btn-unified-toggle-webview" class="unified-more-item" type="button" role="menuitem" title="Switch temporarily to the AI's own website interface">
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
                   <span>Switch to Website view</span>
@@ -845,7 +847,7 @@
             <div class="unified-stage-anchor">
               <div id="unified-fresh-hero" class="unified-fresh-hero">
                 <span id="unified-fresh-logo" class="unified-fresh-logo" aria-hidden="true">
-                  <img src="../../icon.png" alt="" width="28" height="28" draggable="false" decoding="async" />
+                  <img src="../../icon.png" alt="" width="44" height="44" draggable="false" decoding="async" />
                 </span>
                 <h2 id="unified-fresh-title" class="unified-fresh-title">Knitz V1</h2>
               </div>
@@ -857,61 +859,67 @@
                   </div>
                   <div class="unified-composer-input-row">
                     <textarea id="unified-prompt-input" rows="1" placeholder="Message Knitz V1…"></textarea>
-                    <div class="agent-composer-btns unified-composer-btns">
-                      <button id="btn-unified-stop" class="agent-composer-icon-btn agent-stop-btn hidden" type="button" aria-label="Stop response" title="Stop response">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
-                      </button>
-                      <button id="btn-unified-send" class="agent-composer-icon-btn agent-send-btn" type="button" aria-label="Send message" title="Send message">
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                      </button>
-                    </div>
                   </div>
                   <div class="agent-composer-actions unified-composer-toolbar">
                     <div class="agent-composer-controls unified-composer-controls">
                       <button id="btn-unified-attach" class="agent-composer-icon-btn agent-attach-btn" type="button" title="Attach files or images (or drag &amp; drop / paste)" aria-label="Attach files">
                         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
                       </button>
-                      <button id="btn-unified-thinking" class="unified-composer-pill unified-thinking-btn" type="button" aria-pressed="false" title="Toggle Extended Thinking / Reasoning mode when supported by the active AI">
-                        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2Z"/><path d="M9 21h6"/></svg>
-                        <span>Thinking</span>
-                      </button>
-                      <details id="unified-style-menu" class="unified-composer-dropdown">
-                        <summary class="unified-composer-pill" title="Choose AI writing style">
-                          <span id="unified-style-label">Style: Default</span>
-                          <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                      <details id="unified-options-menu" class="unified-composer-dropdown unified-options-menu">
+                        <summary class="agent-composer-icon-btn unified-options-trigger" title="Chat options — Thinking, Writing style &amp; Project" aria-label="Chat options">
+                          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>
                         </summary>
-                        <div class="unified-composer-pop" role="menu" aria-label="Writing style">
-                          <button type="button" role="menuitemradio" data-unified-style="knitz-default" aria-checked="true">
-                            <span class="unified-pop-title">Default</span>
-                            <span class="unified-pop-desc">Clear, natural &amp; direct</span>
+                        <div class="unified-composer-pop unified-options-pop" role="menu" aria-label="Chat options">
+                          <div class="unified-pop-section-label">Reasoning</div>
+                          <button id="btn-unified-thinking" class="unified-pop-toggle" type="button" role="menuitemcheckbox" aria-pressed="false" aria-checked="false" title="Toggle Extended Thinking / Reasoning mode when supported by the active AI">
+                            <span class="unified-pop-toggle-copy">
+                              <span class="unified-pop-title">Extended Thinking</span>
+                              <span class="unified-pop-desc">Deeper reasoning when supported</span>
+                            </span>
+                            <span class="unified-pop-switch" aria-hidden="true"></span>
                           </button>
-                          <button type="button" role="menuitemradio" data-unified-style="academic" aria-checked="false">
-                            <span class="unified-pop-title">Academic</span>
-                            <span class="unified-pop-desc">Formal, structured &amp; analytical</span>
-                          </button>
-                          <button type="button" role="menuitemradio" data-unified-style="researcher" aria-checked="false">
-                            <span class="unified-pop-title">Researcher</span>
-                            <span class="unified-pop-desc">Evidence-driven &amp; methodical</span>
-                          </button>
-                          <button type="button" role="menuitemradio" data-unified-style="jolly" aria-checked="false">
-                            <span class="unified-pop-title">Jolly</span>
-                            <span class="unified-pop-desc">Upbeat, cheerful &amp; encouraging</span>
-                          </button>
-                          <button type="button" role="menuitemradio" data-unified-style="custom" aria-checked="false">
-                            <span class="unified-pop-title">Custom…</span>
-                            <span class="unified-pop-desc">Write your own style instructions</span>
-                          </button>
+                          <div class="unified-pop-sep" role="separator"></div>
+                          <div class="unified-pop-section-label">Writing style</div>
+                          <div id="unified-style-pop" class="unified-pop-group" role="group" aria-label="Writing style">
+                            <button type="button" role="menuitemradio" data-unified-style="knitz-default" aria-checked="true">
+                              <span class="unified-pop-title">Default</span>
+                              <span class="unified-pop-desc">Clear, natural &amp; direct</span>
+                            </button>
+                            <button type="button" role="menuitemradio" data-unified-style="academic" aria-checked="false">
+                              <span class="unified-pop-title">Academic</span>
+                              <span class="unified-pop-desc">Formal, structured &amp; analytical</span>
+                            </button>
+                            <button type="button" role="menuitemradio" data-unified-style="researcher" aria-checked="false">
+                              <span class="unified-pop-title">Researcher</span>
+                              <span class="unified-pop-desc">Evidence-driven &amp; methodical</span>
+                            </button>
+                            <button type="button" role="menuitemradio" data-unified-style="jolly" aria-checked="false">
+                              <span class="unified-pop-title">Jolly</span>
+                              <span class="unified-pop-desc">Upbeat, cheerful &amp; encouraging</span>
+                            </button>
+                            <button type="button" role="menuitemradio" data-unified-style="custom" aria-checked="false">
+                              <span class="unified-pop-title">Custom…</span>
+                              <span class="unified-pop-desc">Write your own style instructions</span>
+                            </button>
+                          </div>
+                          <div class="unified-pop-sep" role="separator"></div>
+                          <div class="unified-pop-section-label">Project</div>
+                          <div id="unified-project-pop" class="unified-pop-group" role="group" aria-label="Select project"></div>
                         </div>
                       </details>
-                      <details id="unified-project-menu" class="unified-composer-dropdown">
-                        <summary class="unified-composer-pill" title="Link a project to carry files and context across AIs">
-                          <span id="unified-project-label">Project: None</span>
-                          <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                        </summary>
-                        <div id="unified-project-pop" class="unified-composer-pop" role="menu" aria-label="Select project"></div>
-                      </details>
+                      <div id="unified-active-chips" class="unified-active-chips" aria-label="Active chat options"></div>
                     </div>
-                    <span id="unified-composer-hint" class="agent-composer-hint">Ready</span>
+                    <div class="unified-composer-right">
+                      <span id="unified-composer-hint" class="agent-composer-hint hidden"></span>
+                      <div class="agent-composer-btns unified-composer-btns">
+                        <button id="btn-unified-stop" class="agent-composer-icon-btn agent-stop-btn hidden" type="button" aria-label="Stop response" title="Stop response">
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
+                        </button>
+                        <button id="btn-unified-send" class="agent-composer-icon-btn agent-send-btn" type="button" aria-label="Send message" title="Send message">
+                          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1180,6 +1188,13 @@
         </div>
         <div class="setting-row">
           <div>
+            <strong>Conversation memory</strong>
+            <p id="settings-memory-summary">Each chat keeps its own independent compacted memory so switching AIs never loses context.</p>
+          </div>
+          <button id="btn-settings-manage-memory" class="banner-btn" type="button">Manage memory</button>
+        </div>
+        <div class="setting-row">
+          <div>
             <strong>Downloaded artifacts folder</strong>
             <p id="settings-artifacts-path" class="mono-num">Default app folder</p>
           </div>
@@ -1202,6 +1217,13 @@
             <p id="settings-update-summary">Automatically checks for updates and shows what's new before installing.</p>
           </div>
           <button id="btn-settings-check-updates" class="banner-btn" type="button">Check for updates</button>
+        </div>
+        <div class="setting-row">
+          <div>
+            <strong>Report an error or bug</strong>
+            <p>Found an issue Knitz didn't catch? Send a safe diagnostic email directly to <strong>support@hubforge.tech</strong> — no GitHub account needed.</p>
+          </div>
+          <button id="btn-settings-report-error" class="banner-btn" type="button">Report an error</button>
         </div>
         <div class="setting-row">
           <div>
@@ -1390,12 +1412,20 @@
         </button>
       </div>
       <div class="modal-body agent-attachment-preview-body">
-        <img id="agent-attachment-preview-image" class="hidden" alt="Attached image preview" />
+        <img id="agent-attachment-preview-image" class="hidden" alt="Attached image preview" title="Click to toggle zoom" />
+        <pre id="agent-attachment-preview-text" class="attachment-preview-code mono-num hidden"></pre>
+        <div id="agent-attachment-preview-table-wrap" class="attachment-preview-table-wrap hidden"></div>
+        <iframe id="agent-attachment-preview-pdf" class="attachment-preview-pdf hidden" title="PDF attachment preview"></iframe>
+        <audio id="agent-attachment-preview-audio" class="attachment-preview-audio hidden" controls></audio>
+        <video id="agent-attachment-preview-video" class="attachment-preview-video hidden" controls></video>
         <div id="agent-attachment-preview-file" class="agent-attachment-preview-file hidden" aria-hidden="true"></div>
       </div>
-      <div class="modal-footer">
+      <div class="modal-footer update-modal-footer">
         <button id="btn-agent-preview-remove" class="banner-btn danger" type="button">Remove attachment</button>
-        <button class="banner-btn" data-close-modal type="button">Done</button>
+        <div class="update-modal-actions">
+          <button id="btn-attachment-preview-copy" class="banner-btn hidden" type="button">Copy text</button>
+          <button class="banner-btn primary" data-close-modal type="button">Done</button>
+        </div>
       </div>
     </div>
 
@@ -1646,8 +1676,8 @@
     <div id="modal-dom-report" role="dialog" aria-modal="true" aria-labelledby="modal-dom-report-title" class="modal-card hidden">
       <div class="modal-header">
         <div>
-          <h2 id="modal-dom-report-title">AI Website Layout Changed</h2>
-          <p class="modal-subtitle">Report this in one click or continue right away in a helper window.</p>
+          <h2 id="modal-dom-report-title">AI Website Error Detected</h2>
+          <p class="modal-subtitle">Email a safe report to <strong>support@hubforge.tech</strong> or continue right away in a helper window.</p>
         </div>
         <button class="icon-btn modal-close" data-close-modal aria-label="Close">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
@@ -1663,10 +1693,56 @@
         </div>
       </div>
       <div class="modal-footer update-modal-footer">
-        <button id="btn-dom-report-helper" class="banner-btn" type="button">Open helper window for now</button>
+        <button id="btn-dom-report-helper" class="banner-btn" type="button">Open helper window</button>
         <div class="update-modal-actions">
+          <button id="btn-dom-report-copy" class="banner-btn" type="button" title="Copy report &amp; support@hubforge.tech for webmail">Copy for webmail</button>
           <button class="banner-btn" data-close-modal type="button">Dismiss</button>
-          <button id="btn-dom-report-submit" class="banner-btn primary" type="button">Submit issue report ↗</button>
+          <button id="btn-dom-report-submit" class="banner-btn primary" type="button">Email support ↗</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- User Error / Bug Report Modal (Settings -> Report an error) -->
+    <div id="modal-error-report" role="dialog" aria-modal="true" aria-labelledby="modal-error-report-title" class="modal-card hidden">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-error-report-title">Report an Error</h2>
+          <p class="modal-subtitle">Sent directly to <strong>support@hubforge.tech</strong> — no GitHub account required.</p>
+        </div>
+        <button class="icon-btn modal-close" data-close-modal type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <label class="field-label">Area / category
+          <select id="error-report-category">
+            <option value="Unified Chat / Knitz V1">Unified Chat / Knitz V1</option>
+            <option value="Accounts & Sign-In">Accounts &amp; Sign-In</option>
+            <option value="Agent Mode / MCP">Agent Mode / MCP</option>
+            <option value="Projects & Files">Projects &amp; Files</option>
+            <option value="AI Website Layout Change">AI Website Layout Change</option>
+            <option value="App UI / Crash">App UI / Crash</option>
+            <option value="Other">Other</option>
+          </select>
+        </label>
+        <label class="field-label">What went wrong?
+          <input type="text" id="error-report-summary" maxlength="140" autocomplete="off" placeholder="Short summary of the error or unexpected behavior" />
+        </label>
+        <label class="field-label">Details or steps to reproduce (optional)
+          <textarea id="error-report-details" rows="4" maxlength="1800" placeholder="What were you doing when this happened?"></textarea>
+        </label>
+        <div class="update-notes-box">
+          <div class="update-notes-header">
+            <span>Auto-attached safe diagnostics (no chat text, emails, or cookies)</span>
+          </div>
+          <pre id="error-report-diagnostics" class="dom-report-diagnostics mono-num"></pre>
+        </div>
+      </div>
+      <div class="modal-footer update-modal-footer">
+        <button id="btn-error-report-copy" class="banner-btn" type="button" title="Copy email details for Gmail, Outlook, or webmail">Copy for webmail</button>
+        <div class="update-modal-actions">
+          <button class="banner-btn" data-close-modal type="button">Cancel</button>
+          <button id="btn-error-report-send" class="banner-btn primary" type="button">Email support@hubforge.tech ↗</button>
         </div>
       </div>
     </div>

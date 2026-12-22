@@ -104,16 +104,20 @@ const {
   updateSourceCheckout,
   normalizeReleaseNotes,
   sanitizeReleaseName,
-  fetchLatestGithubRelease
+  fetchLatestGithubRelease,
+  classifyUpdateImpact
 } = require('./update-service');
-const { usesPageAuth, hasPageVerdict, isConversationPath } = require('./providers/selectors');
+const { usesPageAuth, hasPageVerdict, isConversationPath, providerForHostname } = require('./providers/selectors');
+const { SelectorManifestService } = require('./providers/selector-manifest');
 const {
   resolvePreloadPath,
   applyProviderPermissionPolicy,
   applyShellPermissionPolicy,
   isAllowedAiViewNavigation,
-  isSafeExternalUrl
+  isSafeExternalUrl,
+  isSafeSupportMailtoUrl
 } = require('./web-security');
+const { buildUserErrorReport } = require('./unified-chat/dom-report');
 const { ArtifactStore } = require('./unified-chat/artifact-store');
 const { InterruptionWindowManager } = require('./unified-chat/interruption-window');
 const { UnifiedChatController } = require('./unified-chat/unified-controller');
@@ -138,6 +142,7 @@ const MAX_WARM_VIEWS = 8;
 let store = null;
 let contextEngine = null;
 let agentController = null;
+let selectorManifestService = null;
 let artifactStore = null;
 let interruptionManager = null;
 let unifiedController = null;
@@ -217,7 +222,12 @@ function bindAiWebContents(webContents, accountId, providerId) {
 }
 
 function publishAppUpdateStatus(status) {
-  appUpdateStatus = { ...appUpdateStatus, currentVersion: app.getVersion(), ...status };
+  const curVer = app.getVersion();
+  const next = { ...appUpdateStatus, currentVersion: curVer, ...status };
+  const impact = next.available ? classifyUpdateImpact(curVer, next.version) : 'none';
+  next.updateImpact = impact;
+  next.isSilentPatch = Boolean(next.available && impact === 'patch');
+  appUpdateStatus = next;
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('knitz:app-update-status', appUpdateStatus);
   }
@@ -775,10 +785,40 @@ function syncAllViewsContextMeta() {
   }
 }
 
+const syncedProviderHistoryByKey = new Map();
+
+function buildSyncedHistoryByProvider() {
+  const out = {};
+  if (!store) return out;
+  for (const pid of PROVIDER_IDS) {
+    const activeAcct = store.getActiveAccount(pid);
+    const activeKey = activeAcct ? `${pid}::${activeAcct.id}` : '';
+    if (activeKey && syncedProviderHistoryByKey.has(activeKey)) {
+      out[pid] = syncedProviderHistoryByKey.get(activeKey);
+      continue;
+    }
+    for (const [key, list] of syncedProviderHistoryByKey.entries()) {
+      if (key.startsWith(`${pid}::`) && Array.isArray(list) && list.length > 0) {
+        out[pid] = list;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+function getEnrichedSnapshot() {
+  const snap = store.getSnapshot();
+  return {
+    ...snap,
+    syncedHistoryByProvider: buildSyncedHistoryByProvider()
+  };
+}
+
 function broadcastSnapshot() {
   if (!store) return;
   syncAllViewsContextMeta();
-  broadcast('knitz:snapshot', store.getSnapshot());
+  broadcast('knitz:snapshot', getEnrichedSnapshot());
 }
 
 function sendToast(message, type = 'info') {
@@ -1286,11 +1326,21 @@ function sendAccountConfigToView(webContents, account, providerId = null, extra 
     disableAiMemory: isMemoryIsolationEnabled(),
     writingStylePreset: getWritingStyleConfig().preset,
     writingStyleCustom: getWritingStyleConfig().custom,
+    selectorOverrides: selectorManifestService ? selectorManifestService.getOverrides() : {},
     collapseNow: Boolean(extra && extra.collapseNow)
   });
   if (providerId) {
     syncViewContextMeta(webContents, providerId, liveAcct.id);
     syncDirectAgentConfigToView(webContents, providerId, liveAcct.id);
+  }
+}
+
+function broadcastSelectorOverridesToViews(overrides) {
+  if (!overrides || typeof overrides !== 'object') return;
+  for (const entry of viewPool.values()) {
+    if (entry.view && !entry.view.webContents.isDestroyed()) {
+      entry.view.webContents.send('ai-view:selector-overrides', overrides);
+    }
   }
 }
 
@@ -2467,6 +2517,7 @@ function handleDetectedRateLimit({ accountId, providerId, bannerText, pendingCom
 }
 
 function initBrowserAuthManager() {
+  let browserAuthWasActive = false;
   browserAuth = new BrowserAuthManager({
     dataDir: DATA_DIR,
     getElectronSession: (partition) => {
@@ -2500,13 +2551,15 @@ function initBrowserAuthManager() {
     },
     onStateChange: (status) => {
       broadcast('knitz:browser-auth-state', status);
-      if (!status.active && mainWindow && !mainWindow.isDestroyed()) {
+      const isNowActive = Boolean(status && status.active);
+      if (browserAuthWasActive && !isNowActive && mainWindow && !mainWindow.isDestroyed()) {
         if (restoreFullscreenAfterAuth) {
           restoreFullscreenAfterAuth = false;
           mainWindow.setFullScreen(true);
         }
         mainWindow.focus();
       }
+      browserAuthWasActive = isNowActive;
     }
   });
 }
@@ -2550,7 +2603,7 @@ function registerIpcHandlers() {
     getAiViewBinding: (webContentsId) => aiViewBindings.get(webContentsId) || null
   });
 
-  ipc.handle('knitz:get-snapshot', () => store.getSnapshot());
+  ipc.handle('knitz:get-snapshot', () => getEnrichedSnapshot());
   ipc.handle('knitz:get-app-update-status', () => appUpdateStatus);
   ipc.handle('knitz:check-app-updates', () => checkForAppUpdates({ manual: true }));
   ipc.handle('knitz:run-app-update', () => runAppUpdate());
@@ -3262,6 +3315,36 @@ function registerIpcHandlers() {
     }
   });
 
+  ipc.on('ai-view:provider-history', (_e, { accountId, providerId, items } = {}) => {
+    if (!accountId || !PROVIDER_IDS.includes(providerId) || !Array.isArray(items)) return;
+    const clean = [];
+    const seen = new Set();
+    for (const raw of items.slice(0, 30)) {
+      if (!raw || typeof raw !== 'object') continue;
+      const title = String(raw.title || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+      const urlStr = String(raw.url || '').trim();
+      if (!title || !urlStr) continue;
+      let parsed;
+      try {
+        parsed = new URL(urlStr);
+      } catch (_) {
+        continue;
+      }
+      if (parsed.protocol !== 'https:' || providerForHostname(parsed.hostname) !== providerId) continue;
+      const cleanUrl = `${parsed.origin}${parsed.pathname}`;
+      if (seen.has(cleanUrl)) continue;
+      seen.add(cleanUrl);
+      clean.push({ title, url: cleanUrl, providerId, accountId });
+    }
+    if (clean.length === 0) return;
+    const key = `${providerId}::${accountId}`;
+    const prev = syncedProviderHistoryByKey.get(key) || [];
+    const same = prev.length === clean.length && prev.every((p, i) => p.url === clean[i].url && p.title === clean[i].title);
+    if (same) return;
+    syncedProviderHistoryByKey.set(key, clean);
+    broadcastSnapshot();
+  });
+
   ipc.on('ai-view:unified-send-ack', (_e, payload) => {
     const id = payload && payload.requestId;
     if (!id || !pendingUnifiedSendAcks.has(id)) return;
@@ -3277,10 +3360,35 @@ function registerIpcHandlers() {
   });
 
   ipc.on('ai-view:unified-turn-done', (_e, payload) => {
-    const prevKey = unifiedController && unifiedController.inFlight
-      ? `${unifiedController.inFlight.providerId}::${unifiedController.inFlight.accountId}`
+    const activeFlight = unifiedController && unifiedController.inFlight ? unifiedController.inFlight : null;
+    const prevKey = activeFlight
+      ? `${activeFlight.providerId}::${activeFlight.accountId}`
       : null;
     if (unifiedController && payload && payload.requestId) {
+      const doneProviderId = (payload.providerId && PROVIDER_IDS.includes(payload.providerId))
+        ? payload.providerId
+        : (activeFlight && activeFlight.providerId) || null;
+      const doneAccountId = payload.accountId || (activeFlight && activeFlight.accountId) || null;
+      const doneText = String(payload.text || (activeFlight && activeFlight.partialText) || '').trim();
+      const doneArtifacts = Array.isArray(payload.artifacts) ? payload.artifacts : [];
+
+      if (
+        isProjectActive() &&
+        !payload.rateLimited &&
+        !payload.needsInterruption &&
+        doneProviderId &&
+        doneAccountId &&
+        (doneText || doneArtifacts.length > 0)
+      ) {
+        contextEngine.recordAssistantTurn({
+          providerId: doneProviderId,
+          accountId: doneAccountId,
+          text: doneText,
+          artifacts: doneArtifacts,
+          status: 'complete'
+        });
+      }
+
       unifiedController.handleTurnDone(payload);
       broadcastSnapshot();
     }
@@ -3294,7 +3402,8 @@ function registerIpcHandlers() {
     if (!wc || wc.isDestroyed()) return { ok: false };
     const action = String(payload && payload.action || 'submit');
     const text = typeof payload.text === 'string' ? payload.text : '';
-    const shellWasFocused = Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.isFocused());
+    const winWasFocused = Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused());
+    const shellWasFocused = Boolean(winWasFocused && mainWindow.webContents.isFocused());
 
     let matchedView = null;
     for (const entry of viewPool.values()) {
@@ -3308,24 +3417,28 @@ function registerIpcHandlers() {
       if (matchedView && (!activeViewKey || !isLayoutReadyForActiveView(layoutMetrics))) {
         parkViewOffscreenForBackground(matchedView);
       }
-      wc.focus();
-      await new Promise((r) => setTimeout(r, 60));
+      // NEVER call wc.focus() when Knitz is not the active OS window — doing so steals focus
+      // and raises Knitz over whichever other app the user is currently working in.
+      if (winWasFocused) {
+        wc.focus();
+        await new Promise((r) => setTimeout(r, 20));
+      }
 
       if ((action === 'insert' || action === 'insert-and-submit') && text) {
         await wc.insertText(text);
-        await new Promise((r) => setTimeout(r, 180));
+        await new Promise((r) => setTimeout(r, 80));
       }
       if (action === 'submit' || action === 'insert-and-submit') {
         wc.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
         wc.sendInputEvent({ type: 'char', keyCode: 'Return' });
         wc.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
-        await new Promise((r) => setTimeout(r, 120));
+        await new Promise((r) => setTimeout(r, 60));
       }
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err && err.message ? err.message : 'Native submit failed' };
     } finally {
-      if (shellWasFocused && mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+      if (winWasFocused && shellWasFocused && mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
         try {
           mainWindow.webContents.focus();
         } catch (_) {}
@@ -3852,6 +3965,9 @@ function registerIpcHandlers() {
     pageHealthByView.set(viewKey, { healthy: false, missing: cleanMissing, at: Date.now() });
     console.warn(`[page-health] ${PROVIDERS[providerId].name}: cannot find ${cleanMissing.join(', ')} on the page`);
     broadcastPageHealth();
+    if (selectorManifestService) {
+      selectorManifestService.refresh({ reason: 'selector-health' }).catch(() => {});
+    }
   });
 
   ipc.on('ai-view:remote-usage', (_e, { accountId, providerId, percent, label } = {}) => {
@@ -3922,6 +4038,11 @@ function registerIpcHandlers() {
 
       if (!canHitPoint || !Number.isFinite(x) || !Number.isFinite(y)) {
         return { sent: false, useFallbackGesture: true };
+      }
+
+      const targetHostWin = matchedEntry ? mainWindow : BrowserWindow.fromWebContents(wc);
+      if (!targetHostWin || targetHostWin.isDestroyed() || !targetHostWin.isFocused()) {
+        return { sent: false, skippedHidden: true };
       }
 
       const px = Math.max(1, Math.round(x));
@@ -4247,7 +4368,10 @@ function registerIpcHandlers() {
   });
 
   ipc.handle('knitz:unified-new-chat', (_e, payload = {}) => {
-    return unifiedController ? unifiedController.createChat(payload || {}) : null;
+    if (!unifiedController) return null;
+    const st = unifiedController.createChat(payload || {});
+    prewarmNextUnifiedView({ resetIfUsed: true });
+    return st;
   });
 
   ipc.handle('knitz:unified-select-chat', (_e, chatId) => {
@@ -4281,7 +4405,9 @@ function registerIpcHandlers() {
       showActiveProviderAccount();
       broadcastSnapshot();
     }
-    return unifiedController.setModelMode(mode);
+    const st = unifiedController.setModelMode(mode);
+    prewarmNextUnifiedView({ modelMode: mode });
+    return st;
   });
 
   ipc.handle('knitz:unified-set-thinking', (_e, enabled) => {
@@ -4317,6 +4443,21 @@ function registerIpcHandlers() {
 
   ipc.handle('knitz:unified-send', async (_e, payload) => {
     if (!unifiedController) return { ok: false, error: 'Unified chat is not initialized.' };
+    const cleanPromptText = String((payload && payload.text) || '').trim();
+    if (isProjectActive() && cleanPromptText) {
+      const uState = unifiedController.getState();
+      const route = (uState && uState.nextRoute) || null;
+      const activeProv = (route && route.providerId) || store.getActiveProvider() || 'claude';
+      const activeAcct = (route && route.accountId) || (store.getActiveAccount(activeProv) && store.getActiveAccount(activeProv).id) || '';
+      if (activeAcct) {
+        contextEngine.recordUserTurn({
+          providerId: activeProv,
+          accountId: activeAcct,
+          text: cleanPromptText
+        });
+        broadcastSnapshot();
+      }
+    }
     const res = await unifiedController.sendPrompt(payload || {});
     broadcastSnapshot();
     return res;
@@ -4324,6 +4465,13 @@ function registerIpcHandlers() {
 
   ipc.handle('knitz:unified-stop', () => {
     return unifiedController ? unifiedController.stopActiveRun() : null;
+  });
+
+  ipc.handle('knitz:unified-retry-message', async (_e, messageId) => {
+    if (!unifiedController) return { ok: false, error: 'Unified chat is not initialized.' };
+    const res = await unifiedController.retryMessage(String(messageId || ''));
+    broadcastSnapshot();
+    return res;
   });
 
   ipc.handle('knitz:unified-pick-attachments', async () => {
@@ -4445,15 +4593,70 @@ function registerIpcHandlers() {
 
   ipc.handle('knitz:unified-submit-dom-report', async (_e, rawUrl) => {
     const url = typeof rawUrl === 'string' ? rawUrl.trim() : '';
-    if (!isSafeExternalUrl(url) || !url.startsWith('https://github.com/hubforge-labs/Knitz/issues/new')) {
-      return { ok: false, error: 'Blocked unsafe report URL.' };
+    if (!isSafeSupportMailtoUrl(url)) {
+      return { ok: false, error: 'Blocked unsafe report email URL.' };
     }
     await shell.openExternal(url);
     return { ok: true };
   });
 
+  ipc.handle('knitz:send-error-report-email', async (_e, payload = {}) => {
+    const activeModel = unifiedController ? unifiedController.selectedModel : (store ? store.getActiveProvider() : 'unknown');
+    const report = buildUserErrorReport({
+      category: payload && payload.category,
+      summary: payload && payload.summary,
+      details: payload && payload.details,
+      lastError: payload && payload.lastError,
+      appVersion: app.getVersion(),
+      platform: process.platform,
+      arch: process.arch,
+      activeModel
+    });
+    if (!isSafeSupportMailtoUrl(report.mailtoUrl)) {
+      return { ok: false, error: 'Could not construct safe support email link.' };
+    }
+    await shell.openExternal(report.mailtoUrl);
+    return { ok: true, report };
+  });
+
   ipc.handle('knitz:unified-dismiss-dom-report', () => {
     return unifiedController ? unifiedController.dismissDomReport() : null;
+  });
+
+  ipc.handle('knitz:open-synced-history-chat', (_e, payload = {}) => {
+    const providerId = String(payload && payload.providerId || '');
+    const rawUrl = String(payload && payload.url || '').trim();
+    if (!PROVIDER_IDS.includes(providerId) || !rawUrl) {
+      return { ok: false, error: 'Invalid conversation link.' };
+    }
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+    } catch (_) {
+      return { ok: false, error: 'Invalid conversation URL.' };
+    }
+    if (parsed.protocol !== 'https:' || providerForHostname(parsed.hostname) !== providerId) {
+      return { ok: false, error: 'Blocked mismatched provider URL.' };
+    }
+    const cleanUrl = `${parsed.origin}${parsed.pathname}`;
+    store.setActiveProvider(providerId);
+    const acct = store.getActiveAccount(providerId);
+    if (!acct) return { ok: false, error: 'No signed-in account for this AI.' };
+    const entry = getOrCreateView(providerId, acct, cleanUrl);
+    if (entry && entry.view && !entry.view.webContents.isDestroyed()) {
+      const cur = entry.view.webContents.getURL() || '';
+      if (!cur.startsWith(cleanUrl)) {
+        entry.view.webContents.loadURL(cleanUrl).catch(() => {});
+      }
+    }
+    if (unifiedController) {
+      unifiedController.setModelMode(providerId);
+      unifiedController.setWebViewFallback(true);
+    }
+    showActiveProviderAccount();
+    broadcastSnapshot();
+    applyActiveViewBounds();
+    return { ok: true, state: unifiedController ? unifiedController.getState() : null };
   });
 
   ipc.handle('agent:show-top-menu', async (_e, payload) => {
@@ -5285,7 +5488,7 @@ function initUnifiedChatSystem() {
             if (!sawNavStart && expectNavigation) return;
             if (wc.isLoading()) return;
             if (settleTimer) clearTimeout(settleTimer);
-            settleTimer = setTimeout(finish, 750);
+            settleTimer = setTimeout(finish, 120);
           };
           const onFail = () => {
             if (!done) setTimeout(finish, 250);
@@ -5340,7 +5543,7 @@ function initUnifiedChatSystem() {
               missingSelectors: ['composer'],
               error: `${(PROVIDERS[providerId] && PROVIDERS[providerId].name) || providerId} did not respond in the background.`
             });
-          }, 18_000);
+          }, 11_000);
 
           pendingUnifiedSendAcks.set(requestId, (ack) => {
             clearTimeout(timer);
@@ -5361,7 +5564,7 @@ function initUnifiedChatSystem() {
             attachments,
             thinkingEnabled: Boolean(thinkingEnabled),
             startNewChat: Boolean(startNewChat),
-            timeoutMs: 11_000
+            timeoutMs: 7_500
           });
         });
       },
@@ -5427,11 +5630,42 @@ app.on('web-contents-created', (_event, contents) => {
   });
 });
 
+function prewarmNextUnifiedView({ modelMode = null, resetIfUsed = false } = {}) {
+  if (IS_TEST_SMOKE || !unifiedController || !store || !mainWindow || mainWindow.isDestroyed()) return;
+  if (store.state.preferences.unifiedChatEnabled === false) return;
+  if (unifiedController.inFlight) return;
+  const targetMode = modelMode || unifiedController.selectedModel || 'knitz-v1';
+  const candidates = unifiedController.resolveRouteCandidates(targetMode);
+  const route = candidates[0];
+  if (!route || !route.account) return;
+  const viewKey = route.viewKey;
+  const initialUrl = buildProviderAppUrl(route.providerId, PROVIDERS[route.providerId].url, route.account, { disableAiMemory: true });
+  const existed = viewPool.has(viewKey);
+  const entry = getOrCreateView(route.providerId, route.account, initialUrl);
+  if (!entry || !entry.view || entry.view.webContents.isDestroyed()) return;
+  if (viewKey !== activeViewKey || !isLayoutReadyForActiveView(layoutMetrics)) {
+    parkViewOffscreenForBackground(entry.view);
+  }
+  if (existed && resetIfUsed && unifiedUsedViewKeys.has(viewKey) && !isViewActiveForUnifiedBackground(viewKey)) {
+    unifiedUsedViewKeys.delete(viewKey);
+    entry.view.webContents.loadURL(initialUrl).catch(() => {});
+  }
+}
+
 app.whenReady().then(() => {
   aiPreload = resolvePreloadPath('preload-ai.js', { isPackaged: app.isPackaged });
   applyShellPermissionPolicy(session.defaultSession);
   contextEngine = new ContextEngine(path.join(DATA_DIR, 'context'));
   store = new AccountStore(path.join(DATA_DIR, 'state.json'), contextEngine);
+  selectorManifestService = new SelectorManifestService({
+    cachePath: path.join(DATA_DIR, 'selector-manifest-cache.json'),
+    onOverridesUpdated: (overrides, meta) => {
+      console.log(`[selector-manifest] applied v${meta.version} (${meta.source})`);
+      broadcastSelectorOverridesToViews(overrides);
+    },
+    log: (msg) => console.warn(msg)
+  });
+  selectorManifestService.loadCacheSync();
   initBrowserAuthManager();
   initAgentController();
   initUnifiedChatSystem();
@@ -5447,6 +5681,24 @@ app.whenReady().then(() => {
       checkForAppUpdates();
     }, 6 * 60 * 60 * 1000);
     updateCheckTicker.unref();
+
+    const initialManifestCheck = setTimeout(() => {
+      if (selectorManifestService) {
+        selectorManifestService.refresh({ reason: 'startup' }).catch(() => {});
+      }
+    }, 15_000);
+    initialManifestCheck.unref();
+
+    const prewarmTimer = setTimeout(() => {
+      prewarmNextUnifiedView();
+    }, 2_200);
+    prewarmTimer.unref();
+    const manifestTicker = setInterval(() => {
+      if (selectorManifestService) {
+        selectorManifestService.refresh({ reason: 'scheduled' }).catch(() => {});
+      }
+    }, 6 * 60 * 60 * 1000);
+    manifestTicker.unref();
   }
 
   const ticker = setInterval(() => {

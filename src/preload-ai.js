@@ -15,6 +15,7 @@ const {
 } = require('./connectivity-helper');
 const {
   getSelectors,
+  setSelectorOverrides,
   providerForHostname,
   isChatPagePath,
   isConversationPath,
@@ -30,6 +31,15 @@ const {
   isLoginRedirectPath,
   SIGN_IN_BUTTON_TEXT
 } = require('./providers/selectors');
+const {
+  walkElementsDeep,
+  querySelectorDeep,
+  querySelectorAllDeep,
+  scoreComposerCandidate,
+  scoreSendButtonCandidate,
+  scoreStopButtonCandidate,
+  isLikelyAssistantReplyDelta
+} = require('./providers/dom-heuristics');
 const {
   DEFAULT_WRITING_STYLE_PRESET,
   buildWritingStylePrefix,
@@ -108,6 +118,9 @@ let sseActiveUntil = 0;
 
 ipcRenderer.on('ai-view:config', (_event, cfg) => {
   if (cfg && typeof cfg === 'object') {
+    if (cfg.selectorOverrides && typeof cfg.selectorOverrides === 'object') {
+      setSelectorOverrides(cfg.selectorOverrides);
+    }
     const prevCollapseAiSidebar = accountConfig.collapseAiSidebarByDefault !== false;
     accountConfig = { ...accountConfig, ...cfg };
     // The app now counts this account as signed out (e.g. its login cookie was deleted):
@@ -127,6 +140,12 @@ ipcRenderer.on('ai-view:config', (_event, cfg) => {
     }
     tryAutoFillLoginEmail();
     tryAutoConnectGoogleSso();
+  }
+});
+
+ipcRenderer.on('ai-view:selector-overrides', (_event, overrides) => {
+  if (overrides && typeof overrides === 'object') {
+    setSelectorOverrides(overrides);
   }
 });
 
@@ -222,9 +241,43 @@ let activeAgentWatch = null;
 function isProviderStillGenerating() {
   if (!document || !document.body) return false;
   for (const sel of getSelectors('stopButton', window.location.hostname)) {
-    const el = document.querySelector(sel);
+    const el = querySelectorDeep(document, sel);
     if (el && isElementVisible(el)) return true;
   }
+  // Heuristic fallback: detect a visible Stop control near the composer even if selectors changed
+  try {
+    const editor = findComposerElement();
+    const composerRect = editor && typeof editor.getBoundingClientRect === 'function'
+      ? editor.getBoundingClientRect()
+      : null;
+    const scopeRoot = (editor && typeof editor.closest === 'function' && editor.closest('form, fieldset')) || document.body;
+    let foundStop = false;
+    walkElementsDeep(scopeRoot, (el) => {
+      const tag = String(el.tagName || '').toUpperCase();
+      const role = String(el.getAttribute && el.getAttribute('role') || '').toLowerCase();
+      if (tag !== 'BUTTON' && role !== 'button') return false;
+      if (!isElementVisible(el)) return false;
+      const rect = el.getBoundingClientRect();
+      const score = scoreStopButtonCandidate({
+        ariaLabel: el.getAttribute('aria-label') || '',
+        title: el.getAttribute('title') || '',
+        tooltip: el.getAttribute('mattooltip') || el.getAttribute('data-tooltip') || '',
+        text: (el.innerText || el.textContent || '').trim().slice(0, 48),
+        testId: el.getAttribute('data-testid') || el.getAttribute('data-test-id') || '',
+        className: typeof el.className === 'string' ? el.className : '',
+        svgHtml: el.querySelector && el.querySelector('svg') ? el.querySelector('svg').outerHTML.slice(0, 800) : '',
+        sameFormOrScope: Boolean(scopeRoot !== document.body && scopeRoot.contains(el)),
+        inNavOrAside: Boolean(el.closest && el.closest('nav, aside, header')),
+        rect
+      }, composerRect);
+      if (score >= 50) {
+        foundStop = true;
+        return true;
+      }
+      return false;
+    });
+    if (foundStop) return true;
+  } catch (_) {}
   return false;
 }
 
@@ -464,7 +517,103 @@ function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectA
   let bestThinkingSeen = '';
   let bestStatusSeen = '';
   let bestToolsSeen = [];
+  let heuristicAssistantEl = null;
+  let heuristicAssistantText = '';
+  let turnMutationObserver = null;
+  let lastMutationEmitAt = 0;
+  let mutationEmitTimer = null;
   const startedAt = Date.now();
+  const initialUserText = (queryConversationDomTurns().lastUserText || lastDomUserText || '').trim();
+
+  // Selector-free MutationObserver fallback: catches growing assistant replies even when every
+  // provider CSS class or data-testid changes on the page.
+  const evaluateMutatedNode = (rawNode) => {
+    if (!rawNode) return;
+    let el = rawNode.nodeType === 1 ? rawNode : rawNode.parentElement;
+    if (!el || !el.isConnected) return;
+    const composer = findComposerElement();
+    if (composer && (composer === el || composer.contains(el) || el.contains(composer))) return;
+    if (el.closest && el.closest('nav, aside, header, footer, form, [role="dialog"], [role="navigation"]')) return;
+
+    // Ascend to a meaningful response block container without jumping all the way to <main> or <body>
+    const blockCandidate = el.closest
+      ? (el.closest('model-response, message-content, article, [data-message-author-role], [data-testid*="message" i], [data-testid*="turn" i], section') || el)
+      : el;
+    if (blockCandidate === document.body || blockCandidate === document.documentElement) return;
+    if (composer && blockCandidate.contains(composer)) return;
+
+    const rawText = serializeAssistantNodeWithCodeFences(blockCandidate);
+    if (!isLikelyAssistantReplyDelta({
+      text: rawText,
+      beforeText: beforeAssistantText,
+      userText: initialUserText,
+      insideComposer: false,
+      insideChrome: false
+    })) {
+      return;
+    }
+
+    if (rawText.length >= heuristicAssistantText.length) {
+      heuristicAssistantEl = blockCandidate;
+      heuristicAssistantText = rawText;
+      sawActivity = true;
+      stableSince = Date.now();
+      // Push DOM-streamed tokens right away (throttled ~75ms) instead of waiting for the next poll
+      const now = Date.now();
+      const flushMutationDelta = () => {
+        mutationEmitTimer = null;
+        if (finished) return;
+        lastMutationEmitAt = Date.now();
+        const bestText = pickBestTurnText(sseText, heuristicAssistantText);
+        if (bestText && bestText !== lastSeenText) {
+          emitIfChanged(bestText, null);
+        }
+      };
+      if (now - lastMutationEmitAt >= 75) {
+        flushMutationDelta();
+      } else if (!mutationEmitTimer) {
+        mutationEmitTimer = setTimeout(flushMutationDelta, 75);
+      }
+    }
+  };
+
+  try {
+    const observeRoot = document.querySelector('main, [role="main"]') || document.body;
+    if (observeRoot && typeof MutationObserver === 'function') {
+      turnMutationObserver = new MutationObserver((mutations) => {
+        if (finished) return;
+        for (const m of mutations) {
+          if (m.type === 'characterData') {
+            evaluateMutatedNode(m.target);
+          } else if (m.type === 'childList') {
+            if (m.addedNodes && m.addedNodes.length > 0) {
+              for (let i = 0; i < m.addedNodes.length; i++) {
+                evaluateMutatedNode(m.addedNodes[i]);
+              }
+            } else if (m.target) {
+              evaluateMutatedNode(m.target);
+            }
+          }
+        }
+      });
+      turnMutationObserver.observe(observeRoot, {
+        childList: true,
+        subtree: true,
+        characterData: true
+      });
+    }
+  } catch (_) {}
+
+  const stopMutationObserver = () => {
+    if (mutationEmitTimer) {
+      clearTimeout(mutationEmitTimer);
+      mutationEmitTimer = null;
+    }
+    if (turnMutationObserver) {
+      try { turnMutationObserver.disconnect(); } catch (_) {}
+      turnMutationObserver = null;
+    }
+  };
 
   const sendProgress = (text, extra = {}) => {
     if (isUnified) {
@@ -514,17 +663,24 @@ function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectA
     if (finished) return;
     finished = true;
     clearInterval(pollId);
+    stopMutationObserver();
     if (activeAgentWatch && activeAgentWatch.requestId === requestId) {
       activeAgentWatch = null;
     }
     const domTurns = queryConversationDomTurns();
     const isNewAssistantNode = Boolean(domTurns.lastAssistantEl && domTurns.lastAssistantEl !== beforeAssistantEl);
-    const domText = domTurns.lastAssistantText && domTurns.lastAssistantText !== beforeAssistantText
+    const selectorDomText = domTurns.lastAssistantText && domTurns.lastAssistantText !== beforeAssistantText
       ? domTurns.lastAssistantText
       : '';
+    const domText = pickBestTurnText(selectorDomText, heuristicAssistantText);
+    const resolvedAssistantEl = isNewAssistantNode
+      ? domTurns.lastAssistantEl
+      : (heuristicAssistantEl && heuristicAssistantEl.isConnected && heuristicAssistantEl !== beforeAssistantEl
+        ? heuristicAssistantEl
+        : null);
     const candidateSse = pickBestTurnText(text || '', sseText);
     const finalText = pickBestTurnText(candidateSse, domText);
-    const domActivity = isUnified ? scrapeLiveActivityFromDom(isNewAssistantNode ? domTurns.lastAssistantEl : null) : null;
+    const domActivity = isUnified ? scrapeLiveActivityFromDom(resolvedAssistantEl) : null;
     const finalThinking = sseThinking.length >= (domActivity?.thinking?.length || 0)
       ? (sseThinking || bestThinkingSeen)
       : (domActivity.thinking || bestThinkingSeen);
@@ -619,12 +775,18 @@ function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectA
 
     const domTurns = queryConversationDomTurns();
     const isNewAssistantNode = Boolean(domTurns.lastAssistantEl && domTurns.lastAssistantEl !== beforeAssistantEl);
-    const domText = domTurns.lastAssistantText && domTurns.lastAssistantText !== beforeAssistantText
+    const selectorDomText = domTurns.lastAssistantText && domTurns.lastAssistantText !== beforeAssistantText
       ? domTurns.lastAssistantText
       : '';
+    const domText = pickBestTurnText(selectorDomText, heuristicAssistantText);
     const bestText = pickBestTurnText(sseText, domText);
+    const resolvedAssistantEl = isNewAssistantNode
+      ? domTurns.lastAssistantEl
+      : (heuristicAssistantEl && heuristicAssistantEl.isConnected && heuristicAssistantEl !== beforeAssistantEl
+        ? heuristicAssistantEl
+        : null);
     const domActivity = isUnified
-      ? scrapeLiveActivityFromDom(isNewAssistantNode ? domTurns.lastAssistantEl : null)
+      ? scrapeLiveActivityFromDom(resolvedAssistantEl)
       : null;
     const liveDomArts = isUnified ? getFreshDomArtifacts() : [];
 
@@ -654,7 +816,7 @@ function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectA
 
     if (sseCompleted && !generating) {
       // Wait briefly for React/DOM to paint final tokens before scraping DOM + images
-      if (now - sseCompletedAt < 450) return;
+      if (now - sseCompletedAt < 90) return;
       if (expectImage && !hasNewImage && elapsed < 45_000) {
         if (!stableSince) stableSince = now;
         if (now - stableSince < 7000) return;
@@ -670,14 +832,14 @@ function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectA
 
     if (!generating && sawActivity && (bestText || hasNewImage)) {
       if (!stableSince) stableSince = now;
-      let settleNeed = 2800;
+      let settleNeed = 1100;
       if (expectImage && !hasNewImage) settleNeed = 7500;
       else if (looksLikeIncompleteToolStream(bestText)) settleNeed = 6500;
       if (now - stableSince >= settleNeed) {
         await finishTurn({ text: bestText });
       }
     }
-  }, 550);
+  }, 220);
 
   activeAgentWatch = {
     requestId,
@@ -736,6 +898,7 @@ function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectA
       finished = true;
       sseInFlight = false;
       clearInterval(pollId);
+      stopMutationObserver();
     }
   };
 }
@@ -2577,7 +2740,7 @@ function queryConversationDomTurns() {
 
   let lastUserText = '';
   for (const sel of userSelectors) {
-    const nodes = document.querySelectorAll(sel);
+    const nodes = querySelectorAllDeep(document, sel);
     if (nodes.length > 0) {
       lastUserText = (nodes[nodes.length - 1].innerText || '').trim();
       if (lastUserText) break;
@@ -2586,7 +2749,7 @@ function queryConversationDomTurns() {
 
   let lastAssistantEl = null;
   for (const sel of assistantSelectors) {
-    const nodes = document.querySelectorAll(sel);
+    const nodes = querySelectorAllDeep(document, sel);
     if (nodes.length > 0) {
       lastAssistantEl = nodes[nodes.length - 1];
       break;
@@ -2973,32 +3136,140 @@ function captureFileListAsAssets(fileList, kind = 'uploaded') {
 
 function findComposerElement() {
   if (!document) return null;
+  // Tier 1: verified remote overrides + bundled selectors (piercing open Shadow DOM)
   for (const sel of getSelectors('composer', window.location.hostname)) {
-    const el = document.querySelector(sel);
-    if (!el) continue;
-    const rect = el.getBoundingClientRect();
-    if (rect.width > 40 && rect.height > 12) return el;
+    const matches = querySelectorAllDeep(document, sel);
+    for (const el of matches) {
+      if (!el || !isElementVisible(el)) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 40 && rect.height > 12) return el;
+    }
   }
-  return null;
+
+  // Tier 2: geometric + semantic heuristic fallback when provider selectors change
+  const viewport = {
+    width: window.innerWidth || 1280,
+    height: window.innerHeight || 800
+  };
+  let bestEl = null;
+  let bestScore = 24;
+  walkElementsDeep(document.body || document, (el) => {
+    const tag = String(el.tagName || '').toUpperCase();
+    const role = String((el.getAttribute && el.getAttribute('role')) || '').toLowerCase();
+    const isContentEditable = Boolean(el.isContentEditable || el.getAttribute?.('contenteditable') === 'true');
+    if (tag !== 'TEXTAREA' && tag !== 'INPUT' && !isContentEditable && role !== 'textbox') return false;
+    if (!isElementVisible(el)) return false;
+    const rect = el.getBoundingClientRect();
+    const score = scoreComposerCandidate({
+      tagName: tag,
+      role,
+      contentEditable: isContentEditable,
+      disabled: Boolean(el.disabled || el.getAttribute?.('aria-disabled') === 'true'),
+      readOnly: Boolean(el.readOnly || el.getAttribute?.('aria-readonly') === 'true'),
+      type: el.getAttribute?.('type') || '',
+      ariaLabel: el.getAttribute?.('aria-label') || '',
+      placeholder: el.getAttribute?.('placeholder') || el.getAttribute?.('data-placeholder') || '',
+      name: el.getAttribute?.('name') || '',
+      id: el.id || '',
+      inNavOrAside: Boolean(el.closest && el.closest('nav, aside, [role="navigation"]')),
+      inHeader: Boolean(el.closest && el.closest('header')),
+      inDialog: Boolean(el.closest && el.closest('[role="dialog"], dialog, [aria-modal="true"]')),
+      rect
+    }, viewport);
+    if (score > bestScore) {
+      bestScore = score;
+      bestEl = el;
+    }
+    return false;
+  });
+  return bestEl;
 }
 
-function findSendButton(editor = null) {
+function snapshotDisabledButtonsNearComposer(editor) {
+  const disabled = new WeakSet();
+  if (!document || !editor) return disabled;
+  try {
+    const scope = (typeof editor.closest === 'function' && editor.closest('form, fieldset')) || editor.parentElement?.parentElement || document.body;
+    walkElementsDeep(scope, (el) => {
+      const tag = String(el.tagName || '').toUpperCase();
+      const role = String(el.getAttribute?.('role') || '').toLowerCase();
+      if (tag !== 'BUTTON' && role !== 'button') return false;
+      if (el.disabled || String(el.getAttribute?.('aria-disabled') || '').toLowerCase() === 'true') {
+        disabled.add(el);
+      }
+      return false;
+    });
+  } catch (_) {}
+  return disabled;
+}
+
+function findSendButton(editor = null, { disabledBeforeTyping = null } = {}) {
   if (!document) return null;
+  // Tier 1: verified remote overrides + bundled selectors (piercing open Shadow DOM)
   for (const sel of getSelectors('sendButton', window.location.hostname)) {
-    const btn = document.querySelector(sel);
-    if (btn && !btn.disabled && isElementVisible(btn)) return btn;
+    const btn = querySelectorDeep(document, sel);
+    if (btn && !btn.disabled && String(btn.getAttribute?.('aria-disabled') || '').toLowerCase() !== 'true' && isElementVisible(btn)) {
+      return btn;
+    }
   }
-  // Scoped fallback inside the composer's own form/container (catches icon-only submit buttons)
+  // Tier 2: scoped fallback inside the composer's own form/container (catches icon-only submit buttons)
   const scope = editor && typeof editor.closest === 'function'
     ? (editor.closest('form, fieldset') || editor.parentElement?.parentElement || null)
     : null;
   if (scope) {
-    const candidates = scope.querySelectorAll('button[type="submit"], button[aria-label*="submit" i], div[role="button"][aria-disabled="false"]');
+    const candidates = querySelectorAllDeep(scope, 'button[type="submit"], button[aria-label*="submit" i], div[role="button"][aria-disabled="false"]');
     for (const btn of candidates) {
       if (btn && !btn.disabled && isElementVisible(btn)) return btn;
     }
   }
-  return null;
+
+  // Tier 3: behavioral + geometric scoring near the composer (works even with obfuscated attributes)
+  const composerRect = editor && typeof editor.getBoundingClientRect === 'function'
+    ? editor.getBoundingClientRect()
+    : null;
+  const searchRoot = scope || document.body || document;
+  let bestBtn = null;
+  let bestScore = 34;
+
+  const inspectRoot = (rootEl) => {
+    walkElementsDeep(rootEl, (el) => {
+      const tag = String(el.tagName || '').toUpperCase();
+      const role = String(el.getAttribute?.('role') || '').toLowerCase();
+      if (tag !== 'BUTTON' && role !== 'button') return false;
+      if (!isElementVisible(el)) return false;
+      const rect = el.getBoundingClientRect();
+      const score = scoreSendButtonCandidate({
+        tagName: tag,
+        role,
+        type: el.getAttribute?.('type') || '',
+        disabled: Boolean(el.disabled),
+        ariaDisabled: el.getAttribute?.('aria-disabled') || '',
+        ariaLabel: el.getAttribute?.('aria-label') || '',
+        title: el.getAttribute?.('title') || '',
+        tooltip: el.getAttribute?.('mattooltip') || el.getAttribute?.('data-tooltip') || '',
+        text: (el.innerText || el.textContent || '').trim().slice(0, 48),
+        testId: el.getAttribute?.('data-testid') || el.getAttribute?.('data-test-id') || '',
+        className: typeof el.className === 'string' ? el.className : '',
+        hasSvg: Boolean(el.querySelector && el.querySelector('svg')),
+        sameFormOrScope: Boolean(scope && scope.contains(el)),
+        becameEnabledAfterInput: Boolean(disabledBeforeTyping && disabledBeforeTyping.has(el)),
+        inNavOrAside: Boolean(el.closest && el.closest('nav, aside, [role="navigation"]')),
+        inHeader: Boolean(el.closest && el.closest('header')),
+        rect
+      }, composerRect);
+      if (score > bestScore) {
+        bestScore = score;
+        bestBtn = el;
+      }
+      return false;
+    });
+  };
+
+  inspectRoot(searchRoot);
+  if (!bestBtn && searchRoot !== document.body && document.body && composerRect) {
+    inspectRoot(document.body);
+  }
+  return bestBtn;
 }
 
 function readComposerText(el) {
@@ -3085,13 +3356,33 @@ function writeComposerText(el, newText) {
 async function waitForComposerElement(timeoutMs = 4000) {
   const existing = findComposerElement();
   if (existing) return existing;
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 150));
-    const el = findComposerElement();
-    if (el) return el;
-  }
-  return null;
+  return new Promise((resolve) => {
+    let settled = false;
+    let observer = null;
+    const finish = (el) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(hardTimer);
+      clearInterval(pollTimer);
+      if (observer) {
+        try { observer.disconnect(); } catch (_) {}
+      }
+      resolve(el || null);
+    };
+    const check = () => {
+      const el = findComposerElement();
+      if (el) finish(el);
+    };
+    const hardTimer = setTimeout(() => finish(findComposerElement()), timeoutMs);
+    const pollTimer = setInterval(check, 80);
+    try {
+      const root = document.body || document.documentElement;
+      if (root && typeof MutationObserver === 'function') {
+        observer = new MutationObserver(check);
+        observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['contenteditable', 'disabled', 'class', 'style'] });
+      }
+    } catch (_) {}
+  });
 }
 
 const HANDOFF_ENVELOPE_MARKERS = [
@@ -3640,6 +3931,7 @@ async function applyHandoffToComposerAndSubmit({
       .map((a) => a.filename)
       .filter(Boolean);
 
+    const disabledBeforeTyping = snapshotDisabledButtonsNearComposer(editor);
     let wroteOk = writeComposerText(editor, finalText);
     if (!wroteOk && verifySubmit) {
       try {
@@ -3673,14 +3965,12 @@ async function applyHandoffToComposerAndSubmit({
       });
     }
     const waitForBtn = async (limitMs) => {
-      await new Promise((r) => setTimeout(r, 150));
-      let btn = findSendButton(editor);
-      if (!btn) {
-        const btnDeadline = Date.now() + limitMs;
-        while (Date.now() < btnDeadline && !btn) {
-          await new Promise((r) => setTimeout(r, 150));
-          btn = findSendButton(editor);
-        }
+      let btn = findSendButton(editor, { disabledBeforeTyping });
+      if (btn) return btn;
+      const btnDeadline = Date.now() + limitMs;
+      while (Date.now() < btnDeadline && !btn) {
+        await new Promise((r) => setTimeout(r, 45));
+        btn = findSendButton(editor, { disabledBeforeTyping });
       }
       return btn;
     };
@@ -4800,7 +5090,7 @@ function reportSelectorHealth(healthy, missing = []) {
 function hasAnySelectorMatch(feature) {
   return getSelectors(feature, window.location.hostname).some((sel) => {
     try {
-      return Boolean(document.querySelector(sel));
+      return Boolean(querySelectorDeep(document, sel));
     } catch (_) {
       return false;
     }
@@ -5313,6 +5603,68 @@ function runPeriodicChecks() {
   try {
     checkBackgroundInterruptionState();
   } catch (_) {}
+  try {
+    syncProviderSidebarHistory();
+  } catch (_) {}
+}
+
+let lastSyncedProviderHistorySig = '';
+
+function syncProviderSidebarHistory() {
+  if (!document || !document.body || document.readyState !== 'complete') return;
+  const { hostname, origin } = window.location;
+  if (providerForHostname(hostname) !== PROVIDER_ID) return;
+
+  const items = [];
+  const seenUrls = new Set();
+  const skipTitles = /^(?:new\s+chat|home|explore|gpts?|library|projects?|settings?|upgrade|sign\s+in|log\s+in)$/i;
+
+  const collectLinksFrom = (rootEl) => {
+    if (!rootEl || items.length >= 30) return;
+    const anchors = querySelectorAllDeep(rootEl, 'a[href]');
+    for (const a of anchors) {
+      if (items.length >= 30) break;
+      const rawHref = a.getAttribute && a.getAttribute('href');
+      if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:')) continue;
+      let u;
+      try {
+        u = new URL(rawHref, origin);
+      } catch (_) {
+        continue;
+      }
+      if (u.origin !== origin) continue;
+      if (!isConversationPath(PROVIDER_ID, u.pathname)) continue;
+      const cleanUrl = `${u.origin}${u.pathname}`;
+      if (seenUrls.has(cleanUrl)) continue;
+      const rawTitle = (a.getAttribute('title') || a.getAttribute('aria-label') || a.innerText || a.textContent || '')
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .find((s) => s.length > 0) || '';
+      const cleanTitle = sanitizeDisplayUnicode(rawTitle).replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (!cleanTitle || cleanTitle.length < 2 || skipTitles.test(cleanTitle)) continue;
+      seenUrls.add(cleanUrl);
+      items.push({ title: cleanTitle, url: cleanUrl });
+    }
+  };
+
+  for (const sel of getSelectors('sidebarContainer', hostname)) {
+    const container = querySelectorDeep(document, sel);
+    if (container) collectLinksFrom(container);
+    if (items.length >= 30) break;
+  }
+  if (items.length === 0) {
+    collectLinksFrom(document);
+  }
+  if (items.length === 0) return;
+
+  const sig = items.map((it) => `${it.url}|${it.title}`).join('\n');
+  if (sig === lastSyncedProviderHistorySig) return;
+  lastSyncedProviderHistorySig = sig;
+  ipcRenderer.send('ai-view:provider-history', {
+    accountId: ACCOUNT_ID,
+    providerId: PROVIDER_ID,
+    items
+  });
 }
 
 try {

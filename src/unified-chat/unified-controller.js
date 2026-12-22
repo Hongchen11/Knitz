@@ -44,7 +44,7 @@ const {
 const KNITZ_V1_POOL = Object.freeze(['claude', 'gemini', 'gpt']);
 const STANDALONE_PROVIDERS = Object.freeze(['deepseek', 'qwen', 'grok']);
 const ALL_UNIFIED_MODELS = Object.freeze(['knitz-v1', 'claude', 'gemini', 'gpt', 'deepseek', 'qwen', 'grok']);
-const MAX_ROTATION_HOPS = 4;
+const MAX_ROTATION_HOPS = 6;
 const MAX_HANDOFF_TURNS = 10;
 
 /**
@@ -77,6 +77,7 @@ function deriveChatTitle(text) {
  * @param {{
  *   artifactsList?: Array<{ title?: string, filename: string, content?: string }>,
  *   interruptedPartialText?: string,
+ *   interruptedReason?: 'limit' | 'error' | null,
  *   previousProviderName?: string,
  *   writingStyle?: { preset?: string, custom?: string } | null,
  *   memorySummary?: string
@@ -143,9 +144,12 @@ function compileUnifiedThreadHandoff(chat, nextUserPrompt, opts = {}) {
 
   if (partial) {
     const prevName = opts.previousProviderName || 'the previous AI';
+    const whyText = opts.interruptedReason === 'error'
+      ? 'encountered an error mid-response'
+      : 'hit message limit mid-response';
     lines.push(
       '',
-      `Interrupted reply from ${prevName} (hit message limit mid-response):`,
+      `Interrupted reply from ${prevName} (${whyText}):`,
       partial.length > 2500 ? `${partial.slice(0, 2500)}…` : partial,
       '',
       `Please finish answering the user's request seamlessly from where ${prevName} stopped:`,
@@ -260,6 +264,7 @@ class UnifiedChatController {
      *   handedOffFrom: string | null,
      *   hopsUsed: number,
      *   triedKeys: Set<string>,
+     *   failedProviders: Set<string>,
      *   partialText: string,
      *   thinkingText: string,
      *   statusText: string,
@@ -382,10 +387,10 @@ class UnifiedChatController {
    * - Standalone / single-provider selections NEVER cross into other providers.
    *
    * @param {string} modelMode
-   * @param {{ preferredProvider?: string | null, preferredAccountId?: string | null, excludeKeys?: Set<string> }} [opts]
+   * @param {{ preferredProvider?: string | null, preferredAccountId?: string | null, excludeKeys?: Set<string>, excludeProviders?: Set<string> }} [opts]
    * @returns {Array<{ providerId: string, providerName: string, account: any, viewKey: string }>}
    */
-  resolveRouteCandidates(modelMode, { preferredProvider = null, preferredAccountId = null, excludeKeys = new Set() } = {}) {
+  resolveRouteCandidates(modelMode, { preferredProvider = null, preferredAccountId = null, excludeKeys = new Set(), excludeProviders = new Set() } = {}) {
     const snap = this.store.getSnapshot();
     const providersMeta = (snap && snap.providers) || {};
     const accounts = (snap && Array.isArray(snap.accounts)) ? snap.accounts : [];
@@ -410,6 +415,7 @@ class UnifiedChatController {
     const candidates = [];
 
     for (const pid of providerOrder) {
+      if (excludeProviders.has(pid)) continue;
       const pMeta = providersMeta[pid];
       if (!pMeta) continue;
 
@@ -889,10 +895,32 @@ class UnifiedChatController {
       id: makeId('umsg'),
       role: 'user',
       text: cleanText,
-      attachments: attachments.map((a) => ({
-        filename: String(a.filename || 'file'),
-        mimeType: String(a.mimeType || 'application/octet-stream')
-      })),
+      attachments: attachments.map((a) => {
+        const mimeType = String(a.mimeType || 'application/octet-stream');
+        const item = {
+          filename: String(a.filename || 'file'),
+          mimeType,
+          byteLength: Number(a.byteLength) || 0
+        };
+        if (typeof a.previewDataUrl === 'string' && a.previewDataUrl.startsWith('data:image/') && a.previewDataUrl.length <= 260_000) {
+          item.previewDataUrl = a.previewDataUrl;
+        } else if (mimeType.startsWith('image/') && typeof a.dataB64 === 'string' && a.dataB64.length > 0 && a.dataB64.length <= 240_000) {
+          item.previewDataUrl = `data:${mimeType};base64,${a.dataB64}`;
+        }
+        if (typeof a.previewText === 'string' && a.previewText.length > 0) {
+          item.previewText = a.previewText.slice(0, 24_000);
+        } else if (
+          typeof a.dataB64 === 'string' &&
+          a.dataB64.length > 0 &&
+          a.dataB64.length <= 120_000 &&
+          (mimeType.startsWith('text/') || /json|xml|javascript|typescript|svg|csv|yaml|x-sh|x-python/i.test(mimeType))
+        ) {
+          try {
+            item.previewText = Buffer.from(a.dataB64, 'base64').toString('utf8').slice(0, 24_000);
+          } catch (_) {}
+        }
+        return item;
+      }),
       createdAt: Date.now()
     };
     if (chat.messages.length === 0 && cleanText) {
@@ -907,10 +935,96 @@ class UnifiedChatController {
       userPrompt: cleanText,
       attachments,
       triedKeys: new Set(),
+      failedProviders: new Set(),
       hopsUsed: 0,
       handedOffFrom: null,
-      interruptedPartialText: ''
+      interruptedPartialText: '',
+      interruptedReason: null
     });
+  }
+
+  /**
+   * Regenerate / retry an assistant message by removing it (and any later turns) and re-sending
+   * the preceding user prompt cleanly.
+   *
+   * @param {string} messageId
+   */
+  async retryMessage(messageId) {
+    if (this.inFlight) {
+      return { ok: false, error: 'Wait for the current reply to finish, or click Stop.' };
+    }
+    const chat = this.getActiveChat();
+    if (!chat || !Array.isArray(chat.messages) || chat.messages.length === 0) {
+      return { ok: false, error: 'Nothing to retry.' };
+    }
+    let targetIdx = chat.messages.findIndex((m) => m && m.id === messageId && m.role === 'assistant');
+    if (targetIdx < 0) {
+      for (let i = chat.messages.length - 1; i >= 0; i--) {
+        if (chat.messages[i] && chat.messages[i].role === 'assistant') {
+          targetIdx = i;
+          break;
+        }
+      }
+    }
+    if (targetIdx < 0) {
+      return { ok: false, error: 'No assistant response found to retry.' };
+    }
+
+    let userIdx = -1;
+    for (let i = targetIdx - 1; i >= 0; i--) {
+      if (chat.messages[i] && chat.messages[i].role === 'user') {
+        userIdx = i;
+        break;
+      }
+    }
+    if (userIdx < 0) {
+      return { ok: false, error: 'Could not find the original prompt for this response.' };
+    }
+
+    const userMsg = chat.messages[userIdx];
+    const userPrompt = String(userMsg.text || '').trim();
+    const retryAttachments = Array.isArray(userMsg.attachments) ? userMsg.attachments : [];
+
+    // Keep up through the user message; drop the retried assistant message and anything after it
+    chat.messages = chat.messages.slice(0, userIdx + 1);
+    chat.syncedViewKey = null;
+    chat.updatedAt = Date.now();
+    this.closeArtifactDrawer({ silent: true });
+    this._saveState();
+
+    return this._dispatchWithRotation({
+      chat,
+      userPrompt,
+      attachments: retryAttachments,
+      triedKeys: new Set(),
+      failedProviders: new Set(),
+      hopsUsed: 0,
+      handedOffFrom: null,
+      interruptedPartialText: '',
+      interruptedReason: null
+    });
+  }
+
+  /**
+   * Check whether Knitz-V1 has another ready candidate AI left to route to after a contained AI
+   * encounters an error (send failure, DOM timeout, crash, captcha/login gate, or bridge error).
+   * Standalone models never cross into other providers.
+   *
+   * @param {Record<string, any>} chat
+   * @param {Set<string>} triedKeys
+   * @param {number} hopsUsed
+   * @param {Set<string>} [failedProviders]
+   * @returns {boolean}
+   */
+  _hasKnitzV1FallbackCandidate(chat, triedKeys, hopsUsed, failedProviders = new Set()) {
+    if (!chat || chat.modelMode !== 'knitz-v1' || hopsUsed >= MAX_ROTATION_HOPS) return false;
+    const remaining = this.resolveRouteCandidates('knitz-v1', {
+      preferredProvider: chat.activeProvider,
+      preferredAccountId: chat.activeAccountId,
+      excludeKeys: triedKeys,
+      excludeProviders: failedProviders
+    });
+    return remaining.length > 0;
   }
 
   /**
@@ -919,16 +1033,20 @@ class UnifiedChatController {
    *   userPrompt: string,
    *   attachments: Array<Record<string, any>>,
    *   triedKeys: Set<string>,
+   *   failedProviders?: Set<string>,
    *   hopsUsed: number,
    *   handedOffFrom: string | null,
-   *   interruptedPartialText: string
+   *   interruptedPartialText: string,
+   *   interruptedReason?: 'limit' | 'error' | null
    * }} ctx
    */
   async _dispatchWithRotation(ctx) {
+    const failedProviders = ctx.failedProviders instanceof Set ? ctx.failedProviders : new Set();
     const candidates = this.resolveRouteCandidates(ctx.chat.modelMode, {
       preferredProvider: ctx.chat.activeProvider,
       preferredAccountId: ctx.chat.activeAccountId,
-      excludeKeys: ctx.triedKeys
+      excludeKeys: ctx.triedKeys,
+      excludeProviders: failedProviders
     });
 
     if (candidates.length === 0) {
@@ -1001,6 +1119,7 @@ class UnifiedChatController {
         {
           artifactsList: savedChatArtifacts,
           interruptedPartialText: ctx.interruptedPartialText,
+          interruptedReason: ctx.interruptedReason || 'limit',
           previousProviderName: ctx.handedOffFrom || '',
           writingStyle: styleConfig,
           memorySummary: activeMemorySummary
@@ -1033,6 +1152,7 @@ class UnifiedChatController {
         handedOffFrom: effectiveHandedOffFrom,
         hopsUsed: ctx.hopsUsed,
         triedKeys: ctx.triedKeys,
+        failedProviders,
         partialText: '',
         thinkingText: '',
         statusText: '',
@@ -1066,8 +1186,24 @@ class UnifiedChatController {
           return;
         }
 
-        // Human challenge / sign-in required -> open independent interruption popup window!
+        // Human challenge / sign-in required: if Knitz-V1 has another ready AI in its pool,
+        // auto-route seamlessly instead of blocking the user; otherwise open the helper window.
         if (ack && ack.needsInterruption) {
+          if (this._hasKnitzV1FallbackCandidate(ctx.chat, ctx.triedKeys, ctx.hopsUsed, failedProviders)) {
+            this.inFlight = null;
+            this._dispatchWithRotation({
+              chat: ctx.chat,
+              userPrompt: ctx.userPrompt,
+              attachments: ctx.attachments,
+              triedKeys: ctx.triedKeys,
+              failedProviders,
+              hopsUsed: ctx.hopsUsed + 1,
+              handedOffFrom: route.providerName,
+              interruptedPartialText: ctx.interruptedPartialText,
+              interruptedReason: 'error'
+            }).then(resolve);
+            return;
+          }
           this.inFlight.awaitingHuman = true;
           this._emitState();
           if (this.onInterruption) {
@@ -1092,7 +1228,27 @@ class UnifiedChatController {
           return;
         }
 
-        // DOM selector failure -> emit sanitized diagnostic report modal!
+        // Send / DOM layout error on one contained AI -> skip that whole broken provider and
+        // immediately try a different AI in Knitz-V1 BEFORE ever popping the error detected modal!
+        const nextFailedProviders = new Set(failedProviders);
+        nextFailedProviders.add(route.providerId);
+        if (this._hasKnitzV1FallbackCandidate(ctx.chat, ctx.triedKeys, ctx.hopsUsed, nextFailedProviders)) {
+          this.inFlight = null;
+          this._dispatchWithRotation({
+            chat: ctx.chat,
+            userPrompt: ctx.userPrompt,
+            attachments: ctx.attachments,
+            triedKeys: ctx.triedKeys,
+            failedProviders: nextFailedProviders,
+            hopsUsed: ctx.hopsUsed + 1,
+            handedOffFrom: route.providerName,
+            interruptedPartialText: ctx.interruptedPartialText,
+            interruptedReason: 'error'
+          }).then(resolve);
+          return;
+        }
+
+        // No fallback AI available -> emit sanitized diagnostic report modal!
         const report = buildDomIssueReport({
           providerId: route.providerId,
           providerName: route.providerName,
@@ -1113,6 +1269,23 @@ class UnifiedChatController {
         });
       }).catch((err) => {
         if (!this.inFlight || this.inFlight.requestId !== requestId) return;
+        const nextFailedProviders = new Set(failedProviders);
+        nextFailedProviders.add(route.providerId);
+        if (this._hasKnitzV1FallbackCandidate(ctx.chat, ctx.triedKeys, ctx.hopsUsed, nextFailedProviders)) {
+          this.inFlight = null;
+          this._dispatchWithRotation({
+            chat: ctx.chat,
+            userPrompt: ctx.userPrompt,
+            attachments: ctx.attachments,
+            triedKeys: ctx.triedKeys,
+            failedProviders: nextFailedProviders,
+            hopsUsed: ctx.hopsUsed + 1,
+            handedOffFrom: route.providerName,
+            interruptedPartialText: ctx.interruptedPartialText,
+            interruptedReason: 'error'
+          }).then(resolve);
+          return;
+        }
         this.inFlight = null;
         this._emitState();
         resolve({
@@ -1286,6 +1459,7 @@ class UnifiedChatController {
    *   needsInterruption?: boolean,
    *   interruptionKind?: 'captcha' | 'login' | '2fa',
    *   domTimeout?: boolean,
+   *   error?: string | null,
    *   url?: string
    * }} payload
    */
@@ -1297,6 +1471,22 @@ class UnifiedChatController {
     const finalText = sanitizeDisplayUnicode(String(payload.text || cur.partialText || '')).trim();
 
     if (payload.needsInterruption) {
+      if (chat && this._hasKnitzV1FallbackCandidate(chat, cur.triedKeys, cur.hopsUsed, cur.failedProviders)) {
+        this.inFlight = null;
+        const nextResult = await this._dispatchWithRotation({
+          chat,
+          userPrompt: cur.userPrompt,
+          attachments: cur.attachments,
+          triedKeys: cur.triedKeys,
+          failedProviders: cur.failedProviders,
+          hopsUsed: cur.hopsUsed + 1,
+          handedOffFrom: cur.providerName,
+          interruptedPartialText: finalText,
+          interruptedReason: 'error'
+        });
+        cur.settle(nextResult);
+        return;
+      }
       this.inFlight = null;
       this._emitState();
       if (this.onInterruption) {
@@ -1331,17 +1521,38 @@ class UnifiedChatController {
           userPrompt: cur.userPrompt,
           attachments: cur.attachments,
           triedKeys: cur.triedKeys,
+          failedProviders: cur.failedProviders,
           hopsUsed: cur.hopsUsed + 1,
           handedOffFrom: cur.providerName,
-          interruptedPartialText: finalText
+          interruptedPartialText: finalText,
+          interruptedReason: 'limit'
         });
         cur.settle(nextResult);
         return;
       }
     }
 
-    // Empty response + stream timeout with no limit and no challenge -> DOM selector breakage!
-    if (!finalText && payload.domTimeout && (!Array.isArray(payload.images) || payload.images.length === 0)) {
+    // Empty response + stream timeout or explicit provider error -> skip that broken provider and
+    // try a different AI in Knitz-V1 first BEFORE ever showing the error detected modal!
+    if (!finalText && (payload.domTimeout || payload.error) && (!Array.isArray(payload.images) || payload.images.length === 0)) {
+      const nextFailedProviders = new Set(cur.failedProviders || []);
+      nextFailedProviders.add(cur.providerId);
+      if (chat && this._hasKnitzV1FallbackCandidate(chat, cur.triedKeys, cur.hopsUsed, nextFailedProviders)) {
+        this.inFlight = null;
+        const nextResult = await this._dispatchWithRotation({
+          chat,
+          userPrompt: cur.userPrompt,
+          attachments: cur.attachments,
+          triedKeys: cur.triedKeys,
+          failedProviders: nextFailedProviders,
+          hopsUsed: cur.hopsUsed + 1,
+          handedOffFrom: cur.providerName,
+          interruptedPartialText: finalText,
+          interruptedReason: 'error'
+        });
+        cur.settle(nextResult);
+        return;
+      }
       const report = buildDomIssueReport({
         providerId: cur.providerId,
         providerName: cur.providerName,
@@ -1354,7 +1565,7 @@ class UnifiedChatController {
       this.inFlight = null;
       this._emitState();
       if (this.onDomIssue) this.onDomIssue(report);
-      cur.settle({ ok: false, domIssue: true, report, error: report.summaryText });
+      cur.settle({ ok: false, domIssue: true, report, error: payload.error || report.summaryText });
       return;
     }
 

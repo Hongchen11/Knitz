@@ -218,6 +218,44 @@ function isNewerVersion(candidate, current) {
 }
 
 /**
+ * Classify how significant an incoming update is compared to the installed version.
+ * - 'major': breaking / flagship release (X.0.0)
+ * - 'minor': feature release (x.Y.0)
+ * - 'patch': bugfix / minor patch (x.y.Z or commit-only source update with same X.Y)
+ * - 'none':  not newer
+ * @param {string} currentVersion
+ * @param {string | null | undefined} targetVersion
+ * @returns {'major' | 'minor' | 'patch' | 'none'}
+ */
+function classifyUpdateImpact(currentVersion, targetVersion) {
+  const cur = parseSemver(currentVersion);
+  const tgt = parseSemver(targetVersion || '');
+  if (!cur) return 'patch';
+  if (!tgt) return 'patch';
+  const cmp = compareSemver(targetVersion || '', currentVersion);
+  if (cmp === null || cmp < 0) return 'none';
+  if (cmp === 0) return 'patch';
+  if (tgt.major > cur.major) return 'major';
+  if (tgt.minor > cur.minor) return 'minor';
+  return 'patch';
+}
+
+/**
+ * Decide whether an update should auto-open the update modal on its own.
+ * Minor patches (`2.1.0 -> 2.1.1` or same-minor hotfixes) stay quiet so users are never
+ * spammed with popups; users can still apply them anytime from the sidebar or Settings.
+ * @param {{ available?: boolean, skipped?: boolean, state?: string, updateImpact?: string, isSilentPatch?: boolean, currentVersion?: string, version?: string | null }} status
+ * @returns {boolean}
+ */
+function shouldAutoPromptUpdate(status) {
+  if (!status || !status.available || status.skipped) return false;
+  if (!['downloaded', 'available', 'manual'].includes(String(status.state || ''))) return false;
+  if (status.isSilentPatch === true) return false;
+  const impact = status.updateImpact || classifyUpdateImpact(status.currentVersion || '', status.version || '');
+  return impact === 'major' || impact === 'minor';
+}
+
+/**
  * @param {string} text
  * @returns {string}
  */
@@ -1104,6 +1142,8 @@ module.exports = {
   parseSemver,
   compareSemver,
   isNewerVersion,
+  classifyUpdateImpact,
+  shouldAutoPromptUpdate,
   decodeHtmlEntities,
   htmlToMarkdown,
   stripGithubMetadata,

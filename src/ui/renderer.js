@@ -212,8 +212,35 @@
   const agentSendBtn = $('btn-agent-send');
   const agentStopBtn = $('btn-agent-stop');
   const agentAttachmentPreviewImageEl = $('agent-attachment-preview-image');
+  const agentAttachmentPreviewTextEl = $('agent-attachment-preview-text');
+  const agentAttachmentPreviewTableWrapEl = $('agent-attachment-preview-table-wrap');
+  const agentAttachmentPreviewPdfEl = $('agent-attachment-preview-pdf');
+  const agentAttachmentPreviewAudioEl = $('agent-attachment-preview-audio');
+  const agentAttachmentPreviewVideoEl = $('agent-attachment-preview-video');
   const agentAttachmentPreviewFileEl = $('agent-attachment-preview-file');
   const agentAttachmentPreviewDetailsEl = $('agent-attachment-preview-details');
+  const attachmentPreviewCopyBtn = $('btn-attachment-preview-copy');
+  let activeAttachmentPreviewRemoveHandler = null;
+  let activeAttachmentPreviewCopyText = '';
+
+  const SUPPORT_EMAIL = 'support@hubforge.tech';
+  let lastCapturedRuntimeError = '';
+  const scrubUiErrorText = (raw) => String(raw || '')
+    .replace(/[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[^\s@<>()"',;:]{2,}/g, '[redacted-email]')
+    .replace(/(?:[A-Za-z]:\\|\/(?:home|Users|var|tmp)\/)[^\s:)'"]+/g, '[path]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200);
+
+  window.addEventListener('error', (ev) => {
+    const msg = (ev && (ev.message || (ev.error && ev.error.message))) || '';
+    if (msg) lastCapturedRuntimeError = scrubUiErrorText(msg);
+  });
+  window.addEventListener('unhandledrejection', (ev) => {
+    const reason = ev && ev.reason;
+    const msg = (reason && reason.message) || (typeof reason === 'string' ? reason : '');
+    if (msg) lastCapturedRuntimeError = scrubUiErrorText(msg);
+  });
   const agentAttachmentPreviewRemoveBtn = $('btn-agent-preview-remove');
 
   const navReloadBtn = $('nav-reload');
@@ -790,7 +817,6 @@ function escapeHtml(str) {
     const topbarEl = $('topbar');
     const unifiedChatPickerEl = $('unified-chat-picker');
     const topbarLiveStatusEl = $('topbar-live-status');
-    const unifiedMemoryTopBtn = $('btn-top-unified-memory');
     const unifiedMoreMenuEl = $('unified-more-menu');
 
     if (topbarEl) {
@@ -808,9 +834,6 @@ function escapeHtml(str) {
     }
     if (topbarLiveStatusEl) {
       topbarLiveStatusEl.classList.toggle('hidden', !unifiedVisible);
-    }
-    if (unifiedMemoryTopBtn) {
-      unifiedMemoryTopBtn.classList.toggle('hidden', !unifiedVisible);
     }
     if (unifiedMoreMenuEl) {
       unifiedMoreMenuEl.classList.toggle('hidden', !unifiedVisible);
@@ -880,8 +903,29 @@ function escapeHtml(str) {
     });
   }
 
+  function resetAttachmentPreviewMedia() {
+    activeAttachmentPreviewRemoveHandler = null;
+    activeAttachmentPreviewCopyText = '';
+    if (agentAttachmentPreviewImageEl) {
+      agentAttachmentPreviewImageEl.classList.remove('is-zoomed');
+      agentAttachmentPreviewImageEl.src = '';
+    }
+    if (agentAttachmentPreviewPdfEl) agentAttachmentPreviewPdfEl.src = 'about:blank';
+    if (agentAttachmentPreviewAudioEl) {
+      try { agentAttachmentPreviewAudioEl.pause(); } catch (_) {}
+      agentAttachmentPreviewAudioEl.removeAttribute('src');
+    }
+    if (agentAttachmentPreviewVideoEl) {
+      try { agentAttachmentPreviewVideoEl.pause(); } catch (_) {}
+      agentAttachmentPreviewVideoEl.removeAttribute('src');
+    }
+  }
+
   function closeModal({ forceAll = false } = {}) {
     const closingId = activeModalId;
+    if (closingId === 'modal-agent-attachment-preview') {
+      resetAttachmentPreviewMedia();
+    }
     if (closingId === 'modal-confirm' && confirmModalResolver) {
       const resolve = confirmModalResolver;
       confirmModalResolver = null;
@@ -1590,18 +1634,25 @@ function escapeHtml(str) {
     activeContextCardEl.classList.toggle('hidden', !showActiveCard);
     if (showActiveCard) {
       setHtml(activeContextCardEl, `
-        <div class="active-ctx-top">
-          <div class="active-ctx-title">
-            <span>${escapeHtml(isProject ? activeCtx.name : 'Current chat')}</span>
-          </div>
-          ${isProject ? '' : '<span class="sso-pill">Not saved</span>'}
+        <div class="agent-conversation-heading">
+          <span>${isProject ? 'Active project' : 'Current chat (unsaved)'}</span>
         </div>
-        <div class="active-ctx-metrics">${escapeHtml(metrics)}</div>
-        <div class="active-ctx-actions">
-          ${isProject
-            ? '<button class="banner-btn" data-ctx-card-action="leave" type="button">Close project</button>'
-            : (hasUnsaved ? '<button class="banner-btn primary" data-ctx-card-action="promote" type="button">Save as project</button>' : '')}
-          <button class="banner-btn" data-ctx-card-action="inspect" type="button">See saved work</button>
+        <div class="agent-projects-tree">
+          <div class="agent-project-conversation active">
+            <button type="button" class="agent-conversation-row active" data-ctx-card-action="inspect" title="${escapeHtml(isProject ? activeCtx.name : 'Current chat')}">
+              <span class="agent-project-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+              </span>
+              <span class="agent-conversation-title">${escapeHtml(isProject ? activeCtx.name : 'Current chat')}</span>
+              <span class="agent-conv-age mono-num">${escapeHtml(metrics)}</span>
+            </button>
+            <div class="agent-row-actions">
+              <button type="button" class="agent-row-icon-btn" data-ctx-card-action="inspect" title="See saved work" aria-label="See saved work">${ICONS.open}</button>
+              ${isProject
+                ? `<button type="button" class="agent-row-icon-btn" data-ctx-card-action="leave" title="Close project" aria-label="Close project"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>`
+                : (hasUnsaved ? `<button type="button" class="agent-row-icon-btn" data-ctx-card-action="promote" title="Save as project" aria-label="Save as project"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>` : '')}
+            </div>
+          </div>
         </div>
       `);
     } else {
@@ -1610,27 +1661,31 @@ function escapeHtml(str) {
 
     const otherProjects = projects.filter((proj) => !(isProject && ctxSnap.activeProjectId === proj.id));
     if (otherProjects.length === 0) {
-      setHtml(projectsSidebarListEl, isProject ? '' : '<div class="empty-note">No projects yet.</div>');
+      setHtml(projectsSidebarListEl, isProject
+        ? '<div class="agent-conversations-empty">No other projects yet.</div>'
+        : '<div class="agent-conversations-empty">No projects yet. Create one to carry files and context across AIs.</div>');
       return;
     }
 
-    setHtml(projectsSidebarListEl, (isProject ? '<div class="sidebar-list-heading">Other projects</div>' : '') + otherProjects.map((proj) => {
+    setHtml(projectsSidebarListEl, otherProjects.map((proj) => {
       const isActive = isProject && ctxSnap.activeProjectId === proj.id;
       const statusParts = [];
       if (proj.artifactCount) statusParts.push(plural(proj.artifactCount, 'file'));
-      statusParts.push(plural(proj.turnCount || 0, 'message'));
-      if (proj.hasInterruptedTurn || proj.hasPendingHandoff) statusParts.push('Resume ready');
+      statusParts.push(plural(proj.turnCount || 0, 'msg'));
+      if (proj.hasInterruptedTurn || proj.hasPendingHandoff) statusParts.push('Resume');
       return `
-        <div class="account-card project-card ${isActive ? 'active' : ''}" data-select-project-id="${proj.id}"
+        <div class="agent-project-conversation ${isActive ? 'active' : ''}" data-select-project-id="${proj.id}"
              title="${escapeHtml(proj.name)}${proj.objective ? `: ${escapeHtml(proj.objective)}` : ''}">
-          <span class="acct-rail-chip" aria-hidden="true">${escapeHtml(getInitials(proj.name))}</span>
-          <div class="acct-main">
-            <span class="acct-name">${escapeHtml(proj.name)}</span>
-            <span class="status-tag used">${escapeHtml(statusParts.join(' · '))}</span>
-          </div>
-          <div class="acct-actions">
-            <button class="mini-action-btn" data-proj-action="inspect" data-id="${proj.id}" title="See saved work">${ICONS.open}</button>
-            <button class="mini-action-btn danger" data-proj-action="delete" data-id="${proj.id}" title="Delete project">${ICONS.trash}</button>
+          <button type="button" class="agent-conversation-row ${isActive ? 'active' : ''}">
+            <span class="agent-project-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+            </span>
+            <span class="agent-conversation-title">${escapeHtml(proj.name)}</span>
+            <span class="agent-conv-age mono-num">${escapeHtml(statusParts.join(' · '))}</span>
+          </button>
+          <div class="agent-row-actions">
+            <button type="button" class="agent-row-icon-btn" data-proj-action="inspect" data-id="${proj.id}" title="See saved work" aria-label="See saved work">${ICONS.open}</button>
+            <button type="button" class="agent-row-icon-btn" data-proj-action="delete" data-id="${proj.id}" title="Delete project" aria-label="Delete project">${ICONS.trash}</button>
           </div>
         </div>`;
     }).join(''));
@@ -2132,6 +2187,7 @@ function escapeHtml(str) {
 
   function shouldAutoPromptForUpdate(status) {
     if (!status || !status.available || status.skipped) return false;
+    if (status.isSilentPatch === true || status.updateImpact === 'patch') return false;
     return ['downloaded', 'available', 'manual'].includes(status.state);
   }
 
@@ -2775,6 +2831,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     renderWritingStyleHint();
     const customArtDir = (snapshot.preferences && snapshot.preferences.artifactsDir) || '';
     $('settings-artifacts-path').textContent = customArtDir || (unifiedState && unifiedState.artifactsDir) || 'Default app folder';
+    updateSettingsMemorySummary();
     updateSettingsSummaryText(latestAppUpdateStatus);
 
     const select = $('pref-signin-browser');
@@ -3060,11 +3117,12 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     const data = getActivePageHealth();
     if (!data) return;
     const name = providerName(data.providerId);
-    const title = `${name} page changed: can't find ${data.missing.join(', ')}`;
-    const summary = `The app showed "${name} changed its page". Missing: ${data.missing.join(', ')}.`;
-    const url = 'https://github.com/hubforge-labs/Knitz/issues/new'
-      + `?template=bug_report.yml&title=${encodeURIComponent(title)}&summary=${encodeURIComponent(summary)}`;
-    window.open(url, '_blank');
+    openUserErrorReportModal({
+      category: 'AI Website Layout Change',
+      summary: `${name} page changed: could not find ${data.missing.join(', ')}`,
+      details: `Knitz showed the "${name} changed its page" banner.\nMissing controls: ${data.missing.join(', ')}.`,
+      stack: false
+    });
   });
   $('btn-page-health-dismiss').addEventListener('click', () => {
     const data = getActivePageHealth();
@@ -3156,6 +3214,17 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
   tabBtnProjects.addEventListener('click', () => handleRailTabClick('projects'));
   tabBtnAgent.addEventListener('click', () => handleRailTabClick('agent'));
   $('btn-sidebar-new-project').addEventListener('click', () => openNewProjectModal());
+  const projectsHeadingNewBtn = $('btn-projects-heading-new');
+  if (projectsHeadingNewBtn) {
+    projectsHeadingNewBtn.addEventListener('click', () => openNewProjectModal());
+  }
+  const accountsTabAddBtn = $('btn-accounts-tab-add');
+  if (accountsTabAddBtn) {
+    accountsTabAddBtn.addEventListener('click', () => {
+      const topAddBtn = $('btn-add-account');
+      if (topAddBtn) topAddBtn.click();
+    });
+  }
 
   /* ---------- Agent Workspace ---------- */
 
@@ -4857,21 +4926,197 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       }
     });
   }
+  function getAttachmentExtension(filename = '') {
+    const base = String(filename || '').split(/[\\/]/).pop() || '';
+    const dot = base.lastIndexOf('.');
+    return dot > 0 ? base.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 6) : '';
+  }
+
+  function decodeBase64ToUtf8(b64) {
+    try {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function isTextLikeAttachment(filename, mimeType) {
+    const mime = String(mimeType || '').toLowerCase();
+    const ext = getAttachmentExtension(filename);
+    if (mime.startsWith('text/')) return true;
+    if (/json|xml|javascript|typescript|yaml|x-sh|x-python|csv|tsv|sql|markdown/i.test(mime)) return true;
+    return [
+      'txt', 'md', 'markdown', 'json', 'csv', 'tsv', 'xml', 'html', 'htm', 'css', 'scss',
+      'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'py', 'rb', 'go', 'rs', 'java', 'c', 'h',
+      'cpp', 'hpp', 'cs', 'php', 'sh', 'bash', 'zsh', 'ps1', 'yaml', 'yml', 'toml',
+      'ini', 'cfg', 'conf', 'env', 'sql', 'log', 'svg', 'graphql', 'dockerfile', 'makefile'
+    ].includes(ext);
+  }
+
+  function parseDelimitedPreviewRows(text, delimiter = ',') {
+    const rows = [];
+    const lines = String(text || '').replace(/\r\n/g, '\n').split('\n').filter((l) => l.length > 0).slice(0, 100);
+    for (const line of lines) {
+      const cells = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === delimiter && !inQuotes) {
+          cells.push(cur);
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      cells.push(cur);
+      rows.push(cells);
+    }
+    return rows;
+  }
+
+  function openUniversalAttachmentPreview(att, { onRemove = null, disableRemove = false } = {}) {
+    if (!att) return;
+    resetAttachmentPreviewMedia();
+    const filename = String(att.filename || 'Attachment');
+    const mimeType = String(att.mimeType || 'application/octet-stream').toLowerCase();
+    const ext = getAttachmentExtension(filename);
+    const bytes = Number(att.byteLength || att.bytes || 0);
+    const metaParts = [filename];
+    if (bytes > 0) metaParts.push(formatBytesShort(bytes));
+    if (mimeType && mimeType !== 'application/octet-stream') metaParts.push(mimeType);
+
+    $('agent-attachment-preview-title').textContent = filename;
+    agentAttachmentPreviewDetailsEl.textContent = metaParts.join(' · ');
+
+    const hideAll = () => {
+      agentAttachmentPreviewImageEl.classList.add('hidden');
+      agentAttachmentPreviewTextEl.classList.add('hidden');
+      agentAttachmentPreviewTableWrapEl.classList.add('hidden');
+      agentAttachmentPreviewPdfEl.classList.add('hidden');
+      agentAttachmentPreviewAudioEl.classList.add('hidden');
+      agentAttachmentPreviewVideoEl.classList.add('hidden');
+      agentAttachmentPreviewFileEl.classList.add('hidden');
+      attachmentPreviewCopyBtn.classList.add('hidden');
+    };
+    hideAll();
+
+    const dataUrl = att.previewDataUrl
+      || (att.dataB64 ? `data:${mimeType || 'application/octet-stream'};base64,${att.dataB64}` : '');
+    const isImage = mimeType.startsWith('image/') && Boolean(dataUrl);
+    const isPdf = (mimeType === 'application/pdf' || ext === 'pdf') && Boolean(att.dataB64);
+    const isAudio = mimeType.startsWith('audio/') && Boolean(att.dataB64);
+    const isVideo = mimeType.startsWith('video/') && Boolean(att.dataB64);
+    const textContent = typeof att.previewText === 'string' && att.previewText.length > 0
+      ? att.previewText
+      : (!isImage && !isPdf && !isAudio && !isVideo && att.dataB64 && isTextLikeAttachment(filename, mimeType)
+        ? decodeBase64ToUtf8(att.dataB64)
+        : '');
+
+    if (isImage) {
+      agentAttachmentPreviewImageEl.classList.remove('hidden');
+      agentAttachmentPreviewImageEl.src = dataUrl;
+      agentAttachmentPreviewImageEl.onload = () => {
+        if (agentAttachmentPreviewImageEl.naturalWidth > 0) {
+          const dims = `${agentAttachmentPreviewImageEl.naturalWidth}×${agentAttachmentPreviewImageEl.naturalHeight}`;
+          agentAttachmentPreviewDetailsEl.textContent = [...metaParts, dims].join(' · ');
+        }
+      };
+    } else if (textContent && (ext === 'csv' || ext === 'tsv' || mimeType === 'text/csv' || mimeType === 'text/tab-separated-values')) {
+      const delim = (ext === 'tsv' || mimeType === 'text/tab-separated-values') ? '\t' : ',';
+      const rows = parseDelimitedPreviewRows(textContent, delim);
+      if (rows.length > 0) {
+        const header = rows[0];
+        const bodyRows = rows.slice(1);
+        const tableHtml = `
+          <table class="attachment-preview-table">
+            <thead><tr>${header.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>
+            <tbody>${bodyRows.map((r) => `<tr>${header.map((_, ci) => `<td>${escapeHtml(r[ci] || '')}</td>`).join('')}</tr>`).join('')}</tbody>
+          </table>`;
+        setHtml(agentAttachmentPreviewTableWrapEl, tableHtml);
+        agentAttachmentPreviewTableWrapEl.classList.remove('hidden');
+      } else {
+        agentAttachmentPreviewTextEl.textContent = textContent;
+        agentAttachmentPreviewTextEl.classList.remove('hidden');
+      }
+      activeAttachmentPreviewCopyText = textContent;
+      attachmentPreviewCopyBtn.classList.remove('hidden');
+    } else if (textContent) {
+      let display = textContent;
+      if (ext === 'json' || mimeType === 'application/json') {
+        try {
+          display = JSON.stringify(JSON.parse(textContent), null, 2);
+        } catch (_) {}
+      }
+      const clipped = display.length > 80_000 ? `${display.slice(0, 80_000)}\n\n… (preview truncated at 80 KB)` : display;
+      const lineCount = display.split(/\r?\n/).length;
+      agentAttachmentPreviewDetailsEl.textContent = [...metaParts, `${lineCount} line${lineCount === 1 ? '' : 's'}`].join(' · ');
+      agentAttachmentPreviewTextEl.textContent = clipped;
+      agentAttachmentPreviewTextEl.classList.remove('hidden');
+      activeAttachmentPreviewCopyText = display;
+      attachmentPreviewCopyBtn.classList.remove('hidden');
+    } else if (isPdf) {
+      agentAttachmentPreviewPdfEl.src = dataUrl;
+      agentAttachmentPreviewPdfEl.classList.remove('hidden');
+    } else if (isAudio) {
+      agentAttachmentPreviewAudioEl.src = dataUrl;
+      agentAttachmentPreviewAudioEl.classList.remove('hidden');
+    } else if (isVideo) {
+      agentAttachmentPreviewVideoEl.src = dataUrl;
+      agentAttachmentPreviewVideoEl.classList.remove('hidden');
+    } else {
+      const badge = (ext || 'FILE').toUpperCase();
+      setHtml(agentAttachmentPreviewFileEl, `
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3.75h8l4 4v12.5H6z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14 4v4h4M9 13h6M9 16h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <span class="att-ext-badge">${escapeHtml(badge)}</span>
+        <div class="attachment-preview-file-name">${escapeHtml(filename)}</div>
+        <div class="attachment-preview-file-meta">${escapeHtml(bytes > 0 ? `${formatBytesShort(bytes)} · ${mimeType}` : mimeType)}</div>
+        <div class="attachment-preview-file-meta">Binary document attached and ready to send.</div>
+      `);
+      agentAttachmentPreviewFileEl.classList.remove('hidden');
+    }
+
+    activeAttachmentPreviewRemoveHandler = typeof onRemove === 'function' ? onRemove : null;
+    agentAttachmentPreviewRemoveBtn.classList.toggle('hidden', !activeAttachmentPreviewRemoveHandler);
+    agentAttachmentPreviewRemoveBtn.disabled = Boolean(disableRemove);
+    openModal('modal-agent-attachment-preview');
+  }
+
+  agentAttachmentPreviewImageEl.addEventListener('click', () => {
+    agentAttachmentPreviewImageEl.classList.toggle('is-zoomed');
+  });
+  attachmentPreviewCopyBtn.addEventListener('click', async () => {
+    if (!activeAttachmentPreviewCopyText) return;
+    try {
+      await navigator.clipboard.writeText(activeAttachmentPreviewCopyText);
+      showToast('Copied file contents to clipboard', 'success');
+    } catch (_) {}
+  });
+
   agentAttachmentListEl.addEventListener('click', async (event) => {
     const previewBtn = event.target.closest('[data-agent-preview-attachment]');
     if (previewBtn) {
       const attachment = (agentState && agentState.queuedAttachments || [])
         .find((item) => item.id === previewBtn.dataset.agentPreviewAttachment);
       if (!attachment) return;
-      agentAttachmentPreviewDetailsEl.textContent = `${attachment.filename} · ${formatBytesShort(attachment.bytes)}`;
-      const hasImagePreview = Boolean(attachment.previewDataUrl);
-      agentAttachmentPreviewImageEl.classList.toggle('hidden', !hasImagePreview);
-      agentAttachmentPreviewFileEl.classList.toggle('hidden', hasImagePreview);
-      agentAttachmentPreviewImageEl.src = hasImagePreview ? attachment.previewDataUrl : '';
-      agentAttachmentPreviewFileEl.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3.75h8l4 4v12.5H6z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14 4v4h4M9 13h6M9 16h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
-      agentAttachmentPreviewRemoveBtn.dataset.attachmentId = attachment.id;
-      agentAttachmentPreviewRemoveBtn.disabled = Boolean(agentState.busy);
-      openModal('modal-agent-attachment-preview');
+      openUniversalAttachmentPreview(attachment, {
+        disableRemove: Boolean(agentState.busy),
+        onRemove: async () => {
+          const res = await window.knitz.agentRemoveAttachment(attachment.id);
+          if (res && res.state) agentState = res.state;
+          renderAgentUi();
+        }
+      });
       return;
     }
     const removeBtn = event.target.closest('[data-agent-remove-attachment]');
@@ -4881,11 +5126,9 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     renderAgentUi();
   });
   agentAttachmentPreviewRemoveBtn.addEventListener('click', async () => {
-    const id = agentAttachmentPreviewRemoveBtn.dataset.attachmentId;
+    const handler = activeAttachmentPreviewRemoveHandler;
     closeModal();
-    const res = await window.knitz.agentRemoveAttachment(id);
-    if (res && res.state) agentState = res.state;
-    renderAgentUi();
+    if (handler) await handler();
   });
   async function attachImageFiles(images) {
     if (!images || images.length === 0) return;
@@ -7000,26 +7243,27 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       return;
     }
     setHtml(listEl, unifiedAttachments.map((att, idx) => {
-      const isImage = Boolean(att.mimeType && String(att.mimeType).startsWith('image/') && att.dataB64);
+      const isImage = Boolean(att.mimeType && String(att.mimeType).startsWith('image/') && (att.previewDataUrl || att.dataB64));
       if (isImage) {
-        const src = `data:${att.mimeType};base64,${att.dataB64}`;
+        const src = att.previewDataUrl || `data:${att.mimeType};base64,${att.dataB64}`;
         return `
-          <div class="agent-attachment-thumb" title="${escapeHtml(att.filename)}">
-            <div class="agent-attachment-preview">
+          <div class="agent-attachment-thumb" title="Preview ${escapeHtml(att.filename)}">
+            <button type="button" class="agent-attachment-preview" data-preview-unified-att="${idx}" aria-label="Preview ${escapeHtml(att.filename)}">
               <img src="${escapeHtml(src)}" alt="${escapeHtml(att.filename)}" />
-            </div>
+            </button>
             <button type="button" class="agent-attachment-thumb-remove" data-remove-unified-att="${idx}" aria-label="Remove ${escapeHtml(att.filename)}" title="Remove">
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
             </button>
           </div>`;
       }
+      const ext = getAttachmentExtension(att.filename);
       const sizeStr = att.byteLength ? ` (${formatBytesShort(att.byteLength)})` : '';
       return `
-        <div class="agent-attachment-pill" title="${escapeHtml(att.filename + sizeStr)}">
-          <span class="agent-attachment-pill-open">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke="currentColor" stroke-width="1.8"/><polyline points="14 2 14 8 20 8" stroke="currentColor" stroke-width="1.8"/></svg>
+        <div class="agent-attachment-pill" title="Preview ${escapeHtml(att.filename + sizeStr)}">
+          <button type="button" class="agent-attachment-pill-open" data-preview-unified-att="${idx}" aria-label="Preview ${escapeHtml(att.filename)}">
+            ${ext ? `<span class="att-ext-badge">${escapeHtml(ext)}</span>` : '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke="currentColor" stroke-width="1.8"/><polyline points="14 2 14 8 20 8" stroke="currentColor" stroke-width="1.8"/></svg>'}
             <span class="agent-attachment-name">${escapeHtml(att.filename)}</span>
-          </span>
+          </button>
           <button type="button" class="agent-attachment-remove" data-remove-unified-att="${idx}" aria-label="Remove ${escapeHtml(att.filename)}" title="Remove">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
           </button>
@@ -7029,37 +7273,41 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
   }
 
   function renderUnifiedComposerControls() {
-    const styleMenu = $('unified-style-menu');
-    const styleLabel = $('unified-style-label');
-    if (styleMenu && styleLabel && snapshot && snapshot.preferences) {
-      const preset = snapshot.preferences.writingStylePreset || 'knitz-default';
-      const nice = UNIFIED_STYLE_LABELS[preset] || 'Default';
-      styleLabel.textContent = `Style: ${nice}`;
-      const summary = styleMenu.querySelector('summary');
-      if (summary) summary.classList.toggle('is-active', preset !== 'knitz-default' && preset !== 'off');
-      styleMenu.querySelectorAll('[data-unified-style]').forEach((btn) => {
+    const optionsMenu = $('unified-options-menu');
+    const optionsTrigger = optionsMenu ? optionsMenu.querySelector('.unified-options-trigger') : null;
+    const stylePop = $('unified-style-pop');
+    const projPop = $('unified-project-pop');
+    const chipsEl = $('unified-active-chips');
+
+    const thinkingOn = Boolean(unifiedState && unifiedState.thinkingEnabled);
+    const thinkingBtn = $('btn-unified-thinking');
+    if (thinkingBtn) {
+      thinkingBtn.setAttribute('aria-pressed', String(thinkingOn));
+      thinkingBtn.setAttribute('aria-checked', String(thinkingOn));
+    }
+
+    const preset = (snapshot && snapshot.preferences && snapshot.preferences.writingStylePreset) || 'knitz-default';
+    const hasCustomStyle = preset !== 'knitz-default' && preset !== 'off';
+    const niceStyle = UNIFIED_STYLE_LABELS[preset] || 'Default';
+    if (stylePop) {
+      stylePop.querySelectorAll('[data-unified-style]').forEach((btn) => {
         btn.setAttribute('aria-checked', String(btn.dataset.unifiedStyle === preset));
       });
     }
 
-    const projMenu = $('unified-project-menu');
-    const projLabel = $('unified-project-label');
-    const projPop = $('unified-project-pop');
-    if (projMenu && projLabel && projPop && snapshot) {
-      const ctxSnap = snapshot.context || {};
-      const isProject = Boolean(ctxSnap.activeMode === 'project' && ctxSnap.activeContext);
-      const activeId = isProject ? ctxSnap.activeProjectId : '';
-      const projects = Array.isArray(ctxSnap.projects) ? ctxSnap.projects : [];
-      projLabel.textContent = isProject ? `Project: ${ctxSnap.activeContext.name}` : 'Project: None';
-      const summary = projMenu.querySelector('summary');
-      if (summary) summary.classList.toggle('is-active', isProject);
+    const ctxSnap = (snapshot && snapshot.context) || {};
+    const isProject = Boolean(ctxSnap.activeMode === 'project' && ctxSnap.activeContext);
+    const activeProjId = isProject ? ctxSnap.activeProjectId : '';
+    const activeProjName = isProject ? ctxSnap.activeContext.name : '';
+    const projects = Array.isArray(ctxSnap.projects) ? ctxSnap.projects : [];
+    if (projPop) {
       const items = [
         `<button type="button" role="menuitemradio" data-unified-project="" aria-checked="${String(!isProject)}">
           <span class="unified-pop-title">None</span>
           <span class="unified-pop-desc">Fresh chat without project files</span>
         </button>`,
         ...projects.map((p) => `
-          <button type="button" role="menuitemradio" data-unified-project="${escapeHtml(p.id)}" aria-checked="${String(p.id === activeId)}">
+          <button type="button" role="menuitemradio" data-unified-project="${escapeHtml(p.id)}" aria-checked="${String(p.id === activeProjId)}">
             <span class="unified-pop-title">${escapeHtml(p.name)}</span>
             <span class="unified-pop-desc">${escapeHtml(p.objective || `${plural(p.artifactCount || 0, 'file')} · ${plural(p.turnCount || 0, 'message')}`)}</span>
           </button>`),
@@ -7070,6 +7318,25 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
         </button>`
       ];
       setHtml(projPop, items.join(''));
+    }
+
+    if (chipsEl) {
+      const chips = [];
+      const xSvg = '<svg viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+      if (thinkingOn) {
+        chips.push(`<span class="unified-active-chip"><span>Thinking</span><button type="button" class="unified-active-chip-clear" data-clear-unified-opt="thinking" aria-label="Turn off Thinking" title="Turn off Thinking">${xSvg}</button></span>`);
+      }
+      if (hasCustomStyle) {
+        chips.push(`<span class="unified-active-chip"><span>${escapeHtml(niceStyle)}</span><button type="button" class="unified-active-chip-clear" data-clear-unified-opt="style" aria-label="Reset writing style to Default" title="Reset writing style">${xSvg}</button></span>`);
+      }
+      if (isProject) {
+        chips.push(`<span class="unified-active-chip" title="Linked project: ${escapeHtml(activeProjName)}"><span>${escapeHtml(activeProjName)}</span><button type="button" class="unified-active-chip-clear" data-clear-unified-opt="project" aria-label="Unlink project" title="Unlink project">${xSvg}</button></span>`);
+      }
+      setHtml(chipsEl, chips.join(''));
+    }
+
+    if (optionsTrigger) {
+      optionsTrigger.classList.toggle('has-active-options', thinkingOn || hasCustomStyle || isProject);
     }
     syncUnifiedSendButton();
   }
@@ -7261,7 +7528,24 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   }
 
-  function openChatMemoryModal(chatId) {
+  function updateSettingsMemorySummary() {
+    const el = $('settings-memory-summary');
+    if (!el) return;
+    const activeChat = unifiedState && unifiedState.activeChat;
+    const activeMem = (activeChat && activeChat.memory) || { summary: '', isCustom: false };
+    const hasSummary = Boolean(activeMem.summary && activeMem.summary.trim());
+    if (!activeChat) {
+      el.textContent = 'Each chat keeps its own independent compacted memory so switching AIs never loses context.';
+    } else if (hasSummary) {
+      const tag = activeMem.isCustom ? 'Edited memory' : 'Auto-compacted memory';
+      const excerpt = activeMem.summary.trim().slice(0, 110);
+      el.textContent = `${tag} for "${activeChat.title || 'New chat'}": ${excerpt}${activeMem.summary.trim().length > 110 ? '…' : ''}`;
+    } else {
+      el.textContent = `"${activeChat.title || 'New chat'}" has no memory yet — every new chat starts completely fresh.`;
+    }
+  }
+
+  function openChatMemoryModal(chatId, { stack = false } = {}) {
     if (!unifiedState) return;
     const chats = Array.isArray(unifiedState.chats) ? unifiedState.chats : [];
     const targetId = chatId || unifiedState.activeChatId;
@@ -7280,87 +7564,144 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     $('chat-memory-stats').textContent = `${Number(entry.messageCount) || 0} messages`;
     $('chat-memory-textarea').value = entry.memorySummary || '';
     $('btn-chat-memory-reset').classList.toggle('hidden', !hasCustom && !(Number(entry.messageCount) > 0));
-    openModal('modal-chat-memory');
+    openModal('modal-chat-memory', { stack: Boolean(stack) });
+  }
+
+  const HISTORY_COLLAPSE_LIMIT = 5;
+  let chatSidebarHistoryExpanded = false;
+  let historyTabExpanded = false;
+  let lastHistoryModelKey = '';
+
+  function getActiveModelHistoryItems() {
+    const activeModel = (unifiedState && unifiedState.selectedModel)
+      || (snapshot && snapshot.activeProvider)
+      || 'knitz-v1';
+
+    if (activeModel !== lastHistoryModelKey) {
+      lastHistoryModelKey = activeModel;
+      chatSidebarHistoryExpanded = false;
+      historyTabExpanded = false;
+    }
+
+    const chats = (unifiedState && Array.isArray(unifiedState.chats)) ? unifiedState.chats : [];
+    const localItems = chats
+      .filter((c) => (c.modelMode || 'knitz-v1') === activeModel)
+      .map((c) => ({ ...c, isSynced: false }));
+
+    if (activeModel === 'knitz-v1') {
+      return { activeModel, isDirect: false, items: localItems };
+    }
+
+    const syncedMap = (snapshot && snapshot.syncedHistoryByProvider) || {};
+    const syncedRaw = Array.isArray(syncedMap[activeModel]) ? syncedMap[activeModel] : [];
+    const seenTitles = new Set(localItems.map((c) => String(c.title || '').trim().toLowerCase()));
+    const syncedItems = [];
+    for (const item of syncedRaw) {
+      if (!item || !item.url || !item.title) continue;
+      const norm = String(item.title).trim().toLowerCase();
+      if (seenTitles.has(norm)) continue;
+      seenTitles.add(norm);
+      syncedItems.push({
+        id: `synced::${item.url}`,
+        title: item.title,
+        url: item.url,
+        providerId: activeModel,
+        modelMode: activeModel,
+        messageCount: 1,
+        updatedAt: 0,
+        isSynced: true
+      });
+    }
+
+    return {
+      activeModel,
+      isDirect: true,
+      items: [...localItems, ...syncedItems]
+    };
   }
 
   function renderUnifiedChatSidebarList() {
     if (!unifiedChatSidebarListEl) return;
-    const chats = (unifiedState && Array.isArray(unifiedState.chats)) ? unifiedState.chats : [];
-    if (chats.length === 0) {
+    const { activeModel, isDirect, items } = getActiveModelHistoryItems();
+    const headingEl = document.querySelector('#sidebar-pane-chat .sidebar-section-heading');
+    if (headingEl) {
+      const provObj = isDirect && snapshot && snapshot.providers[activeModel];
+      headingEl.textContent = isDirect && provObj
+        ? `${provObj.shortName || provObj.name} Chats`
+        : 'Chats';
+    }
+
+    if (items.length === 0) {
       setHtml(unifiedChatSidebarListEl, '<div class="projects-empty-hint">Your chats will appear here.</div>');
       return;
     }
-    setHtml(unifiedChatSidebarListEl, chats.map((c) => {
+
+    const visibleItems = (!chatSidebarHistoryExpanded && items.length > HISTORY_COLLAPSE_LIMIT)
+      ? items.slice(0, HISTORY_COLLAPSE_LIMIT)
+      : items;
+    const hiddenCount = items.length - visibleItems.length;
+
+    const rowsHtml = visibleItems.map((c) => {
+      if (c.isSynced) {
+        return `
+          <button type="button" class="chat-simple-row is-synced" data-synced-url="${escapeHtml(c.url)}" data-synced-provider="${escapeHtml(c.providerId)}" title="${escapeHtml(c.title)}">
+            <span class="chat-simple-row-title">${escapeHtml(c.title)}</span>
+          </button>`;
+      }
       const isAct = unifiedState && c.id === unifiedState.activeChatId;
       const title = c.title || 'New chat';
       return `
         <button type="button" class="chat-simple-row ${isAct ? 'active' : ''}" data-chat-tab-select="${escapeHtml(c.id)}" title="${escapeHtml(title)}">
           <span class="chat-simple-row-title">${escapeHtml(title)}</span>
         </button>`;
-    }).join(''));
+    }).join('');
+
+    const toggleHtml = items.length > HISTORY_COLLAPSE_LIMIT
+      ? `<button type="button" class="history-expand-toggle" data-toggle-chat-history-expand>${chatSidebarHistoryExpanded ? 'Show fewer' : `Show ${hiddenCount} more`}</button>`
+      : '';
+
+    setHtml(unifiedChatSidebarListEl, rowsHtml + toggleHtml);
   }
 
   function renderUnifiedHistoryTab() {
     renderUnifiedChatSidebarList();
+    updateSettingsMemorySummary();
     const listEl = $('unified-history-list');
-    const memBoxEl = $('history-active-memory-box');
-    const topMemBtn = $('btn-top-unified-memory');
-    const topMemLabel = $('top-unified-memory-label');
-    const chats = (unifiedState && Array.isArray(unifiedState.chats)) ? unifiedState.chats : [];
-    const nonEmptyCount = chats.filter((c) => (Number(c.messageCount) || 0) > 0 || c.memoryIsCustom).length;
+    const { items } = getActiveModelHistoryItems();
+    const nonEmptyCount = items.filter((c) => c.isSynced || (Number(c.messageCount) || 0) > 0 || c.memoryIsCustom).length;
     if (tabHistoryCountEl) {
       tabHistoryCountEl.textContent = String(nonEmptyCount);
       tabHistoryCountEl.dataset.empty = String(nonEmptyCount <= 0);
     }
 
-    const activeChat = unifiedState && unifiedState.activeChat;
-    const activeMem = (activeChat && activeChat.memory) || { summary: '', isCustom: false };
-    const hasActiveMem = Boolean(activeMem.summary && activeMem.summary.trim());
-    if (topMemBtn && topMemLabel) {
-      topMemBtn.classList.toggle('has-memory', hasActiveMem);
-      topMemLabel.textContent = activeMem.isCustom ? 'Memory (edited)' : 'Memory';
-    }
-
-    if (memBoxEl) {
-      if (!activeChat) {
-        setHtml(memBoxEl, '');
-      } else {
-        const badgeText = activeMem.isCustom
-          ? 'Edited'
-          : (hasActiveMem ? 'Auto-compacted' : 'Fresh chat');
-        const previewText = hasActiveMem
-          ? activeMem.summary
-          : 'No memory yet — this chat starts completely fresh without using any outside AI memory.';
-        setHtml(memBoxEl, `
-          <div class="active-ctx-top">
-            <div class="active-ctx-title">
-              <span>This chat's memory</span>
-            </div>
-            <span class="sso-pill ${hasActiveMem ? 'provider-ok' : ''}">${escapeHtml(badgeText)}</span>
-          </div>
-          <div class="history-memory-preview ${hasActiveMem ? '' : 'is-empty'}">${escapeHtml(previewText)}</div>
-          <div class="active-ctx-actions">
-            <button type="button" class="banner-btn small" data-edit-chat-memory="${escapeHtml(activeChat.id)}">${hasActiveMem ? 'View / Edit memory' : 'Add chat memory'}</button>
-          </div>
-        `);
-      }
-    }
-
     if (!listEl) return;
     const q = unifiedHistorySearchQuery.trim().toLowerCase();
     const filtered = q
-      ? chats.filter((c) =>
+      ? items.filter((c) =>
           String(c.title || '').toLowerCase().includes(q) ||
           String(c.memorySummary || '').toLowerCase().includes(q)
         )
-      : chats;
+      : items;
 
     if (filtered.length === 0) {
-      setHtml(listEl, `<div class="projects-empty-hint">${q ? 'No conversations match your search.' : 'Your conversations and their compacted memories will appear here.'}</div>`);
+      setHtml(listEl, `<div class="projects-empty-hint">${q ? 'No conversations match your search.' : 'Your conversations will appear here.'}</div>`);
       return;
     }
 
-    setHtml(listEl, filtered.map((c) => {
+    const shouldCollapse = !q && !historyTabExpanded && filtered.length > HISTORY_COLLAPSE_LIMIT;
+    const visible = shouldCollapse ? filtered.slice(0, HISTORY_COLLAPSE_LIMIT) : filtered;
+    const hiddenCount = filtered.length - visible.length;
+
+    const rowsHtml = visible.map((c) => {
+      if (c.isSynced) {
+        return `
+          <div class="history-list-row is-synced" data-synced-url="${escapeHtml(c.url)}" data-synced-provider="${escapeHtml(c.providerId)}" tabindex="0" role="button" title="${escapeHtml(c.title)}">
+            <div class="history-row-main">
+              <span class="history-row-title">${escapeHtml(c.title)}</span>
+              <span class="history-row-time">Synced</span>
+            </div>
+          </div>`;
+      }
       const isAct = unifiedState && c.id === unifiedState.activeChatId;
       const when = formatRelativeHistoryTime(c.updatedAt);
       return `
@@ -7370,9 +7711,6 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
             ${when ? `<span class="history-row-time mono-num">${escapeHtml(when)}</span>` : ''}
           </div>
           <div class="history-row-actions">
-            <button type="button" class="unified-history-icon-btn" data-history-memory="${escapeHtml(c.id)}" title="View or edit memory" aria-label="Conversation memory">
-              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-            </button>
             <button type="button" class="unified-history-icon-btn" data-history-rename="${escapeHtml(c.id)}" title="Rename conversation" aria-label="Rename conversation">
               <svg viewBox="0 0 24 24" width="12.5" height="12.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
             </button>
@@ -7381,7 +7719,31 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
             </button>
           </div>
         </div>`;
-    }).join(''));
+    }).join('');
+
+    const toggleHtml = !q && filtered.length > HISTORY_COLLAPSE_LIMIT
+      ? `<button type="button" class="history-expand-toggle" data-toggle-history-tab-expand>${historyTabExpanded ? 'Show fewer' : `Show ${hiddenCount} more`}</button>`
+      : '';
+
+    setHtml(listEl, rowsHtml + toggleHtml);
+  }
+
+  function formatResponseArrivalTime(ts) {
+    const n = Number(ts) || 0;
+    if (!n) return { short: '', full: '' };
+    const d = new Date(n);
+    if (Number.isNaN(d.getTime())) return { short: '', full: '' };
+    const now = new Date();
+    const sameDay =
+      d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() &&
+      d.getDate() === now.getDate();
+    const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const short = sameDay
+      ? timeStr
+      : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${timeStr}`;
+    const full = d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'medium' });
+    return { short, full };
   }
 
   function renderUnifiedChatUi() {
@@ -7396,25 +7758,17 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     const selectedModel = unifiedState.selectedModel || 'knitz-v1';
     $('unified-chat-title').textContent = (activeChat && activeChat.title) || 'New chat';
 
-    // Route pill, live breadcrumb status & placeholder
+    // Live breadcrumb status & placeholder
     const route = unifiedState.nextRoute;
-    const routePillEl = $('unified-route-pill');
     const promptInputEl = $('unified-prompt-input');
     const topStatusEl = $('topbar-live-status');
     const topStatusTextEl = $('topbar-live-status-text');
     const hasIntEarly = Boolean(unifiedInterruptionState && unifiedInterruptionState.active);
     const busyEarly = Boolean(unifiedState.busy);
     if (selectedModel === 'knitz-v1') {
-      routePillEl.textContent = route
-        ? `Knitz-V1 · Next: ${route.providerName} (${route.accountLabel})`
-        : 'Knitz-V1 · Claude → Gemini → ChatGPT';
       promptInputEl.placeholder = 'Message Knitz V1…';
     } else {
       const pName = (snapshot && snapshot.providers[selectedModel] && snapshot.providers[selectedModel].name) || selectedModel;
-      const standaloneTag = STANDALONE_MODEL_IDS.includes(selectedModel) ? ' · Standalone' : '';
-      routePillEl.textContent = route
-        ? `${pName}${standaloneTag} · ${route.accountLabel}`
-        : `${pName}${standaloneTag}`;
       promptInputEl.placeholder = `Message ${pName}…`;
     }
     if (topStatusEl && topStatusTextEl) {
@@ -7515,11 +7869,11 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
         hintEl.textContent = liveStatus;
         hintEl.classList.remove('hidden');
       } else if (!route) {
-        hintEl.textContent = 'Sign in to an account to start';
+        hintEl.textContent = 'Sign in to start';
         hintEl.classList.remove('hidden');
       } else {
-        hintEl.textContent = `Ready · ${route.providerName}`;
-        hintEl.classList.toggle('hidden', isFreshChat);
+        hintEl.textContent = '';
+        hintEl.classList.add('hidden');
       }
     }
 
@@ -7529,12 +7883,12 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       const heroTitleEl = $('unified-fresh-title');
       if (heroLogoEl && heroTitleEl) {
         if (selectedModel === 'knitz-v1') {
-          setHtml(heroLogoEl, '<img src="../../icon.png" alt="" width="28" height="28" draggable="false" decoding="async" />');
+          setHtml(heroLogoEl, '<img src="../../icon.png" alt="" width="44" height="44" draggable="false" decoding="async" />');
           heroLogoEl.style.removeProperty('--fresh-logo-color');
           heroTitleEl.textContent = 'Knitz V1';
         } else {
           const prov = snapshot && snapshot.providers[selectedModel];
-          setHtml(heroLogoEl, PROVIDER_SVGS[selectedModel] || '<img src="../../icon.png" alt="" width="28" height="28" draggable="false" decoding="async" />');
+          setHtml(heroLogoEl, PROVIDER_SVGS[selectedModel] || '<img src="../../icon.png" alt="" width="44" height="44" draggable="false" decoding="async" />');
           heroLogoEl.style.setProperty('--fresh-logo-color', (prov && prov.color) || '#60a5fa');
           heroTitleEl.textContent = (prov && prov.name) || selectedModel;
         }
@@ -7564,14 +7918,22 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       const recentSectionEl = $('unified-recent-section');
       const recentListEl = $('unified-recent-list');
       if (recentSectionEl && recentListEl) {
-        const recentChats = chats
-          .filter((c) => c.id !== unifiedState.activeChatId && (Number(c.messageCount) || 0) > 0)
-          .slice(0, 5);
+        const { items: scopedItems } = getActiveModelHistoryItems();
+        const recentChats = scopedItems
+          .filter((c) => c.isSynced || (c.id !== unifiedState.activeChatId && (Number(c.messageCount) || 0) > 0))
+          .slice(0, HISTORY_COLLAPSE_LIMIT);
         recentSectionEl.classList.toggle('hidden', recentChats.length === 0);
         setHtml(recentListEl, recentChats.map((c) => {
           const provId = c.activeProvider || (c.modelMode !== 'knitz-v1' ? c.modelMode : '');
           const provObj = provId && snapshot && snapshot.providers[provId];
           const provLabel = provObj ? (provObj.shortName || provObj.name) : 'Knitz V1';
+          if (c.isSynced) {
+            return `
+              <button type="button" class="unified-recent-row" data-synced-url="${escapeHtml(c.url)}" data-synced-provider="${escapeHtml(c.providerId)}">
+                <span class="unified-recent-title">${escapeHtml(c.title || 'Conversation')}</span>
+                <span class="unified-recent-meta">${escapeHtml(provLabel)} · Synced</span>
+              </button>`;
+          }
           const when = formatRelativeHistoryTime(c.updatedAt);
           const meta = when ? `${provLabel} · ${when}` : provLabel;
           return `
@@ -7584,19 +7946,36 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     } else {
       const cardsHtml = msgs.map((m) => {
         if (m.role === 'user') {
-          const attPills = Array.isArray(m.attachments) && m.attachments.length > 0
-            ? `<div class="unified-artifact-chips">${m.attachments.map((a) => `<span class="sso-pill">${escapeHtml(a.filename)}</span>`).join('')}</div>`
+          const attItems = Array.isArray(m.attachments) && m.attachments.length > 0
+            ? `<div class="unified-sent-attachments">${m.attachments.map((a, ai) => {
+              const ref = `${escapeHtml(m.id || '')}:${ai}`;
+              if (a.previewDataUrl) {
+                return `
+                  <button type="button" class="unified-sent-img-btn" data-preview-sent-att="${ref}" title="Preview ${escapeHtml(a.filename || 'image')}" aria-label="Preview ${escapeHtml(a.filename || 'image')}">
+                    <img src="${escapeHtml(a.previewDataUrl)}" alt="${escapeHtml(a.filename || 'image')}" />
+                  </button>`;
+              }
+              const ext = getAttachmentExtension(a.filename);
+              const sz = a.byteLength ? `<span class="unified-sent-file-size mono-num">${escapeHtml(formatBytesShort(a.byteLength))}</span>` : '';
+              return `
+                <button type="button" class="unified-sent-file-btn" data-preview-sent-att="${ref}" title="Preview ${escapeHtml(a.filename || 'file')}">
+                  <span class="att-ext-badge">${escapeHtml(ext || 'FILE')}</span>
+                  <span class="agent-attachment-name">${escapeHtml(a.filename || 'file')}</span>
+                  ${sz}
+                </button>`;
+            }).join('')}</div>`
+            : '';
+          const bubbleHtml = (m.text || '').trim()
+            ? `<div class="unified-msg-user-bubble">${escapeHtml(m.text || '')}</div>`
             : '';
           return `
             <div class="unified-msg-card unified-msg-user">
-              <div class="unified-msg-user-bubble">${escapeHtml(m.text || '')}</div>
-              ${attPills}
+              ${bubbleHtml}
+              ${attItems}
             </div>`;
         }
-        const who = m.providerName || m.providerId || 'AI';
-        const acctBit = m.accountLabel ? ` · ${m.accountLabel}` : '';
         const handoffBit = m.handedOffFrom
-          ? `<span class="unified-handoff-tag">Continued seamlessly from ${escapeHtml(m.handedOffFrom)}</span>`
+          ? `<div class="unified-msg-meta"><span class="unified-handoff-tag">Continued seamlessly from ${escapeHtml(m.handedOffFrom)}</span></div>`
           : '';
         const artChips = Array.isArray(m.artifacts) && m.artifacts.length > 0
           ? `<div class="unified-artifact-chips">${m.artifacts.map((art) => `
@@ -7607,65 +7986,51 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
           : '';
         const activityHtml = renderCompletedUnifiedActivity(m);
         const bodyHtml = renderRichMessage(m.displayMarkdown || m.text || '');
-        return `
-          <div class="unified-msg-card">
-            <div class="unified-msg-meta">
-              <span class="unified-provider-tag">${escapeHtml(who + acctBit)}</span>
-              ${handoffBit}
+        const stamp = formatResponseArrivalTime(m.createdAt);
+        const msgIdAttr = escapeHtml(m.id || '');
+        const footerHtml = `
+          <div class="unified-msg-footer">
+            <div class="unified-msg-actions">
+              <button type="button" class="unified-msg-action-btn" data-copy-unified-msg="${msgIdAttr}" title="Copy response" aria-label="Copy response">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              </button>
+              <button type="button" class="unified-msg-action-btn" data-retry-unified-msg="${msgIdAttr}" title="Retry response" aria-label="Retry response"${busy ? ' disabled' : ''}>
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+              </button>
             </div>
+            ${stamp.short ? `<time class="unified-msg-time mono-num" title="Arrived ${escapeHtml(stamp.full)}">${escapeHtml(stamp.short)}</time>` : ''}
+          </div>`;
+        return `
+          <div class="unified-msg-turn">
+            ${handoffBit}
             ${activityHtml}
-            <div class="unified-msg-body agent-msg">${bodyHtml}</div>
-            ${artChips}
+            <div class="unified-msg-card unified-msg-assistant">
+              <div class="unified-msg-body agent-msg">${bodyHtml}</div>
+              ${artChips}
+              ${footerHtml}
+            </div>
           </div>`;
       });
 
       if (live) {
-        const who = live.providerName || 'AI';
-        const acctBit = live.accountLabel ? ` · ${live.accountLabel}` : '';
         const handoffBit = live.handedOffFrom
-          ? `<span class="unified-handoff-tag">Continuing from ${escapeHtml(live.handedOffFrom)}…</span>`
+          ? `<div class="unified-msg-meta"><span class="unified-handoff-tag">Continuing from ${escapeHtml(live.handedOffFrom)}…</span></div>`
           : '';
-        const elapsedSecs = live.startedAt ? Math.max(0, Math.floor((Date.now() - live.startedAt) / 1000)) : 0;
-        const elapsedLabel = elapsedSecs >= 1 ? `${elapsedSecs}s` : '';
-        const hasExpandableActivity = Boolean(liveThinking || liveTools.length > 0);
-        const shouldOpenActivity = unifiedLiveThinkingUserOpen !== null
-          ? unifiedLiveThinkingUserOpen
-          : Boolean(hasExpandableActivity && !liveMd);
-        const liveToolsHtml = formatUnifiedToolRows(liveTools);
-        const liveThinkHtml = liveThinking
-          ? `<div class="unified-thinking-body is-streaming">${escapeHtml(liveThinking)}</div>`
-          : '';
-        const liveActivityHtml = hasExpandableActivity
-          ? `
-            <details class="unified-activity-card is-live" data-unified-live-activity ${shouldOpenActivity ? 'open' : ''}>
-              <summary class="unified-activity-summary">
-                <span class="mini-spinner unified-activity-spin" aria-hidden="true"></span>
-                <span class="unified-flavor-text">${escapeHtml(liveStatus)}</span>
-                <span data-unified-live-elapsed class="unified-live-elapsed mono-num">${escapeHtml(elapsedLabel)}</span>
-                <svg class="unified-activity-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-              </summary>
-              <div class="unified-activity-content">
-                ${liveToolsHtml}
-                ${liveThinkHtml}
-              </div>
-            </details>`
-          : `
-            <div class="unified-live-status-row" role="status" aria-live="polite">
-              <span class="mini-spinner unified-activity-spin" aria-hidden="true"></span>
-              <span class="unified-flavor-text">${escapeHtml(liveStatus)}</span>
-              <span data-unified-live-elapsed class="unified-live-elapsed mono-num">${escapeHtml(elapsedLabel)}</span>
-            </div>`;
-        const streamBody = liveMd
-          ? `<div class="unified-msg-body agent-msg">${renderRichMessage(liveMd)}</div>`
-          : '';
+        const liveLabel = live.providerName ? `${live.providerName} is thinking…` : (liveStatus || 'Thinking…');
+        const liveActivityHtml = `
+          <div class="unified-thinking-inline" role="status" aria-live="polite">
+            <span class="mini-spinner unified-thinking-logo" aria-hidden="true"></span>
+            <span class="unified-flavor-text" data-unified-live-status>${escapeHtml(liveLabel)}</span>
+          </div>`;
+        const streamCard = `
+          <div class="unified-msg-card unified-msg-assistant is-streaming${liveMd ? '' : ' hidden'}" data-unified-live-card-box>
+            <div class="unified-msg-body agent-msg" data-unified-live-body>${liveMd ? renderRichMessage(liveMd) : ''}</div>
+          </div>`;
         cardsHtml.push(`
-          <div class="unified-msg-card">
-            <div class="unified-msg-meta">
-              <span class="unified-provider-tag">${escapeHtml(who + acctBit)}</span>
-              ${handoffBit}
-            </div>
+          <div class="unified-msg-turn is-streaming" data-unified-live-card="${escapeHtml(live.requestId || '')}">
+            ${handoffBit}
             ${liveActivityHtml}
-            ${streamBody}
+            ${streamCard}
           </div>`);
       }
 
@@ -7704,7 +8069,18 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       return;
     }
 
-    const outgoingAttachments = unifiedAttachments.slice();
+    const outgoingAttachments = await Promise.all(unifiedAttachments.slice().map(async (att) => {
+      const next = { ...att };
+      if (!next.previewDataUrl && next.mimeType && String(next.mimeType).startsWith('image/') && next.dataB64) {
+        try {
+          const fullUrl = `data:${next.mimeType};base64,${next.dataB64}`;
+          next.previewDataUrl = fullUrl.length <= 220_000
+            ? fullUrl
+            : (await createPastedImagePreview(fullUrl)) || '';
+        } catch (_) {}
+      }
+      return next;
+    }));
     inputEl.value = '';
     resizeUnifiedPromptInput();
     unifiedAttachments = [];
@@ -7774,14 +8150,15 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     });
   }
 
-  // Writing Style selector inside Unified Chat composer
-  const unifiedStyleMenuEl = $('unified-style-menu');
-  if (unifiedStyleMenuEl) {
-    unifiedStyleMenuEl.addEventListener('click', async (e) => {
+  // Single Tune / Options popover inside Option A Unified Chat composer
+  const unifiedOptionsMenuEl = $('unified-options-menu');
+  const unifiedStylePopEl = $('unified-style-pop');
+  if (unifiedStylePopEl) {
+    unifiedStylePopEl.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-unified-style]');
       if (!btn) return;
       const preset = btn.dataset.unifiedStyle;
-      unifiedStyleMenuEl.open = false;
+      if (unifiedOptionsMenuEl) unifiedOptionsMenuEl.open = false;
       if (preset === 'custom') {
         const curCustom = (snapshot && snapshot.preferences && snapshot.preferences.writingStyleCustom) || '';
         const customText = await promptModal({
@@ -7815,14 +8192,13 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     });
   }
 
-  // Project selector inside Unified Chat composer
-  const unifiedProjectMenuEl = $('unified-project-menu');
-  if (unifiedProjectMenuEl) {
-    unifiedProjectMenuEl.addEventListener('click', async (e) => {
+  const unifiedProjectPopEl = $('unified-project-pop');
+  if (unifiedProjectPopEl) {
+    unifiedProjectPopEl.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-unified-project]');
       if (!btn) return;
       const pid = btn.dataset.unifiedProject;
-      unifiedProjectMenuEl.open = false;
+      if (unifiedOptionsMenuEl) unifiedOptionsMenuEl.open = false;
       if (pid === '__new__') {
         openNewProjectModal();
         return;
@@ -7835,6 +8211,39 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       const res = await window.knitz.selectProject({ projectId: pid, startNewChat: false });
       if (res && res.project) {
         showToast(`Linked project "${res.project.name}"`, 'success');
+      }
+    });
+  }
+
+  const unifiedActiveChipsEl = $('unified-active-chips');
+  if (unifiedActiveChipsEl) {
+    unifiedActiveChipsEl.addEventListener('click', async (e) => {
+      const clearBtn = e.target.closest('[data-clear-unified-opt]');
+      if (!clearBtn) return;
+      const kind = clearBtn.dataset.clearUnifiedOpt;
+      if (kind === 'thinking' && window.knitz.unifiedSetThinking) {
+        const st = await window.knitz.unifiedSetThinking(false);
+        if (st) unifiedState = st;
+        renderUnifiedChatUi();
+      } else if (kind === 'style') {
+        await window.knitz.updatePreferences({ writingStylePreset: 'knitz-default' });
+        if (snapshot && snapshot.preferences) snapshot.preferences.writingStylePreset = 'knitz-default';
+        renderUnifiedComposerControls();
+      } else if (kind === 'project') {
+        await window.knitz.startEphemeralSession({ resetEphemeral: false, startNewChat: false });
+      }
+    });
+  }
+
+  if (unifiedOptionsMenuEl) {
+    document.addEventListener('click', (e) => {
+      if (unifiedOptionsMenuEl.open && !e.target.closest('#unified-options-menu')) {
+        unifiedOptionsMenuEl.open = false;
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && unifiedOptionsMenuEl.open) {
+        unifiedOptionsMenuEl.open = false;
       }
     });
   }
@@ -7867,6 +8276,16 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
         renderAll();
         return;
       }
+      const syncedBtn = e.target.closest('[data-synced-url]');
+      if (syncedBtn && window.knitz.openSyncedHistoryChat) {
+        const res = await window.knitz.openSyncedHistoryChat({
+          providerId: syncedBtn.dataset.syncedProvider,
+          url: syncedBtn.dataset.syncedUrl
+        });
+        if (res && res.state) unifiedState = res.state;
+        renderAll();
+        return;
+      }
       const recentBtn = e.target.closest('[data-unified-recent-select]');
       if (recentBtn && window.knitz.unifiedSelectChat) {
         const st = await window.knitz.unifiedSelectChat(recentBtn.dataset.unifiedRecentSelect);
@@ -7879,20 +8298,6 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     });
   }
 
-  document.addEventListener('click', (e) => {
-    if (unifiedStyleMenuEl && unifiedStyleMenuEl.open && !unifiedStyleMenuEl.contains(e.target)) {
-      unifiedStyleMenuEl.open = false;
-    }
-    if (unifiedProjectMenuEl && unifiedProjectMenuEl.open && !unifiedProjectMenuEl.contains(e.target)) {
-      unifiedProjectMenuEl.open = false;
-    }
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      if (unifiedStyleMenuEl && unifiedStyleMenuEl.open) unifiedStyleMenuEl.open = false;
-      if (unifiedProjectMenuEl && unifiedProjectMenuEl.open) unifiedProjectMenuEl.open = false;
-    }
-  });
   $('btn-unified-stop').addEventListener('click', async () => {
     if (window.knitz.unifiedStopRun) {
       const st = await window.knitz.unifiedStopRun();
@@ -7921,6 +8326,23 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     }
   });
   $('unified-attachment-list').addEventListener('click', (e) => {
+    const previewBtn = e.target.closest('[data-preview-unified-att]');
+    if (previewBtn) {
+      const idx = Number(previewBtn.dataset.previewUnifiedAtt);
+      if (Number.isInteger(idx) && idx >= 0 && unifiedAttachments[idx]) {
+        const targetAtt = unifiedAttachments[idx];
+        openUniversalAttachmentPreview(targetAtt, {
+          onRemove: () => {
+            const liveIdx = unifiedAttachments.indexOf(targetAtt);
+            if (liveIdx >= 0) {
+              unifiedAttachments.splice(liveIdx, 1);
+              renderUnifiedAttachmentTray();
+            }
+          }
+        });
+      }
+      return;
+    }
     const btn = e.target.closest('[data-remove-unified-att]');
     if (!btn) return;
     const idx = Number(btn.dataset.removeUnifiedAtt);
@@ -7972,6 +8394,22 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
   // Dedicated Unified Chat tab: simple chat switcher & new chat button
   if (unifiedChatSidebarListEl) {
     unifiedChatSidebarListEl.addEventListener('click', async (e) => {
+      const expandBtn = e.target.closest('[data-toggle-chat-history-expand]');
+      if (expandBtn) {
+        chatSidebarHistoryExpanded = !chatSidebarHistoryExpanded;
+        renderUnifiedChatSidebarList();
+        return;
+      }
+      const syncedRow = e.target.closest('[data-synced-url]');
+      if (syncedRow && window.knitz.openSyncedHistoryChat) {
+        const res = await window.knitz.openSyncedHistoryChat({
+          providerId: syncedRow.dataset.syncedProvider,
+          url: syncedRow.dataset.syncedUrl
+        });
+        if (res && res.state) unifiedState = res.state;
+        renderAll();
+        return;
+      }
       const row = e.target.closest('[data-chat-tab-select]');
       if (!row || !window.knitz.unifiedSelectChat) return;
       if (unifiedState && unifiedState.showWebViewFallback && window.knitz.unifiedSetWebViewFallback) {
@@ -8002,13 +8440,12 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     });
   }
 
-  $('btn-top-unified-memory').addEventListener('click', () => {
-    openChatMemoryModal((unifiedState && unifiedState.activeChatId) || '');
-  });
-  $('history-active-memory-box').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-edit-chat-memory]');
-    if (btn) openChatMemoryModal(btn.dataset.editChatMemory);
-  });
+  const settingsManageMemoryBtn = $('btn-settings-manage-memory');
+  if (settingsManageMemoryBtn) {
+    settingsManageMemoryBtn.addEventListener('click', () => {
+      openChatMemoryModal((unifiedState && unifiedState.activeChatId) || '', { stack: true });
+    });
+  }
   $('unified-history-search').addEventListener('input', (e) => {
     unifiedHistorySearchQuery = e.target.value || '';
     hideHistoryFlavorTooltip();
@@ -8072,6 +8509,22 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
   }
   $('unified-history-list').addEventListener('click', async (e) => {
     hideHistoryFlavorTooltip();
+    const expandBtn = e.target.closest('[data-toggle-history-tab-expand]');
+    if (expandBtn) {
+      historyTabExpanded = !historyTabExpanded;
+      renderUnifiedHistoryTab();
+      return;
+    }
+    const syncedRow = e.target.closest('[data-synced-url]');
+    if (syncedRow && window.knitz.openSyncedHistoryChat) {
+      const res = await window.knitz.openSyncedHistoryChat({
+        providerId: syncedRow.dataset.syncedProvider,
+        url: syncedRow.dataset.syncedUrl
+      });
+      if (res && res.state) unifiedState = res.state;
+      renderAll();
+      return;
+    }
     const memBtn = e.target.closest('[data-history-memory]');
     if (memBtn) {
       e.stopPropagation();
@@ -8157,6 +8610,57 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     showToast('Regenerated compacted memory from this conversation', 'info');
   });
   $('unified-chat-feed').addEventListener('click', async (e) => {
+    const copyMsgBtn = e.target.closest('[data-copy-unified-msg]');
+    if (copyMsgBtn) {
+      const msgId = copyMsgBtn.dataset.copyUnifiedMsg;
+      const msgs = (unifiedState && unifiedState.activeChat && Array.isArray(unifiedState.activeChat.messages))
+        ? unifiedState.activeChat.messages
+        : [];
+      const target = msgs.find((m) => m && m.id === msgId);
+      const copyText = target ? String(target.displayMarkdown || target.text || '').trim() : '';
+      if (copyText) {
+        try {
+          await navigator.clipboard.writeText(copyText);
+          copyMsgBtn.classList.add('is-copied');
+          setHtml(copyMsgBtn, '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>');
+          setTimeout(() => {
+            if (!copyMsgBtn.isConnected) return;
+            copyMsgBtn.classList.remove('is-copied');
+            setHtml(copyMsgBtn, '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>');
+          }, 1500);
+        } catch (_) {}
+      }
+      return;
+    }
+    const retryMsgBtn = e.target.closest('[data-retry-unified-msg]');
+    if (retryMsgBtn && window.knitz.unifiedRetryMessage) {
+      if (retryMsgBtn.disabled) return;
+      const msgId = retryMsgBtn.dataset.retryUnifiedMsg;
+      unifiedStreamingDelta = null;
+      const res = await window.knitz.unifiedRetryMessage(msgId);
+      if (!res || !res.ok) {
+        if (res && res.domIssue && res.report) {
+          openDomIssueReportModal(res.report);
+        } else if (res && res.error) {
+          showToast(res.error, 'warning');
+        }
+      }
+      return;
+    }
+    const sentAttBtn = e.target.closest('[data-preview-sent-att]');
+    if (sentAttBtn) {
+      const [msgId, idxStr] = String(sentAttBtn.dataset.previewSentAtt || '').split(':');
+      const attIdx = Number(idxStr);
+      const msgs = (unifiedState && unifiedState.activeChat && Array.isArray(unifiedState.activeChat.messages))
+        ? unifiedState.activeChat.messages
+        : [];
+      const msg = msgs.find((m) => m.id === msgId);
+      const att = msg && Array.isArray(msg.attachments) ? msg.attachments[attIdx] : null;
+      if (att) {
+        openUniversalAttachmentPreview(att, { onRemove: null });
+      }
+      return;
+    }
     const artBtn = e.target.closest('[data-open-unified-artifact]');
     if (!artBtn || !window.knitz.unifiedOpenArtifact) return;
     const res = await window.knitz.unifiedOpenArtifact({ artifactId: artBtn.dataset.openUnifiedArtifact, mode: 'preview' });
@@ -8294,6 +8798,95 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     renderAll();
   });
 
+  function buildSafeDiagnosticsPreview(category) {
+    const appVersion = (snapshot && snapshot.appVersion) || (appUpdateStatus && appUpdateStatus.currentVersion) || '2.1.0';
+    const activeModel = (unifiedState && unifiedState.selectedModel) || (snapshot && snapshot.activeProvider) || 'knitz-v1';
+    const lines = [
+      `To: ${SUPPORT_EMAIL}`,
+      `Category: ${category || 'Unified Chat / Knitz V1'}`,
+      `Knitz version: v${String(appVersion).replace(/^v/i, '')}`,
+      `Active model: ${activeModel}`,
+      `Reported on: ${new Date().toISOString().slice(0, 10)}`
+    ];
+    if (lastCapturedRuntimeError) {
+      lines.push(`Recent error: ${lastCapturedRuntimeError}`);
+    }
+    return lines.join('\n');
+  }
+
+  function openUserErrorReportModal({ category = 'Unified Chat / Knitz V1', summary = '', details = '', stack = true } = {}) {
+    const catEl = $('error-report-category');
+    const sumEl = $('error-report-summary');
+    const detEl = $('error-report-details');
+    const diagEl = $('error-report-diagnostics');
+    if (catEl) {
+      const hasOpt = [...catEl.options].some((o) => o.value === category);
+      catEl.value = hasOpt ? category : 'Other';
+    }
+    if (sumEl) sumEl.value = summary;
+    if (detEl) detEl.value = details;
+    if (diagEl) diagEl.textContent = buildSafeDiagnosticsPreview(catEl ? catEl.value : category);
+    openModal('modal-error-report', { stack: Boolean(stack) });
+  }
+
+  const errorReportCatEl = $('error-report-category');
+  if (errorReportCatEl) {
+    errorReportCatEl.addEventListener('change', () => {
+      const diagEl = $('error-report-diagnostics');
+      if (diagEl) diagEl.textContent = buildSafeDiagnosticsPreview(errorReportCatEl.value);
+    });
+  }
+
+  $('btn-settings-report-error').addEventListener('click', () => {
+    openUserErrorReportModal({ stack: true });
+  });
+
+  $('btn-error-report-copy').addEventListener('click', async () => {
+    const category = ($('error-report-category') && $('error-report-category').value) || 'Other';
+    const summary = (($('error-report-summary') && $('error-report-summary').value) || '').trim();
+    const details = (($('error-report-details') && $('error-report-details').value) || '').trim();
+    const diag = buildSafeDiagnosticsPreview(category);
+    const subject = summary ? `[Knitz Bug Report] ${category}: ${summary}` : `[Knitz Bug Report] ${category}`;
+    const fullCopy = [
+      `To: ${SUPPORT_EMAIL}`,
+      `Subject: ${subject}`,
+      '',
+      'Summary:',
+      summary || '(Describe what happened)',
+      '',
+      'Details:',
+      details || '(Steps to reproduce)',
+      '',
+      '--- Safe technical diagnostics ---',
+      diag
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(fullCopy);
+      showToast(`Copied report & ${SUPPORT_EMAIL} to clipboard.`, 'success');
+    } catch (_) {
+      showToast('Could not copy report to clipboard.', 'warning');
+    }
+  });
+
+  $('btn-error-report-send').addEventListener('click', async () => {
+    if (!window.knitz.sendErrorReportEmail) return;
+    const category = ($('error-report-category') && $('error-report-category').value) || 'Other';
+    const summary = (($('error-report-summary') && $('error-report-summary').value) || '').trim();
+    const details = (($('error-report-details') && $('error-report-details').value) || '').trim();
+    const res = await window.knitz.sendErrorReportEmail({
+      category,
+      summary,
+      details,
+      lastError: lastCapturedRuntimeError
+    });
+    if (res && res.ok) {
+      closeModal();
+      showToast(`Opened pre-filled email to ${SUPPORT_EMAIL}.`, 'success');
+    } else {
+      showToast((res && res.error) || 'Could not open email client — use Copy for webmail.', 'warning');
+    }
+  });
+
   $('btn-dom-report-helper').addEventListener('click', async () => {
     const rep = activeDomIssueReport;
     closeModal();
@@ -8305,14 +8898,30 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       });
     }
   });
+  $('btn-dom-report-copy').addEventListener('click', async () => {
+    const rep = activeDomIssueReport;
+    if (!rep) return;
+    const copyText = [
+      `To: ${rep.supportEmail || SUPPORT_EMAIL}`,
+      `Subject: ${rep.emailSubject || rep.title || 'Knitz Error Report'}`,
+      '',
+      rep.emailBody || rep.diagnosticsBlock || ''
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(copyText);
+      showToast(`Copied report & ${rep.supportEmail || SUPPORT_EMAIL} to clipboard.`, 'success');
+    } catch (_) {
+      showToast('Could not copy report to clipboard.', 'warning');
+    }
+  });
   $('btn-dom-report-submit').addEventListener('click', async () => {
     const rep = activeDomIssueReport;
-    if (!rep || !rep.githubIssueUrl || !window.knitz.unifiedSubmitDomReport) return;
-    const res = await window.knitz.unifiedSubmitDomReport(rep.githubIssueUrl);
+    if (!rep || !rep.mailtoUrl || !window.knitz.unifiedSubmitDomReport) return;
+    const res = await window.knitz.unifiedSubmitDomReport(rep.mailtoUrl);
     if (res && res.ok) {
       closeModal();
       if (window.knitz.unifiedDismissDomReport) window.knitz.unifiedDismissDomReport();
-      showToast('Opened pre-filled issue report in your browser.', 'success');
+      showToast(`Opened pre-filled email to ${rep.supportEmail || SUPPORT_EMAIL}.`, 'success');
     }
   });
 
@@ -8345,13 +8954,69 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       renderUnifiedChatUi();
     });
   }
+  let unifiedDeltaRafId = null;
+
+  function patchUnifiedLiveStreamingCard(delta) {
+    if (!delta || !unifiedState || !unifiedState.inFlight || delta.requestId !== unifiedState.inFlight.requestId) {
+      return false;
+    }
+    const feedEl = $('unified-chat-feed');
+    if (!feedEl) return false;
+    const card = feedEl.querySelector('[data-unified-live-card]');
+    if (!card || card.getAttribute('data-unified-live-card') !== String(delta.requestId || '')) {
+      return false;
+    }
+
+    const scrollEl = $('unified-feed-scroll');
+    const nearBottom = !scrollEl || (scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight < 140);
+
+    const statusEl = card.querySelector('[data-unified-live-status]');
+    const nextStatus = delta.providerName
+      ? `${delta.providerName} is thinking…`
+      : (delta.statusText || 'Thinking…');
+    if (statusEl) statusEl.textContent = nextStatus;
+
+    const hintEl = $('unified-composer-hint');
+    if (hintEl) {
+      hintEl.textContent = nextStatus;
+      hintEl.classList.remove('hidden');
+    }
+
+    const cardBoxEl = card.querySelector('[data-unified-live-card-box]');
+    const bodyEl = card.querySelector('[data-unified-live-body]');
+    const md = delta.displayMarkdown || '';
+    if (bodyEl) {
+      if (md) {
+        setHtml(bodyEl, renderRichMessage(md));
+        if (cardBoxEl) cardBoxEl.classList.remove('hidden');
+      } else if (cardBoxEl) {
+        cardBoxEl.classList.add('hidden');
+      }
+    }
+
+    if (delta.artifactDrawer) {
+      renderUnifiedArtifactDrawer();
+    }
+
+    if (scrollEl && nearBottom) {
+      scrollEl.scrollTop = scrollEl.scrollHeight;
+    }
+    return true;
+  }
+
   if (window.knitz.onUnifiedDelta) {
     window.knitz.onUnifiedDelta((delta) => {
       unifiedStreamingDelta = delta;
       if (unifiedState && delta && delta.artifactDrawer) {
         unifiedState.artifactDrawer = delta.artifactDrawer;
       }
-      renderUnifiedChatUi();
+      if (unifiedDeltaRafId !== null) return;
+      unifiedDeltaRafId = requestAnimationFrame(() => {
+        unifiedDeltaRafId = null;
+        if (!patchUnifiedLiveStreamingCard(unifiedStreamingDelta)) {
+          renderUnifiedChatUi();
+        }
+      });
     });
   }
   if (window.knitz.onUnifiedDomIssue) {

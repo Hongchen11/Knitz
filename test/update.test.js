@@ -10,6 +10,8 @@ const {
   parseSemver,
   compareSemver,
   isNewerVersion,
+  classifyUpdateImpact,
+  shouldAutoPromptUpdate,
   decodeHtmlEntities,
   sanitizeReleaseName,
   normalizeReleaseNotes,
@@ -414,4 +416,43 @@ test('UI & store contract: update modal uses non-technical user-first copy and h
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('update lifecycle: minor/patch updates stay silent while minor/major releases may prompt', () => {
+  assert.equal(classifyUpdateImpact('2.1.0', '2.1.1'), 'patch');
+  assert.equal(classifyUpdateImpact('2.1.0', '2.1.0'), 'patch');
+  assert.equal(classifyUpdateImpact('2.1.0', null), 'patch');
+  assert.equal(classifyUpdateImpact('2.1.0', '2.2.0'), 'minor');
+  assert.equal(classifyUpdateImpact('2.1.0', '3.0.0'), 'major');
+  assert.equal(classifyUpdateImpact('2.1.0', '2.0.9'), 'none');
+
+  assert.equal(shouldAutoPromptUpdate({
+    available: true,
+    skipped: false,
+    state: 'downloaded',
+    currentVersion: '2.1.0',
+    version: '2.1.1',
+    updateImpact: 'patch',
+    isSilentPatch: true
+  }), false);
+
+  assert.equal(shouldAutoPromptUpdate({
+    available: true,
+    skipped: false,
+    state: 'downloaded',
+    currentVersion: '2.1.0',
+    version: '2.2.0',
+    updateImpact: 'minor',
+    isSilentPatch: false
+  }), true);
+
+  assert.equal(shouldAutoPromptUpdate({
+    available: true,
+    skipped: true,
+    state: 'downloaded',
+    currentVersion: '2.1.0',
+    version: '3.0.0',
+    updateImpact: 'major',
+    isSilentPatch: false
+  }), false);
 });

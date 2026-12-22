@@ -16,9 +16,11 @@ const {
   ArtifactStore
 } = require('../src/unified-chat/artifact-store');
 const {
+  SUPPORT_EMAIL,
   sanitizeDiagnosticUrlPattern,
   scrubDiagnosticToken,
-  buildDomIssueReport
+  buildDomIssueReport,
+  buildUserErrorReport
 } = require('../src/unified-chat/dom-report');
 const { InterruptionWindowManager } = require('../src/unified-chat/interruption-window');
 const {
@@ -319,7 +321,24 @@ test('DOM breakage reports scrub private IDs/emails and UnifiedChatController em
   assert.deepEqual(rep.missingSelectors, ['composer']);
   assert.doesNotMatch(rep.diagnosticsBlock, /abcdef1234567890|token=xyz/);
   assert.match(rep.diagnosticsBlock, /claude\.ai\/chat\/:id/);
-  assert.ok(rep.githubIssueUrl.startsWith('https://github.com/hubforge-labs/Knitz/issues/new?'));
+  assert.equal(rep.supportEmail, 'support@hubforge.tech');
+  assert.equal(SUPPORT_EMAIL, 'support@hubforge.tech');
+  assert.ok(rep.mailtoUrl.startsWith('mailto:support@hubforge.tech?subject='));
+
+  const userRep = buildUserErrorReport({
+    category: 'Unified Chat / Knitz V1',
+    summary: 'Spinner froze',
+    details: 'Happened after switching chats',
+    lastError: 'TypeError for alice@example.com',
+    appVersion: '2.1.0',
+    platform: 'linux',
+    arch: 'x64',
+    activeModel: 'knitz-v1'
+  });
+  assert.equal(userRep.supportEmail, 'support@hubforge.tech');
+  assert.ok(userRep.mailtoUrl.startsWith('mailto:support@hubforge.tech?subject='));
+  assert.doesNotMatch(userRep.diagnosticsBlock, /alice@example\.com/);
+  assert.match(userRep.diagnosticsBlock, /\[redacted-email\]/);
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-dom-int-'));
   try {
@@ -818,6 +837,143 @@ test('History & per-chat independent memory: every New Chat starts fresh with ze
       [{ title: 'Sales Chart', filename: 'chart.html' }]
     );
     assert.match(direct, /Created in this chat: Sales Chart/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Knitz-V1 auto-routes to another contained AI on send errors, bridge crashes, captcha gates, and stream timeouts, and preserves attachment previews', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-err-route-'));
+  try {
+    const store = new AccountStore(path.join(tmpDir, 'state.json'));
+    const acct = store.getAccounts()[0];
+    store.updateAccount(acct.id, {
+      label: 'Primary',
+      authStatus: { claude: true, gemini: true, gpt: true }
+    });
+    // Add a 2nd Claude account to verify DOM/layout failure skips the broken provider (all Claude accounts)
+    // and jumps straight to a different AI (Gemini -> ChatGPT) instead of burning hops on Claude!
+    const { account: acct2 } = store.addAccount({ label: 'Secondary', email: 'second@example.com' });
+    store.updateAccount(acct2.id, { authStatus: { claude: true } });
+    const artifactStore = new ArtifactStore({
+      defaultRootDir: path.join(tmpDir, 'artifacts')
+    });
+
+    const attempts = [];
+    const domIssues = [];
+    let controller = null;
+
+    const bridge = {
+      sendToView: async (req) => {
+        attempts.push(req.providerId);
+        // 1st attempt (Claude): DOM send failure -> must auto-route to Gemini!
+        if (req.providerId === 'claude') {
+          return { ok: false, stage: 'composer', missingSelectors: ['composer'], url: 'https://claude.ai/new' };
+        }
+        // 2nd attempt (Gemini): stream timeout -> must auto-route to ChatGPT!
+        if (req.providerId === 'gemini') {
+          queueMicrotask(() => {
+            controller.handleTurnDone({
+              requestId: req.requestId,
+              providerId: 'gemini',
+              accountId: req.accountId,
+              text: '',
+              domTimeout: true,
+              url: 'https://gemini.google.com/app'
+            });
+          });
+          return { ok: true, viewKey: `gemini::${req.accountId}`, partition: acct.partition };
+        }
+        // 3rd attempt (ChatGPT): succeeds cleanly!
+        queueMicrotask(() => {
+          controller.handleTurnDone({
+            requestId: req.requestId,
+            providerId: 'gpt',
+            accountId: req.accountId,
+            text: 'Recovered automatically on ChatGPT!'
+          });
+        });
+        return { ok: true, viewKey: `gpt::${req.accountId}`, partition: acct.partition };
+      }
+    };
+
+    controller = new UnifiedChatController({
+      dataDir: tmpDir,
+      store,
+      artifactStore,
+      appVersion: '2.1.0',
+      bridge,
+      onDomIssue: (rep) => domIssues.push(rep)
+    });
+
+    const samplePngB64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const sampleCsvB64 = Buffer.from('name,score\nAlice,98\nBob,92\n', 'utf8').toString('base64');
+
+    const res = await controller.sendPrompt({
+      text: 'Summarize these attachments',
+      attachments: [
+        { filename: 'shot.png', mimeType: 'image/png', dataB64: samplePngB64, byteLength: 68 },
+        { filename: 'grades.csv', mimeType: 'text/csv', dataB64: sampleCsvB64, byteLength: 27 }
+      ]
+    });
+
+    assert.equal(res.ok, true);
+    assert.deepEqual(attempts, ['claude', 'gemini', 'gpt']);
+    assert.equal(domIssues.length, 0, 'should not interrupt with DOM modal while another Knitz-V1 AI succeeds');
+
+    const msgs = controller.getState().activeChat.messages;
+    const userMsg = msgs.find((m) => m.role === 'user');
+    const asstMsg = msgs.find((m) => m.role === 'assistant');
+    assert.equal(asstMsg.providerId, 'gpt');
+    assert.equal(asstMsg.text, 'Recovered automatically on ChatGPT!');
+
+    // Verify both image and text attachment previews are preserved on the sent user message
+    assert.equal(userMsg.attachments.length, 2);
+    assert.ok(userMsg.attachments[0].previewDataUrl.startsWith('data:image/png;base64,'));
+    assert.match(userMsg.attachments[1].previewText, /Alice,98/);
+
+    // Also verify rejected bridge promise & captcha interruption auto-route inside Knitz-V1
+    const attempts2 = [];
+    const controller2 = new UnifiedChatController({
+      dataDir: tmpDir,
+      store,
+      artifactStore,
+      appVersion: '2.1.0',
+      bridge: {
+        sendToView: async (req) => {
+          attempts2.push(req.providerId);
+          if (req.providerId === 'claude') throw new Error('Simulated renderer crash');
+          if (req.providerId === 'gemini') {
+            return { ok: false, needsInterruption: true, interruptionKind: 'captcha' };
+          }
+          queueMicrotask(() => {
+            controller2.handleTurnDone({
+              requestId: req.requestId,
+              providerId: 'gpt',
+              accountId: req.accountId,
+              text: 'Handled after crash + captcha failover!'
+            });
+          });
+          return { ok: true, viewKey: `gpt::${req.accountId}`, partition: acct.partition };
+        }
+      }
+    });
+    controller2.createChat({ modelMode: 'knitz-v1' });
+    const res2 = await controller2.sendPrompt({ text: 'Test crash and captcha failover' });
+    assert.equal(res2.ok, true);
+    assert.deepEqual(attempts2, ['claude', 'gemini', 'gpt']);
+    assert.equal(controller2.getState().activeChat.messages.at(-1).text, 'Handled after crash + captcha failover!');
+
+    // Verify retryMessage replaces the assistant reply cleanly and preserves arrival createdAt timestamp
+    const firstAsstId = controller2.getState().activeChat.messages.at(-1).id;
+    const retryRes = await controller2.retryMessage(firstAsstId);
+    assert.equal(retryRes.ok, true);
+    const afterRetryMsgs = controller2.getState().activeChat.messages;
+    assert.equal(afterRetryMsgs.length, 2);
+    assert.equal(afterRetryMsgs[0].role, 'user');
+    assert.equal(afterRetryMsgs[1].role, 'assistant');
+    assert.notEqual(afterRetryMsgs[1].id, firstAsstId);
+    assert.ok(Number(afterRetryMsgs[1].createdAt) > 0);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
