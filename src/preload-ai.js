@@ -357,10 +357,25 @@ async function extractNewAssistantImages(beforeUrls) {
   const seen = new Set();
   const out = [];
 
+  // The user's own uploads must never count as AI results: skip user bubbles,
+  // the composer, and anything placed before the latest user message.
+  const userSelectors = getSelectors('userMessage', window.location.hostname);
+  let lastUser = null;
+  for (const sel of userSelectors) {
+    const nodes = document.querySelectorAll(sel);
+    if (nodes.length > 0) {
+      lastUser = nodes[nodes.length - 1];
+      break;
+    }
+  }
+
   for (const img of imgs) {
     const src = img.currentSrc || img.src || '';
     if (!src || seen.has(src)) continue;
     if (beforeUrls && beforeUrls.has(src)) continue;
+    if (img.closest('form, fieldset, [contenteditable="true"]')) continue;
+    if (userSelectors.some((sel) => img.closest(sel))) continue;
+    if (lastUser && (lastUser.compareDocumentPosition(img) & Node.DOCUMENT_POSITION_PRECEDING)) continue;
     const alt = String(img.alt || '').toLowerCase();
     if (/avatar|profile\s*pic|user\s*icon|logo/i.test(alt)) continue;
     const w = img.naturalWidth || 0;
@@ -2766,7 +2781,9 @@ function serializeAssistantNodeWithCodeFences(rootEl) {
  const pres = clone.querySelectorAll('pre');
   for (const pre of pres) {
     const codeEl = pre.querySelector('code');
-    const codeText = (codeEl ? codeEl.textContent : pre.textContent || '').trimEnd();
+    const codeText = (codeEl ? codeEl.textContent : pre.textContent || '')
+      .replace(/\u00A0/g, ' ')
+      .trimEnd();
     const cls = codeEl ? (codeEl.className || '') : '';
     const langMatch = cls.match(/language-([a-z0-9_+-]+)/i);
     let lang = langMatch ? langMatch[1].toLowerCase() : '';
@@ -3190,9 +3207,15 @@ function countComposerAttachmentIndicators(editor) {
     '[data-testid*="file-card" i]',
     '[data-testid*="uploaded-file" i]',
     '[data-testid*="document" i]',
+    '[data-test-id*="file-preview" i]',
+    '[data-test-id*="image-preview" i]',
+    '[data-test-id*="attachment" i]',
+    'uploader-file-preview',
+    'mat-chip',
     'button[aria-label*="remove file" i]',
     'button[aria-label*="remove attachment" i]',
     'button[aria-label*="remove image" i]',
+    'button[aria-label*="remove" i]',
     'button[aria-label*="delete file" i]',
     'button[aria-label*="delete attachment" i]',
     'button[aria-label*="cancel upload" i]',
@@ -3200,6 +3223,7 @@ function countComposerAttachmentIndicators(editor) {
     '[class*="file-chip" i]',
     '[class*="file-card" i]',
     '[class*="file-preview" i]',
+    '[class*="preview-image" i]',
     '[class*="file-tile" i]',
     '[class*="file-item" i]',
     '[class*="uploaded-file" i]',
@@ -3207,7 +3231,11 @@ function countComposerAttachmentIndicators(editor) {
     '[aria-label*="attached" i]',
     '[aria-label*="uploaded" i]',
     'img[src^="blob:"]',
-    'img[src^="data:image/"]'
+    'img[src^="data:image/"]',
+    'img[src*="oaiusercontent.com" i]',
+    'img[src*="googleusercontent.com" i]',
+    'div[style*="background-image: url("]',
+    '[style*="blob:"]'
   ].join(', '));
   let visibleCount = 0;
   for (const el of matches) {
@@ -3376,7 +3404,7 @@ async function attachBatchToComposer(editor, attachments = []) {
   const beforeScopeText = getScopeNonEditorText(scope, editor);
   const hadUploadSpinner = hasActiveUploadInComposer(editor);
   const fileNamesLower = files.map((f) => String(f.name || '').toLowerCase()).filter(Boolean);
-  const waitForMount = async (maxMs = 1500) => {
+  const waitForMount = async (maxMs = 2500) => {
     const deadline = Date.now() + maxMs;
     while (Date.now() < deadline) {
       if (countComposerAttachmentIndicators(editor) > beforeIndicators) {
@@ -3391,7 +3419,7 @@ async function attachBatchToComposer(editor, attachments = []) {
           return true;
         }
       }
-      await new Promise((r) => setTimeout(r, 110));
+      await new Promise((r) => setTimeout(r, 100));
     }
     return false;
   };
@@ -3406,7 +3434,7 @@ async function attachBatchToComposer(editor, attachments = []) {
       fileInput.files = dt.files;
       fileInput.dispatchEvent(new Event('input', { bubbles: true }));
       fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-      if (await waitForMount(1500)) {
+      if (await waitForMount(2500)) {
         mounted = true;
         break;
       }
@@ -3423,7 +3451,7 @@ async function attachBatchToComposer(editor, attachments = []) {
         cancelable: true
       });
       editor.dispatchEvent(pasteEvt);
-      if (await waitForMount(1500)) {
+      if (await waitForMount(2200)) {
         mounted = true;
       }
     } catch (_) {}
@@ -3442,7 +3470,7 @@ async function attachBatchToComposer(editor, attachments = []) {
             cancelable: true
           }));
         }
-        if (await waitForMount(1500)) {
+        if (await waitForMount(2200)) {
           mounted = true;
           break;
         }

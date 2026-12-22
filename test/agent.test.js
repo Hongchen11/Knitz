@@ -604,6 +604,13 @@ test('AgentController closes the project folder but keeps it in recents', () => 
   }
 });
 
+test('multi-ai-router honors a directly named AI without a coding keyword', () => {
+  assert.equal(parseProviderPreferencesFromPrompt('ask gemini to review this').explicitCoding, 'gemini');
+  assert.equal(parseProviderPreferencesFromPrompt('use gemini').explicitCoding, 'gemini');
+  assert.equal(parseProviderPreferencesFromPrompt('the gemini login is broken').explicitCoding, null);
+  assert.equal(parseProviderPreferencesFromPrompt("don't use gemini").explicitCoding, null);
+});
+
 test('multi-ai-router parses provider roles, falls back when Claude is resting, and recovers code blocks', () => {
   const prompt = 'create a simple landing page for a random business, use gemini for image creation or chatgpt and let claude do the coding';
   const prefs = parseProviderPreferencesFromPrompt(prompt);
@@ -2043,4 +2050,161 @@ test('extractFileOperationsFromReply never turns shell blocks into file overwrit
     isBridgeRefusalReply('I can\'t see your repo or run commands from this chat. The pasted notice doesn\'t give me local access here.'),
     true
   );
+});
+
+test('parseWebAgentResponse repairs minor web JSON glitches without hiding real truncation', () => {
+  // 1. NBSP, trailing comma, and raw newline inside a string literal recover cleanly
+  const glitchy = [
+    '```agent_tool',
+    '{\u00A0"tool_calls": [{"name": "propose_plan", "arguments": {"summary": "Fix", "operations": [{"op": "write_text_file", "target": "a.txt", "content": "line1',
+    'line2"}],}},]}',
+    '```'
+  ].join('\n');
+  const recovered = parseWebAgentResponse(glitchy);
+  assert.equal(recovered.parseError, null);
+  assert.equal(recovered.toolCalls.length, 1);
+  assert.equal(recovered.toolCalls[0].function.name, 'propose_plan');
+  const args = JSON.parse(recovered.toolCalls[0].function.arguments);
+  assert.equal(args.operations[0].content, 'line1\nline2');
+
+  // 2. Balanced JSON inside an agent_tool block broken by inner triple-backticks or trailing prose still parses
+  const innerFence = '```agent_tool\n{"tool_calls":[{"name":"propose_plan","arguments":{"summary":"Doc","operations":[{"op":"write_text_file","target":"README.md","content":"```js\\nconst x = 1;\\n```"}]}}]}\nTrailing note\n```';
+  const recoveredInner = parseWebAgentResponse(innerFence);
+  assert.equal(recoveredInner.parseError, null);
+  assert.equal(recoveredInner.toolCalls.length, 1);
+
+  // 3. Genuinely truncated JSON still returns a clear parseError
+  const truncated = parseWebAgentResponse('```agent_tool\n{"tool_calls":[{"name":"propose_plan","arguments":{"summary":"Cut off"');
+  assert.equal(truncated.toolCalls, null);
+  assert.ok(truncated.parseError);
+});
+
+test('WebViewChatClient includes saved knitz-attachments paths and AgentSession restores attachments on send failure', async () => {
+  const client = new WebViewChatClient({
+    sendPromptToWebView: async () => ({ ok: false, error: 'Could not auto-attach: shot.png' }),
+    getActiveLabel: () => 'Gemini'
+  });
+  const promptSeeded = client._buildWebPrompt([{ role: 'user', content: 'circle the button' }], true, {
+    hasAttachments: true,
+    attachments: [{ filename: 'shot.png', relativePath: 'knitz-attachments/shot.png' }]
+  });
+  assert.match(promptSeeded, /knitz-attachments\/shot\.png/);
+
+  const promptContinue = client._buildWebPrompt([{ role: 'user', content: 'circle the button' }], false, {
+    hasAttachments: true,
+    attachments: [{ filename: 'shot.png', relativePath: 'knitz-attachments/shot.png' }]
+  });
+  assert.match(promptContinue, /knitz-attachments\/shot\.png/);
+
+  const root = makeTempWorkspace();
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-att-restore-'));
+  try {
+    const failingClient = new WebViewChatClient({
+      sendPromptToWebView: async () => ({ error: 'Could not auto-attach: shot.png' }),
+      getActiveLabel: () => 'Gemini'
+    });
+    const session = new AgentSession({
+      client: failingClient,
+      workspaceRoot: root,
+      planExecutor: { executePlan: () => ({}) },
+      host: {}
+    });
+    const pngBase64 = Buffer.from('fake-png-bytes').toString('base64');
+    const queued = session.queueAttachments([{ filename: 'shot.png', mimeType: 'image/png', base64Data: pngBase64 }]);
+    assert.equal(queued.ok, true);
+    assert.equal(queued.attachments[0].relativePath, 'knitz-attachments/shot.png');
+
+    await assert.rejects(() => session.send('circle the button'), /Could not auto-attach/);
+    const afterFail = session.getQueuedAttachmentSummaries();
+    assert.equal(afterFail.length, 1, 'attachment must be restored when send fails');
+    assert.equal(afterFail[0].filename, 'shot.png');
+
+    // Non-image file named "image.txt" must not get a garbled ".lain" extension
+    const ctrl = new AgentController({ dataDir });
+    ctrl.selectDirectory(root);
+    const txtRes = ctrl.queuePastedImages([{
+      filename: 'image.txt',
+      mimeType: 'text/plain',
+      base64Data: Buffer.from('hello').toString('base64')
+    }]);
+    assert.equal(txtRes.ok, true);
+    assert.match(txtRes.attachments[0].filename, /\.txt$/);
+
+    // Returned file reader stays jailed inside the workspace and reads existing images
+    const imgPath = path.join(root, 'knitz-attachments', 'shot.png');
+    assert.ok(fs.existsSync(imgPath));
+    const readOk = ctrl.readReturnedFile('knitz-attachments/shot.png');
+    assert.equal(readOk.ok, true);
+    assert.equal(readOk.isImage, true);
+    assert.match(readOk.dataUrl, /^data:image\/png;base64,/);
+    const readEscape = ctrl.readReturnedFile('../outside.png');
+    assert.equal(readEscape.ok, false);
+
+    // User prompt message stores attachments metadata and strips previewDataUrl when persisted
+    ctrl.messages = [];
+    const savedCopy = ctrl._copyConversationMessages([{
+      id: 'msg_u1',
+      role: 'user',
+      text: 'circle it',
+      attachments: [{
+        filename: 'shot.png',
+        relativePath: 'knitz-attachments/shot.png',
+        mimeType: 'image/png',
+        bytes: 123,
+        previewDataUrl: 'data:image/png;base64,AAAA'
+      }]
+    }]);
+    assert.equal(savedCopy[0].attachments.length, 1);
+    assert.equal(savedCopy[0].attachments[0].relativePath, 'knitz-attachments/shot.png');
+    assert.equal('previewDataUrl' in savedCopy[0].attachments[0], false);
+
+    // Gemini phrasing for missing local/shell access triggers bridge refusal detection
+    assert.equal(
+      isBridgeRefusalReply("I don't have live local file or shell access in this environment to modify knitz-attachments/pasted-image-cc9c5f.png on your disk or attach a newly generated file back into the chat."),
+      true
+    );
+    assert.equal(
+      isBridgeRefusalReply("I can't emit an agent_tool block to execute locally on your machine, because I don't have a live desktop bridge or local filesystem/shell tools available in this environment."),
+      true
+    );
+
+    // Inline response images from Web AI are saved to knitz-attachments and surface instead of bare "(Completed)"
+    const inlinePng = `data:image/png;base64,${Buffer.from('inline-img-bytes').toString('base64')}`;
+    const savedCount = ctrl._saveInlineResponseImages([{ dataUrl: inlinePng }]);
+    assert.equal(savedCount, 1);
+    assert.equal(ctrl.messages[ctrl.messages.length - 1].role, 'image_result');
+    assert.match(ctrl.messages[ctrl.messages.length - 1].relativePath, /^knitz-attachments\/ai-result-[0-9a-f]+\.png$/);
+    const savedSession = new AgentSession({
+      client: {
+        isWebViewClient: true,
+        label: 'Gemini',
+        completeStreaming: async () => ({
+          message: { role: 'assistant', content: '' },
+          images: [{ dataUrl: inlinePng }]
+        })
+      },
+      workspaceRoot: root,
+      planExecutor: { executePlan: () => ({}) },
+      host: { saveInlineImages: (imgs) => ctrl._saveInlineResponseImages(imgs) }
+    });
+    const imgTurn = await savedSession.send('draw a circle in the middle');
+    assert.equal(imgTurn.imagesSaved, 1);
+    assert.equal(imgTurn.replyText, 'Returned 1 image.');
+
+    // readReturnedFile handles text, .docx documents, and binary files cleanly
+    fs.writeFileSync(path.join(root, 'note.md'), '# Hello\nWorld');
+    const textRead = ctrl.readReturnedFile('note.md');
+    assert.equal(textRead.ok, true);
+    assert.equal(textRead.kind, 'text');
+    assert.equal(textRead.content, '# Hello\nWorld');
+
+    fs.writeFileSync(path.join(root, 'blob.bin'), Buffer.from([0, 1, 2, 3, 255]));
+    const binRead = ctrl.readReturnedFile('blob.bin');
+    assert.equal(binRead.ok, true);
+    assert.equal(binRead.kind, 'binary');
+    assert.equal(binRead.isImage, false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
 });
