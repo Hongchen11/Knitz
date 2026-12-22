@@ -273,12 +273,12 @@ class BrowserAuthManager {
   }
 
   /** Where the sign-in profile for this account and browser lives */
-  getBrowserProfileDir(accountId, browser) {
+  getBrowserProfileDir(accountId, browser, { shared = false } = {}) {
     if (browser && browser.sandbox) {
       return path.join(sandboxProfileRoot(browser.sandbox, this.dataDir), browser.id, `acct_${accountId}`);
     }
     if (browser && browser.engine === 'chromium') {
-      return path.join(this.authRootDir, browser.id, `acct_${accountId}`);
+      return path.join(this.authRootDir, browser.id, shared ? 'shared-google' : `acct_${accountId}`);
     }
     return this.getProfileDir(accountId);
   }
@@ -514,7 +514,8 @@ class BrowserAuthManager {
   }
 
   async _launchChromiumSignIn({ account, targetProvider, mode, browser }) {
-    const userDataDir = this.getBrowserProfileDir(account.id, browser);
+    const sharedProfile = targetProvider === 'gemini' && !browser.sandbox;
+    const userDataDir = this.getBrowserProfileDir(account.id, browser, { shared: sharedProfile });
 
     if (this.isRunning() && this.activeJob.accountId === account.id && this.activeJob.profileDir === userDataDir) {
       return this.getActiveStatus();
@@ -559,6 +560,7 @@ class BrowserAuthManager {
     const job = {
       engine: 'chromium',
       browserId: browser.id,
+      shared: sharedProfile,
       browserName: browser.name,
       accountId: account.id,
       accountLabel: account.label,
@@ -732,7 +734,7 @@ class BrowserAuthManager {
       this._emitState();
 
       // Auto-complete single-provider sign-in only when the target provider NEWLY transitions to authenticated
-      if (!isInitialSeed && !isFinal && !job.closed && !job.autoCloseScheduled && job.mode === 'single') {
+      if (!isInitialSeed && !isFinal && !job.closed && !job.autoCloseScheduled && !job.shared && job.mode === 'single') {
         const targetKey = job.targetProvider === 'gemini' ? 'google' : job.targetProvider;
         if (!job.initialAuth[targetKey] && auth[targetKey]) {
           job.autoCloseScheduled = true;
