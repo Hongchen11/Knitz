@@ -44,6 +44,12 @@ const {
   isLikelyAssistantReplyDelta
 } = require('./providers/dom-heuristics');
 const {
+  cloneWithShadow,
+  readCodeText,
+  collectLatestReplyNodes,
+  annotateMarkdown
+} = require('./providers/dom-markdown');
+const {
   DEFAULT_WRITING_STYLE_PRESET,
   buildWritingStylePrefix,
   hasWritingStyleBlock
@@ -245,6 +251,8 @@ let activeAgentWatch = null;
 
 function isProviderStillGenerating() {
   if (!document || !document.body) return false;
+  // claude.ai marks the reply itself while it is being written
+  if (document.querySelector('[data-testid="assistant-message"][data-is-streaming="true"]')) return true;
   for (const sel of getSelectors('stopButton', window.location.hostname)) {
     const el = querySelectorDeep(document, sel);
     if (el && isElementVisible(el)) return true;
@@ -575,7 +583,7 @@ function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectA
     if (!el || !el.isConnected) return;
     const composer = findComposerElement();
     if (composer && (composer === el || composer.contains(el) || el.contains(composer))) return;
-    if (el.closest && el.closest('nav, aside, header, footer, form, [role="dialog"], [role="navigation"]')) return;
+    if (el.closest && el.closest('nav, aside, header, footer, form, [role="dialog"], [role="navigation"], [data-not-a-message]')) return;
     if (isInsideUserMessageNode(el)) return;
 
     // Ascend to a meaningful response block container without jumping to <main>, <body>, or a user turn
@@ -585,6 +593,17 @@ function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectA
     if (blockCandidate === document.body || blockCandidate === document.documentElement) return;
     if (composer && blockCandidate.contains(composer)) return;
     if (isOrContainsUserMessageNode(blockCandidate)) return;
+    // A page or chat title (often a hidden heading) is not a reply
+    if (/^H[1-6]$/.test(blockCandidate.tagName) && document.title.includes((blockCandidate.textContent || '').trim())) return;
+
+    // A reply comes after the user's message. Banners and notices elsewhere on the page do not.
+    const sentNodes = document.querySelectorAll(USER_NODE_SELECTORS);
+    const lastSent = sentNodes[sentNodes.length - 1];
+    if (lastSent) {
+      if (!(lastSent.compareDocumentPosition(blockCandidate) & 4)) return;
+    } else if (Date.now() - startedAt < 10_000) {
+      return; // give the page time to show the sent message before guessing
+    }
 
     const rawText = serializeAssistantNodeWithCodeFences(blockCandidate);
     if (!isLikelyAssistantReplyDelta({
@@ -712,6 +731,7 @@ function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectA
     if (activeAgentWatch && activeAgentWatch.requestId === requestId) {
       activeAgentWatch = null;
     }
+    await refreshFullEditorTexts();
     const domTurns = queryConversationDomTurns();
     const isNewAssistantNode = Boolean(domTurns.lastAssistantEl && domTurns.lastAssistantEl !== beforeAssistantEl);
     const selectorDomText = domTurns.lastAssistantText && domTurns.lastAssistantText !== beforeAssistantText
@@ -1113,7 +1133,9 @@ ipcRenderer.on('ai-view:unified-send', async (_event, payload) => {
         }
         return;
       }
-      const hasLoginBtn = Boolean(findClickableByText('button, a, [role="button"]', SIGN_IN_BUTTON_TEXT));
+      // Signed out, gemini.google.com shows a landing page whose only button is "Chat with Gemini"
+      const hasLoginBtn = Boolean(findClickableByText('button, a, [role="button"]', SIGN_IN_BUTTON_TEXT)) ||
+        (PROVIDER_ID === 'gemini' && Boolean(findClickableByText('button, a, [role="button"]', /^chat with gemini$/i)));
       if (hasLoginBtn || isLoginRedirectPath(PROVIDER_ID, window.location.hostname, window.location.pathname)) {
         if (requestId) {
           ipcRenderer.send('ai-view:unified-send-ack', {
@@ -2522,7 +2544,7 @@ function scrapeRenderedArtifactsFromDom() {
     '[data-testid*="artifact"] pre code, [class*="artifact" i] pre code, [class*="canvas" i] pre code'
   );
   for (const cmEl of [...panelEditors].slice(-5)) {
-    const code = sanitizeDisplayUnicode(cmEl.innerText || cmEl.textContent || '').trimEnd();
+    const code = sanitizeDisplayUnicode(fullEditorTexts.get(cmEl) || readCodeText(cmEl)).trimEnd();
     if (!code || code.length < 40 || seenCode.has(code)) continue;
     seenCode.add(code);
     const panelRoot = cmEl.closest('[data-testid*="artifact"], [class*="artifact" i], [class*="canvas" i]');
@@ -2794,19 +2816,23 @@ function queryConversationDomTurns() {
   const assistantSelectors = getSelectors('assistantMessage', hostname);
 
   let lastUserText = '';
+  let userNodes = [];
   for (const sel of userSelectors) {
     const nodes = querySelectorAllDeep(document, sel);
     if (nodes.length > 0) {
+      userNodes = nodes;
       lastUserText = (nodes[nodes.length - 1].innerText || '').trim();
       if (lastUserText) break;
     }
   }
 
   let lastAssistantEl = null;
+  let replyNodes = [];
   for (const sel of assistantSelectors) {
     const nodes = querySelectorAllDeep(document, sel);
     if (nodes.length > 0) {
-      lastAssistantEl = nodes[nodes.length - 1];
+      replyNodes = collectLatestReplyNodes(nodes, userNodes);
+      lastAssistantEl = replyNodes[replyNodes.length - 1];
       break;
     }
   }
@@ -2814,7 +2840,7 @@ function queryConversationDomTurns() {
   let lastAssistantText = '';
   if (lastAssistantEl) {
     // Reconstruct markdown fences around <pre><code> blocks so code blocks stay structured!
-    lastAssistantText = serializeAssistantNodeWithCodeFences(lastAssistantEl);
+    lastAssistantText = replyNodes.map(serializeAssistantNodeWithCodeFences).filter(Boolean).join('\n\n');
   }
 
   return { lastUserText, lastAssistantText, lastAssistantEl };
@@ -2943,7 +2969,7 @@ function scrapeLiveActivityFromDom(assistantEl) {
     for (const node of scope.querySelectorAll('button, summary, [role="button"], [role="status"], [class*="shimmer" i], [class*="status" i], span, p, div')) {
       if (!node || node.children.length > 3) continue;
       // Ignore nodes inside user message bubbles
-      if (node.closest('[data-testid="user-message"], .font-user-message, [data-message-author-role="user"], user-query')) continue;
+      if (node.closest('[data-testid="user-message"], .font-user-message, [data-cds="UserMessage"], [data-message-author-role="user"], [data-user-message-bubble], user-query')) continue;
       const txt = readCleanNodeText(node);
       if (!txt || txt.length < 4 || txt.length > 105 || ignoreUiBtnRe.test(txt)) continue;
 
@@ -2992,55 +3018,38 @@ function scrapeLiveActivityFromDom(assistantEl) {
   return out;
 }
 
+/**
+ * Code editors only draw the lines on screen. Ask each editor for its whole text, which is only
+ * reachable from the page's own JavaScript world.
+ */
+const fullEditorTexts = new WeakMap();
+async function refreshFullEditorTexts() {
+  const editors = document.querySelectorAll('.cm-content');
+  if (editors.length === 0) return;
+  try {
+    const texts = await Promise.race([
+      webFrame.executeJavaScript(`[...document.querySelectorAll('.cm-content')].map((el) => {
+        try {
+          const node = el.cmTile || el.cmView;
+          const view = node && (node.view || (node.rootView && node.rootView.view));
+          return view ? view.state.doc.toString() : '';
+        } catch (_) { return ''; }
+      })`),
+      new Promise((resolve) => setTimeout(() => resolve([]), 800))
+    ]);
+    if (!Array.isArray(texts) || texts.length !== editors.length) return;
+    editors.forEach((el, i) => {
+      if (typeof texts[i] === 'string' && texts[i]) fullEditorTexts.set(el, texts[i]);
+    });
+  } catch (_) {}
+}
+
 function serializeAssistantNodeWithCodeFences(rootEl) {
   if (!rootEl) return '';
-  const clone = rootEl.cloneNode(true);
-  const fences = [];
- const pres = clone.querySelectorAll('pre');
-  for (const pre of pres) {
-    const codeEl = pre.querySelector('code');
-    const codeText = (codeEl ? codeEl.textContent : pre.textContent || '')
-      .replace(/\u00A0/g, ' ')
-      .trimEnd();
-    const cls = codeEl ? (codeEl.className || '') : '';
-    const langMatch = cls.match(/language-([a-z0-9_+-]+)/i);
-    let lang = langMatch ? langMatch[1].toLowerCase() : '';
-    if (!lang && codeEl) {
-      // ChatGPT renders the language label (e.g. "agent_tool") in a header bar inside <pre> before <code>
-      const headerNode = pre.querySelector('div, span');
-      if (headerNode && !headerNode.contains(codeEl)) {
-        const firstTok = (headerNode.textContent || '').trim().split(/\s+/)[0].toLowerCase();
-        if (/^(?:agent_tool|json|html|css|js|javascript|ts|typescript|python|py|bash|sh|sql|yaml|svg)$/.test(firstTok)) {
-          lang = firstTok;
-        }
-      }
-    }
-    const fenced = `\n\`\`\`${lang}\n${codeText}\n\`\`\`\n`;
-    pre.replaceWith(document.createTextNode(`@@FENCE${fences.length}@@`));
- fences.push(fenced);
-  }
-  // Re-add markdown markers that innerText drops (headings, list bullets/numbers, bold, inline code)
- for (const h of clone.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
- h.insertBefore(document.createTextNode('#'.repeat(Math.min(4, Number(h.tagName[1]))) + ' '), h.firstChild);
- }
- for (const list of clone.querySelectorAll('ul,ol')) {
- let n = 0;
- for (const li of Array.from(list.children)) {
- if (li.tagName !== 'LI') continue;
- n++;
- const host = li.firstElementChild && li.firstElementChild.tagName === 'P' ? li.firstElementChild : li;
- host.insertBefore(document.createTextNode(list.tagName === 'OL' ? n + '. ' : '- '), host.firstChild);
- }
- }
- for (const s of clone.querySelectorAll('strong, b')) {
- s.insertBefore(document.createTextNode('**'), s.firstChild);
- s.appendChild(document.createTextNode('**'));
- }
- for (const c of clone.querySelectorAll('code')) {
- c.insertBefore(document.createTextNode('`'), c.firstChild);
- c.appendChild(document.createTextNode('`'));
- }
- // Drop extended-thinking blocks so reasoning text never leaks into the captured reply
+  const editorTexts = querySelectorAllDeep(rootEl, '.cm-content').map((el) => fullEditorTexts.get(el) || '');
+  const clone = cloneWithShadow(rootEl);
+  const restoreBlocks = annotateMarkdown(clone, { editorTexts });
+  // Drop extended-thinking blocks so reasoning text never leaks into the captured reply
   for (const tk of clone.querySelectorAll('[data-testid*="thinking" i], [class*="thinking" i], [aria-label*="thinking" i]')) {
     tk.remove();
   }
@@ -3072,10 +3081,9 @@ function serializeAssistantNodeWithCodeFences(rootEl) {
   document.body.appendChild(measureHost);
   let rendered = '';
   try { rendered = clone.innerText || ''; } finally { measureHost.remove(); }
-  return sanitizeDisplayUnicode(rendered || clone.textContent || '')
-    .replace(/^(?:Claude responded:|ChatGPT said:)\s*/i, '')
-    .replace(/@@FENCE(\d+)@@/g, (_, n) => sanitizeDisplayUnicode(fences[Number(n)] || ''))
-    .trim();
+  const visibleText = sanitizeDisplayUnicode(rendered || clone.textContent || '')
+    .replace(/^(?:Claude responded:|ChatGPT said:)\s*/i, '');
+  return sanitizeDisplayUnicode(restoreBlocks(visibleText)).trim();
 }
 
 function captureDomConversationProgress({ forceFlushPartial = false } = {}) {

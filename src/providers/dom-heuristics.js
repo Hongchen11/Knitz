@@ -368,10 +368,13 @@ const KNITZ_INTERNAL_PROMPT_RE = /\[Knitz Conversation Handoff\b|\[Knitz Fresh C
  * @param {string} [sentPrompt]
  * @returns {boolean}
  */
+// The Agent's own messages: reading them back would run the example tool calls inside them
+const KNITZ_AGENT_MESSAGE_RE = /IMPORTANT PROTOCOL NOTICE|^\W*\[(?:Local Tool Result|Knitz —)/m;
+
 function isKnitzPromptEcho(text, sentPrompt = '') {
   const clean = String(text || '').trim();
   if (!clean) return false;
-  if (KNITZ_INTERNAL_PROMPT_RE.test(clean)) return true;
+  if (KNITZ_INTERNAL_PROMPT_RE.test(clean) || KNITZ_AGENT_MESSAGE_RE.test(clean)) return true;
 
   const sent = String(sentPrompt || '').trim();
   if (sent) {
@@ -379,6 +382,14 @@ function isKnitzPromptEcho(text, sentPrompt = '') {
     const normSent = sent.replace(/\s+/g, ' ').toLowerCase();
     if (normText === normSent) return true;
     if (normSent.length >= 16 && (normSent.includes(normText) || normText.includes(normSent))) {
+      return true;
+    }
+    // Reading the page back as markdown changes punctuation, so also compare letters and digits only
+    const plain = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    const sentPlain = plain(sent);
+    const textPlain = plain(clean);
+    if (sentPlain.length >= 40 && textPlain.length >= 40 &&
+        (sentPlain.includes(textPlain) || textPlain.includes(sentPlain.slice(0, 120)))) {
       return true;
     }
   }
@@ -400,6 +411,9 @@ function isKnitzPromptEcho(text, sentPrompt = '') {
  * }} info
  * @returns {boolean}
  */
+/** Headings of the messages the app itself types into a chat page */
+const OWN_MESSAGE_RE = /IMPORTANT PROTOCOL NOTICE|^\W*\[(?:Local Tool Result|Knitz (?:—|Fresh Chat|Writing Style))/m;
+
 function isLikelyAssistantReplyDelta(info = {}) {
   if (!info || info.insideComposer || info.insideChrome) return false;
   const text = String(info.text || '').trim();

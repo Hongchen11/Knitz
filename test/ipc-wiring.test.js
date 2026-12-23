@@ -93,3 +93,23 @@ test('pages only listen for messages main actually sends', () => {
     }
   }
 });
+
+test('in-app sign-in switches out of Knitz Chat so the login page is visible', () => {
+  assert.match(mainSource, /function showProviderLoginPage\(providerId\) \{\s*leaveKnitzChatForAiPage\(\);/);
+  assert.match(mainSource, /ipc\.handle\('knitz:open-login-page',[\s\S]{0,800}?showProviderLoginPage\(pid\);/);
+  // loginUrl must only be opened through the helper above
+  assert.equal(mainSource.match(/\.loginUrl\b/g).length, 1);
+});
+
+test('continuing a project leaves Knitz Chat and opens the Agent tab AI page', () => {
+  for (const channel of ['knitz:send-project-handoff-now', 'knitz:resume-interrupted-turn']) {
+    const body = mainSource.split(`ipc.handle('${channel}'`)[1].split('ipc.handle(')[0];
+    assert.match(body, /leaveKnitzChatForAiPage\(\);/, channel);
+  }
+  const renderer = read(path.join('ui', 'renderer.js'));
+  for (const call of ['openLoginPage(', 'resumeInterruptedTurn(', 'sendProjectHandoffNow(']) {
+    const total = renderer.split(`window.knitz.${call}`).length - 1;
+    const guarded = renderer.split(new RegExp(`openAgentAiPanel\\(\\);\\s*(?:const res = )?(?:await )?window\\.knitz\\.${call.replace('(', '\\(')}`)).length - 1;
+    assert.equal(guarded, total, call);
+  }
+});

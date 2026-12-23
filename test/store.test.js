@@ -1307,7 +1307,8 @@ test('UI contract: composer aligns with the conversation column', () => {
   assert.match(composer[1], /width:\s*min\(calc\(100% - 16px\),\s*780px\)/);
   assert.match(composer[1], /align-self:\s*center/);
   assert.match(composer[1], /margin:\s*0 8px 8px/);
-  assert.match(composer[1], /border-radius:\s*24px/);
+  // one box only: the wrapper draws no frame of its own around it
+  assert.match(composer[1], /border:\s*0;/);
   assert.ok(composerBox);
   assert.match(composerBox[1], /border-radius:\s*22px/);
   assert.ok(feedScroll);

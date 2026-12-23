@@ -725,6 +725,13 @@ function escapeHtml(str) {
     return { showWorkspace: false, showWebView: true, splitMode: false, isDirectMode: true };
   }
 
+  // The Agent tab keeps the AI page closed until asked, so open it before showing something there
+  function openAgentAiPanel() {
+    if (activeSidebarTab !== 'agent') return;
+    agentSplitWebView = true;
+    renderAll();
+  }
+
   function renderHandoffOverlay() {
     const active = Boolean(handoffState && handoffState.active);
     const showStageOverlay = active && Boolean(handoffState.hideWebView);
@@ -1236,7 +1243,7 @@ function escapeHtml(str) {
         </button>`,
         '<div class="provider-group-heading">Single AI (Direct)</div>',
         ...KNITZ_V1_POOL_IDS.map(renderCard),
-        '<div class="provider-group-heading">Third-Party Standalone Models</div>',
+        '<div class="provider-group-heading">Other models</div>',
         ...STANDALONE_MODEL_IDS.map(renderCard)
       ].join('');
 
@@ -1555,7 +1562,9 @@ function escapeHtml(str) {
     } else if (browserAuthStatus.engine === 'chromium') {
       subEl.textContent = 'When you\'re finished, close that browser window (or click Done). You\'ll be signed in here right after.';
     } else {
-      subEl.textContent = 'You\'ll be signed in here automatically. Click Done when you\'re finished.';
+      subEl.textContent = browserAuthStatus.isolated
+        ? 'This is a separate, empty Firefox made for Knitz. Your own Firefox and its logins are not changed. Click Done when you\'re finished.'
+        : 'You\'ll be signed in here automatically. Click Done when you\'re finished.';
     }
 
     const auth = { ...(browserAuthStatus.auth || {}), ...((acct && acct.authStatus) || {}) };
@@ -2354,8 +2363,6 @@ function escapeHtml(str) {
     $('mcp-list').replaceChildren(...res.servers.map((s) => {
       const row = document.createElement('div');
       row.className = 'mcp-row';
-      const dot = document.createElement('span');
-      dot.className = 'mcp-dot';
       const state = document.createElement('span');
       state.className = 'mcp-state';
       state.textContent = 'Not tested';
@@ -2405,7 +2412,7 @@ function escapeHtml(str) {
           show(await window.knitz.mcpRemove(s.name), `Removed ${s.name}.`);
         })
       );
-      row.append(dot, info, state, actions);
+      row.append(info, state, actions);
       return row;
     }));
   };
@@ -2648,6 +2655,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     if (!accountId) return;
 
     if (method === 'email') {
+      openAgentAiPanel();
       await window.knitz.openLoginPage(accountId);
       showToast('Type your email on the page. Check your inbox for the code.', 'info');
     } else {
@@ -2676,6 +2684,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       if (providerId === 'gemini') {
         await window.knitz.openGoogleSignIn(accountId, { mode: 'single' });
       } else {
+        openAgentAiPanel();
         await window.knitz.openLoginPage(accountId);
         showToast(`Opened ${providerName(providerId)} sign-in for "${acct.label}".`, 'info');
       }
@@ -3049,6 +3058,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       hideWebView: true
     });
     try {
+      openAgentAiPanel();
       const res = await window.knitz.resumeInterruptedTurn();
       if (res && res.ok) {
         showToast('Continuing where you left off', 'success');
@@ -6875,6 +6885,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       handoffTextareaDirty = false;
     }
     closeModal();
+    openAgentAiPanel();
     const res = await window.knitz.sendProjectHandoffNow({ contextId });
     if (res && res.ok) {
       showToast('Notes and files sent to the AI', 'success');
@@ -7546,7 +7557,6 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     const thinkingOn = Boolean(unifiedState && unifiedState.thinkingEnabled);
     const thinkingBtn = $('btn-unified-thinking');
     if (thinkingBtn) {
-      thinkingBtn.setAttribute('aria-pressed', String(thinkingOn));
       thinkingBtn.setAttribute('aria-checked', String(thinkingOn));
     }
 
@@ -8186,7 +8196,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
 
     // Thinking toggle state
     const thinkingBtn = $('btn-unified-thinking');
-    thinkingBtn.setAttribute('aria-pressed', String(Boolean(unifiedState.thinkingEnabled)));
+    thinkingBtn.setAttribute('aria-checked', String(Boolean(unifiedState.thinkingEnabled)));
 
     // Interruption helper bar
     const intBar = $('unified-interruption-bar');

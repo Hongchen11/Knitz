@@ -50,7 +50,7 @@ const SELECTORS = {
   // Last assistant reply container, used to watch a streaming answer
   assistantContainer: {
     claude: ['.font-claude-message', '[data-testid*="assistant-message"]', '[data-is-streaming]'],
-    gpt: ['[data-message-author-role="assistant"]', 'article[data-testid*="conversation-turn"]'],
+    gpt: ['[data-message-author-role="assistant"]', '[data-markdown-text-style="assistant-message"]', '[data-chatgpt-assistant-response]', 'article[data-testid*="conversation-turn"]'],
     gemini: ['model-response', 'response-container', 'message-content'],
     deepseek: ['.ds-markdown', '[class*="assistant" i] [class*="markdown" i]'],
     qwen: ['.chat-assistant', '#response-content-container', '[class*="response-message" i]'],
@@ -60,7 +60,7 @@ const SELECTORS = {
   // Assistant message text, used to record the conversation for handoffs
   assistantMessage: {
     claude: ['.font-claude-message', '[data-testid*="assistant-message"]', '[data-is-streaming]'],
-    gpt: ['[data-message-author-role="assistant"]'],
+    gpt: ['[data-message-author-role="assistant"]', '[data-markdown-text-style="assistant-message"]', '[data-chatgpt-assistant-response]'],
     gemini: ['model-response', 'message-content', '.model-response-text'],
     deepseek: ['.ds-markdown', '[class*="assistant" i] [class*="markdown" i]'],
     qwen: ['.chat-assistant', '#response-content-container', '[class*="response-message" i]'],
@@ -69,8 +69,9 @@ const SELECTORS = {
 
   // User message text, used to record the conversation for handoffs
   userMessage: {
-    claude: ['[data-testid="user-message"]', '.font-user-message'],
-    gpt: ['[data-message-author-role="user"]'],
+    // claude.ai, Dec 2026: seen as data-cds="UserMessage"; the older names are kept as fallbacks
+    claude: ['[data-testid="user-message"]', '.font-user-message', '[data-cds="UserMessage"] .cds-user-message-body', '[data-cds="UserMessage"]'],
+    gpt: ['[data-message-author-role="user"]', '[data-user-message-bubble="true"]'],
     gemini: ['user-query', '.user-query-bubble-with-background', '[data-test-id*="user-query"]'],
     deepseek: ['[class*="user-message" i]', '[data-role="user"]'],
     qwen: ['.chat-user', '[class*="user-message" i]'],

@@ -1009,12 +1009,6 @@ body.is-resizing * {
   white-space: nowrap;
 }
 
-.top-usage-badge::before {
-  content: '·';
-  margin-right: 8px;
-  color: var(--text-muted);
-}
-
 .top-usage-badge.cooldown {
   color: var(--status-cooldown-text);
 }

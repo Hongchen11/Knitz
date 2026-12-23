@@ -331,6 +331,7 @@ class BrowserAuthManager {
       profileName: this.activeJob.profileName,
       browserName: this.activeJob.browserName || 'Firefox',
       engine: this.activeJob.engine || 'firefox',
+      isolated: this.activeJob.isUserProfile === false,
       problem: this.activeJob.problem || null,
       ownsProcess: this.activeJob.ownsProcess,
       mode: this.activeJob.mode,

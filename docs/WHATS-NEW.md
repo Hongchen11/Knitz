@@ -12,6 +12,14 @@
 
 Plain-language highlights of each Knitz update.
 
+## Not released yet
+
+- **Sign-in pages show up:** signing in, continuing a project and sending a handoff now open the page you need instead of leaving it hidden.
+- **Fuller replies:** tables, links, maths, code blocks and nested lists now come through from the AI.
+- **Claude and ChatGPT page changes:** replies are read correctly again with their new layouts.
+- **Cleaner chat screen:** Extended Thinking is a normal menu choice, the outer frame around the message box is gone, the preview bar is tidier, and the extra dots before labels are removed.
+- **Clearer Firefox sign-in:** Knitz now says when it opens a separate, empty Firefox, and that your own logins are unchanged.
+
 ## v2.3.1
 
 Knitz 2.3.1 fixes **Google sign-in browser blocks**, stops **internal handoff text from ever appearing as an AI reply**, refreshes the **Knitz Agent home screen**, and polishes **thinking indicators, tooltips, and the top bar chat list**.

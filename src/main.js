@@ -613,7 +613,7 @@ function runCurrentSsoBatchStep() {
   const step = ssoBatchRunner.steps[ssoBatchRunner.index];
   store.setActiveProvider(step.providerId);
   store.setActiveAccount(step.accountId, step.providerId);
-  showActiveProviderAccount({ initialUrl: PROVIDERS[step.providerId].loginUrl });
+  showProviderLoginPage(step.providerId);
   broadcastSnapshot();
 
   if (!getEffectiveOnline()) {
@@ -1094,7 +1094,9 @@ async function startBrowserSignIn({ accountId, targetProvider = null, mode = 'al
     });
     sendToast(browser.engine === 'chromium'
       ? `${browser.name} opened. Sign in there, then close that window.`
-      : `${browser.name} opened. Sign in there, and you'll be signed in here too.`, 'info');
+      : (status && status.isolated
+        ? `A separate, empty ${browser.name} opened for this sign-in. Your own ${browser.name} is still signed in.`
+        : `${browser.name} opened. Sign in there, and you'll be signed in here too.`), 'info');
     return status;
   } catch (err) {
     console.warn('Sign-in browser failed to start:', err);
@@ -1976,7 +1978,9 @@ function isViewActiveForUnifiedBackground(viewKey) {
 function parkViewOffscreenForBackground(view) {
   if (!view || view.webContents.isDestroyed()) return;
   try {
-    view.setBounds({ x: -12000, y: 0, width: 1100, height: 780 });
+    // A page that is entirely off screen draws no frames, so sites that build their message list
+    // while drawing (claude.ai) stay blank. Leave its last 2px in the window's top-left corner.
+    view.setBounds({ x: -1098, y: -778, width: 1100, height: 780 });
     view.setVisible(true);
   } catch (_) {}
 }
@@ -2126,6 +2130,16 @@ function showActiveProviderAccount({ initialUrl = null } = {}) {
   broadcastConnectivityState();
 
   schedulePrewarm();
+}
+
+/** Knitz Chat covers the AI pages: call this before showing one the user needs to see. */
+function leaveKnitzChatForAiPage() {
+  if (unifiedController) unifiedController.setWebViewFallback(true);
+}
+
+function showProviderLoginPage(providerId) {
+  leaveKnitzChatForAiPage();
+  showActiveProviderAccount({ initialUrl: PROVIDERS[providerId].loginUrl });
 }
 
 /**
@@ -2808,7 +2822,7 @@ function registerIpcHandlers() {
       });
       return store.getSnapshot();
     }
-    showActiveProviderAccount({ initialUrl: PROVIDERS[pid].loginUrl });
+    showProviderLoginPage(pid);
     broadcastSnapshot();
     return store.getSnapshot();
   });
@@ -3831,9 +3845,11 @@ function registerIpcHandlers() {
     if (isMemoryIsolationEnabled()) {
       contextEngine.clearProjectViewUrl(providerId, acct.id, contextId);
     }
+    leaveKnitzChatForAiPage();
     showActiveProviderAccount({
       initialUrl: isMemoryIsolationEnabled() ? getProviderUrlForAccount(providerId, acct) : null
     });
+    broadcastSnapshot();
     if (isMemoryIsolationEnabled()) {
       await new Promise((r) => setTimeout(r, 900));
     }
@@ -3938,9 +3954,11 @@ function registerIpcHandlers() {
     if (!acct) {
       return { ok: false, error: 'Open a chat first, then try again', snapshot: store.getSnapshot() };
     }
+    leaveKnitzChatForAiPage();
     if (!activeViewKey || !viewPool.has(activeViewKey) || activeViewKey !== `${providerId}::${acct.id}`) {
       showActiveProviderAccount();
     }
+    broadcastSnapshot();
 
     const res = await injectAndContinueOnView({
       providerId,
@@ -5521,7 +5539,6 @@ function initUnifiedChatSystem() {
     }
   });
 
-  const unifiedUsedViewKeys = new Set();
 
   unifiedController = new UnifiedChatController({
     dataDir: DATA_DIR,
@@ -5732,6 +5749,9 @@ app.on('web-contents-created', (_event, contents) => {
     event.preventDefault();
   });
 });
+
+/** Background AI views that already hold a Knitz Chat turn, so the next new chat reloads them. */
+const unifiedUsedViewKeys = new Set();
 
 function prewarmNextUnifiedView({ modelMode = null, resetIfUsed = false } = {}) {
   if (IS_TEST_SMOKE || !unifiedController || !store || !mainWindow || mainWindow.isDestroyed()) return;

@@ -282,7 +282,6 @@
             </details>
 
             <div id="topbar-live-status" class="topbar-live-status unified-topbar-only hidden" data-state="ready" role="status" aria-live="polite" title="Active AI routing status">
-              <span class="topbar-status-dot" aria-hidden="true"></span>
               <span id="topbar-live-status-text">Ready</span>
             </div>
 
@@ -318,7 +317,6 @@
             </button>
             <span id="agent-top-stats" class="agent-top-stats mono-num agent-topbar-only hidden"></span>
             <div id="agent-top-status-pill" class="topbar-live-status agent-topbar-only hidden" data-state="ready" role="status" aria-live="polite">
-              <span class="topbar-status-dot" aria-hidden="true"></span>
               <span id="agent-top-status">Ready</span>
             </div>
             <span id="agent-top-api-provider" class="sso-pill agent-top-api-provider agent-topbar-only hidden"></span>
@@ -886,12 +884,9 @@
                         </summary>
                         <div class="unified-composer-pop unified-options-pop" role="menu" aria-label="Chat options">
                           <div class="unified-pop-section-label">Reasoning</div>
-                          <button id="btn-unified-thinking" class="unified-pop-toggle" type="button" role="menuitemcheckbox" aria-pressed="false" aria-checked="false" title="Toggle Extended Thinking / Reasoning mode when supported by the active AI">
-                            <span class="unified-pop-toggle-copy">
-                              <span class="unified-pop-title">Extended Thinking</span>
-                              <span class="unified-pop-desc">Deeper reasoning when supported</span>
-                            </span>
-                            <span class="unified-pop-switch" aria-hidden="true"></span>
+                          <button id="btn-unified-thinking" type="button" role="menuitemcheckbox" aria-checked="false" title="Think longer before answering, when the active AI supports it">
+                            <span class="unified-pop-title">Extended Thinking</span>
+                            <span class="unified-pop-desc">Slower, more careful answers</span>
                           </button>
                           <div class="unified-pop-sep" role="separator"></div>
                           <div class="unified-pop-section-label">Writing style</div>
@@ -961,15 +956,19 @@
             <div class="unified-artifact-head">
               <div class="unified-artifact-title-group">
                 <strong id="unified-artifact-title">Artifact</strong>
-                <span id="unified-artifact-badge" class="sso-pill mono-num">HTML</span>
+                <span id="unified-artifact-badge" class="unified-artifact-badge">HTML</span>
               </div>
               <div class="unified-artifact-actions">
                 <div class="unified-artifact-tabs" role="tablist" aria-label="Artifact view mode">
                   <button id="btn-unified-artifact-preview" class="unified-artifact-tab active" type="button" role="tab" aria-selected="true">Preview</button>
                   <button id="btn-unified-artifact-code" class="unified-artifact-tab" type="button" role="tab" aria-selected="false">Code</button>
                 </div>
-                <button id="btn-unified-artifact-copy" class="chip-btn ghost small" type="button" title="Copy artifact code">Copy</button>
-                <button id="btn-unified-artifact-folder" class="chip-btn ghost small" type="button" title="Open saved artifacts folder">Folder</button>
+                <button id="btn-unified-artifact-copy" class="agent-top-icon-btn" type="button" title="Copy code" aria-label="Copy code">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                </button>
+                <button id="btn-unified-artifact-folder" class="agent-top-icon-btn" type="button" title="Open saved files folder" aria-label="Open saved files folder">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
+                </button>
                 <button id="btn-unified-artifact-close" class="agent-top-icon-btn" type="button" title="Close preview" aria-label="Close preview">
                   <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
                 </button>

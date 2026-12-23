@@ -33,7 +33,7 @@ test('providerForHostname maps AI sites and nothing else', () => {
 });
 
 test('getSelectors returns per-provider lists, shared lists, and copies', () => {
-  assert.deepEqual(getSelectors('userMessage', 'chatgpt.com'), ['[data-message-author-role="user"]']);
+  assert.deepEqual(getSelectors('userMessage', 'chatgpt.com'), ['[data-message-author-role="user"]', '[data-user-message-bubble="true"]']);
   assert.deepEqual(getSelectors('userMessage', 'accounts.google.com'), []);
   assert.deepEqual(getSelectors('no-such-feature', 'claude.ai'), []);
   // Provider-specific entries come first, then the shared list (#157).
@@ -52,7 +52,10 @@ test('the registry keeps the exact lists the preload used before the move', () =
   // Order matters: the first match wins. These pin the behaviour of the refactor.
   assert.deepEqual(SELECTORS.assistantContainer.gemini, ['model-response', 'response-container', 'message-content']);
   assert.deepEqual(SELECTORS.assistantMessage.gemini, ['model-response', 'message-content', '.model-response-text']);
-  assert.deepEqual(SELECTORS.assistantContainer.gpt, ['[data-message-author-role="assistant"]', 'article[data-testid*="conversation-turn"]']);
+  assert.deepEqual(SELECTORS.assistantContainer.gpt, [
+    '[data-message-author-role="assistant"]', '[data-markdown-text-style="assistant-message"]',
+    '[data-chatgpt-assistant-response]', 'article[data-testid*="conversation-turn"]'
+  ]);
   assert.equal(SELECTORS.stopButton.any.length, 11);
   assert.equal(SELECTORS.sendButton.any[0], 'button[data-testid="send-button"]');
   assert.equal(SELECTORS.loginEmailInput.any[0], 'input#identifierId');
