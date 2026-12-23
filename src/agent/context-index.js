@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 /**
@@ -218,6 +219,9 @@ function invalidateIndex(root = null) {
 /**
  * Retrieve the chunks most relevant to `query`, within a byte budget.
  * Returns { section, files, bytes }; section is '' when nothing scores well enough.
+ * @param {string} workspaceRoot
+ * @param {string} query
+ * @param {{ maxBytes?: number, maxChunks?: number, exclude?: string[], refreshMs?: number }} [options]
  */
 function retrieveContext(workspaceRoot, query, { maxBytes = 4500, maxChunks = 6, exclude = [], refreshMs } = {}) {
   const empty = { section: '', files: [], bytes: 0 };
@@ -291,7 +295,7 @@ function retrieveContext(workspaceRoot, query, { maxBytes = 4500, maxChunks = 6,
 
 /** Tool entry point (search_code): ranked code snippets as a JSON string. */
 function searchCode(workspaceRoot, query, { maxResults = 6, maxBytes = 3500 } = {}) {
-  const limit = Math.min(Math.max(parseInt(maxResults, 10) || 6, 1), 8);
+  const limit = Math.min(Math.max(parseInt(String(maxResults), 10) || 6, 1), 8);
   const q = String(query || '').trim();
   if (!q) return JSON.stringify({ status: 'error', message: 'search_code requires a non-empty "query".' });
   const hits = retrieveContext(workspaceRoot, q, { maxBytes: maxBytes + HEADER.length, maxChunks: limit, refreshMs: 2000 });
