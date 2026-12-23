@@ -43,6 +43,7 @@
     "src/agent/code-assist.js",
     "src/sso-helper.js",
     "src/linux-browsers.js",
+    "src/browsers.js",
     "src/writing-style.js",
     "src/unified-chat/activity-format.js",
     "src/unified-chat/chat-memory.js",

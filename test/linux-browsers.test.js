@@ -204,8 +204,8 @@ test('sandboxAccountDirs lists account folders under snap and flatpak roots', ()
     const tag = path.posix.basename(
       sandboxProfileRoot({ kind: 'snap', id: 'chromium' }, dataDir, HOME)
     );
-    const snapAcct = path.join(home, 'snap', 'chromium', 'common', 'knitz-signin', tag, 'chromium', 'acct_7');
-    const flatpakAcct = path.join(home, '.var', 'app', 'com.google.Chrome', 'knitz-signin', tag, 'chrome', 'acct_7');
+    const snapAcct = path.posix.join(home, 'snap', 'chromium', 'common', 'knitz-signin', tag, 'chromium', 'acct_7');
+    const flatpakAcct = path.posix.join(home, '.var', 'app', 'com.google.Chrome', 'knitz-signin', tag, 'chrome', 'acct_7');
     fs.mkdirSync(snapAcct, { recursive: true });
     fs.mkdirSync(flatpakAcct, { recursive: true });
 
