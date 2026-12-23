@@ -1091,7 +1091,7 @@ ipcRenderer.on('ai-view:unified-send', async (_event, payload) => {
       return;
     }
 
-    // Every fresh Unified Chat starts stateless (no provider saved memory)
+    // Every fresh Knitz Chat starts stateless (no provider saved memory)
     if (payload.startNewChat) {
       tryEnableTemporaryNoMemoryMode({ force: true });
     }

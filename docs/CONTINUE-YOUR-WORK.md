@@ -16,20 +16,20 @@ The pictures show sample accounts and a sample project. Where a picture says "Th
 
 ## Step 1: Open Projects
 
-Click **Projects** on the left, next to **Accounts**. A project is like a folder for one job. It remembers what you made.
+Click **Projects** (the folder icon) on the far-left rail, below **Accounts**. A project is like a folder for one job. It remembers what you made.
 
-<img src="images/handoff-1-open-projects.png" width="850" alt="The Projects tab on the left, between Accounts and Agent, inside a red box">
+<img src="images/handoff-1-open-projects.png" width="850" alt="The Projects icon on the far-left rail, below Accounts, inside a red box">
 
 ## Step 2: Make a project, or open one
 
-- **First time?** Click **New project** at the bottom. Give it a name, like `Bakery website`. Click **Create project**.
+- **First time?** Click **New project** at the top of the panel. Give it a name, like `Bakery website`. Click **Create project**.
 - **Already have one?** Click its name.
 
-The open project shows at the top of the list, and at the top of the window it says **Project: Bakery website**. You are ready. Chat with the AI like you always do.
+The open project shows under **Active project**, and the top bar shows **Bakery website / New chat**. You are ready. Chat with the AI like you always do, or link the project from the options menu (`+` row) in **Knitz Chat**.
 
 Done for now? Click **Close project**. It stays in your list.
 
-<img src="images/handoff-2-your-project.png" width="850" alt="The Bakery website project open at the top of the Projects list, with Close project and See saved work buttons, inside a red box. The top of the window says Project: Bakery website">
+<img src="images/handoff-2-your-project.png" width="850" alt="The Bakery website project open under Active project in the Projects panel, inside a red box. The top bar shows Bakery website / New chat">
 
 ## Step 3: Check what it remembered (if you want)
 

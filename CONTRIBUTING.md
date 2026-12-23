@@ -110,11 +110,14 @@ knitz/
 ├── knitz                     # Linux launcher script and .desktop installer
 ├── package.json              # Scripts, dependencies, and electron-builder config
 ├── icon.png                  # Application icon
+├── TERMS.md                  # Terms of Use, Privacy Disclosure, and Liability
+├── selectors-manifest.json   # Signed remote selector hotfix manifest
 ├── docs/                     # User guides; docs/images/ holds their pictures
 ├── scripts/
 │   ├── build-preload.js      # Bundles src/preload-ai.js for the sandbox
 │   ├── capture-screenshots.js # Remakes the pictures in docs/images/ and site/images/
-│   └── selector-canary.js    # Checks the selectors against the AI sites
+│   ├── selector-canary.js    # Checks the selectors against the AI sites
+│   └── sign-selector-manifest.js # Signs remote selector hotfix manifests
 ├── site/                     # Download site (GitHub Pages)
 │   ├── index.html            # Page template, filled in from the latest release
 │   ├── build.mjs             # Builds _site/ from the template and the release
@@ -138,24 +141,34 @@ knitz/
 │   ├── stream-parsing.js     # Pure parsing helpers shared by the main process and preload-ai.js
 │   ├── ipc-guard.js          # Sender checks for every IPC channel (shell-only vs AI-view channels)
 │   ├── web-security.js       # Preload resolution, site permissions, navigation rules for AI views
+│   ├── safe-json.js          # Safe JSON parsing helpers
+│   ├── update-service.js     # App update checks and release-note extraction
+│   ├── writing-style.js      # Shared writing-style presets and prompt wrappers
 │   ├── generated/            # Build output of scripts/build-preload.js (git-ignored)
 │   ├── providers/
 │   │   ├── selectors.js      # Every CSS selector, sign-in rule and "out of messages" wording, per AI
+│   │   ├── dom-heuristics.js # Behavioral and geometric fallback discovery for AI pages
+│   │   ├── selector-manifest.js # Signed remote selector hotfix loader
 │   │   └── requests.js       # Which network request means "a message was sent", per AI
+│   ├── unified-chat/         # Knitz Chat controller, DOM reporting, artifacts
 │   ├── agent/                # Local Project Agent
 │   │   ├── agent-controller.js  # Config, Direct-Chat & Split-Panel orchestration, image/command hooks
 │   │   ├── agent-session.js     # Tool-call loop, refusal retry, history compaction, shell execution
 │   │   ├── command-safety.js    # run_command risk flags, credential-free env, audit log
 │   │   ├── chat-client.js       # WebView SSE/DOM tool + attachment client, BYOK OpenAI SSE client
 │   │   ├── document-tools.js    # Zero-dependency .docx/.xlsx/.pptx/.odt/.pdf extractor & .docx exporter
+│   │   ├── mcp-client.js        # MCP stdio/HTTP client
+│   │   ├── mcp-manager.js       # MCP server lifecycle and tool registry
 │   │   ├── multi-ai-router.js   # Clause-aware provider preference parser, failover & code recovery
 │   │   ├── plan-engine.js       # Dry-run VirtualFsOverlay simulation, backup journals, one-click Undo
 │   │   ├── token-saver.js       # Turn-1 file pre-packing, done-on-apply short-circuit, refusal detector
 │   │   ├── tool-schemas.js      # Local tool definitions & live bridge protocol prompt builder
 │   │   └── workspace-tools.js   # Path-jailed read/search/inspect workspace utilities
 │   └── ui/
-│       ├── index.html        # App layout, modals, Agent dock, and Agent chat view
-│       ├── styles.css        # UI styles and horizontal panel resizers
+│       ├── index.html        # App layout, modals, Agent dock, and Knitz Chat view
+│       ├── styles.css        # Base UI styles and horizontal panel resizers
+│       ├── modern.css        # Dual-column rail, Knitz Chat, and theme styles
+│       ├── theme.js          # Theme customization and token persistence
 │       └── renderer.js       # State rendering, layout switching, and UI handlers
 └── test/
     ├── store.test.js         # Account store, ContextEngine, browser auth & UI contract tests
@@ -271,7 +284,7 @@ git commit -m "update"
 2. Open a Pull Request against `hubforge-labs/Knitz:main`.
 3. Fill in **Type**, **Changes**, and **Checklist** in the PR template, and add `Closes #<issue-number>` if it resolves an issue.
 4. Confirm CI passes on Ubuntu and Windows.
-5. If you changed something users see, update the docs: `README.md` for the short overview, `docs/HOW-TO-USE.md` for steps and shortcuts, `docs/CONTINUE-YOUR-WORK.md` for Projects, `docs/AGENT-MODE.md` for the agent, `docs/ADVANCED-SETUP.md` for technical install steps, `site/index.html` for the download site. Keep the user guides in simple English. If the change shows in a picture, remake the pictures (see [Running tests](#running-tests)) and look over them before you commit them. If you work on Linux or macOS, ask someone to click through the change on Windows too: CI runs the tests on Windows, but it cannot check how the app looks or behaves there.
+5. If you changed something users see, update the docs: `README.md` for the short overview, `docs/HOW-TO-USE.md` for steps and shortcuts, `docs/KNITZ-CHAT.md` for the chat screen, `docs/SETTINGS.md` for Settings, `docs/CONTINUE-YOUR-WORK.md` for Projects, `docs/AGENT-MODE.md` for the agent, `docs/ADVANCED-SETUP.md` for technical install steps, `site/index.html` for the download site. Keep the user guides in simple English. If the change shows in a picture, remake the pictures (see [Running tests](#running-tests)) and look over them before you commit them. If you work on Linux or macOS, ask someone to click through the change on Windows too: CI runs the tests on Windows, but it cannot check how the app looks or behaves there.
 
 ## Good First Issues
 

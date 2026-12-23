@@ -104,7 +104,7 @@
   dlg.append(el('div', { className: 'theme-head' }, el('h3', { textContent: 'Appearance' }), button('Done', () => dlg.close())), tabs, body);
   document.body.append(dlg);
   dlg.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.stopPropagation(); });
-  host.replaceChildren(el('h3', { textContent: 'Theme' }), button('Customize appearance...', () => { render(); dlg.showModal(); }));
+  host.replaceChildren(button('Change colors and text size', () => { render(); dlg.showModal(); }));
   let tab = 'Colors';
   let token = '--accent';
   const NAMES = { '--accent': 'Highlight', '--bg-surface': 'Panels', '--bg-surface-hover': 'Hover', '--bg-surface-active': 'Selected', '--text-primary': 'Main text', '--text-muted': 'Faded text', '--border-default': 'Borders', '--border-subtle': 'Soft borders' };

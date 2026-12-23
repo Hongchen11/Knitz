@@ -1146,6 +1146,12 @@ body.is-resizing * {
   flex-shrink: 0;
 }
 
+/* Buttons that use flex or grid keep their label in the vertical middle.
+   :where() has no specificity, so any component rule can still override it. */
+:where(button) {
+  align-items: center;
+}
+
 .banner-btn {
   height: 28px;
   padding: 0 12px;
@@ -1657,6 +1663,75 @@ kbd {
   color: var(--text-secondary);
 }
 
+.settings-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin: 12px 20px 0;
+  padding: 4px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  flex-shrink: 0;
+}
+
+.settings-tab {
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 13px var(--font-sans);
+  cursor: pointer;
+}
+
+.settings-tab:hover { color: var(--text-primary); }
+.settings-tab[aria-selected="true"] { background: var(--bg-surface-active); color: var(--text-primary); }
+
+#modal-settings { height: min(640px, calc(100dvh - 24px)); }
+#modal-settings .modal-body { flex: 1; }
+
+.settings-pane { display: flex; flex-direction: column; gap: 10px; }
+#modal-settings .setting-row { padding: 12px 14px; flex-shrink: 0; }
+#modal-settings .setting-row strong { font-size: 13.5px; font-weight: 500; }
+#modal-settings .setting-row p { font-size: 12.5px; line-height: 1.45; color: var(--text-secondary); }
+#modal-settings .setting-row > div:first-child { min-width: 0; }
+#modal-settings .setting-row p.mono-num { overflow-wrap: anywhere; font-size: 11.5px; }
+#modal-settings .setting-row-stacked { flex-direction: column; align-items: flex-start; cursor: default; }
+#modal-settings div.setting-row { cursor: default; }
+#modal-settings .banner-btn { flex-shrink: 0; }
+#modal-settings .advanced-box textarea { width: 100%; }
+#modal-settings .advanced-box .setting-row { padding: 4px 0 0; background: none; }
+
+/* On/off switches */
+#modal-settings input[type="checkbox"] {
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--border-strong);
+}
+
+#modal-settings input[type="checkbox"]::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  transform: none;
+  transition: left 0.12s ease;
+}
+
+#modal-settings input[type="checkbox"]:checked { background: var(--status-used-dot); }
+#modal-settings input[type="checkbox"]:checked::after { left: 18px; }
+
+.shortcuts-list { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--bg-surface); font-size: 12.5px; color: var(--text-secondary); flex-shrink: 0; }
+.shortcuts-list strong { font-size: 13.5px; font-weight: 500; color: var(--text-primary); }
+.shortcuts-list > div { display: flex; justify-content: space-between; gap: 12px; }
+
 /* Toasts */
 
 .toast-container {
@@ -2061,9 +2136,9 @@ kbd {
 }
 
 .banner-btn.small {
-  height: 25px;
-  font-size: 11px;
-  padding: 0 9px;
+  height: 28px;
+  font-size: 11.5px;
+  padding: 0 11px;
 }
 
 .modal-footer,

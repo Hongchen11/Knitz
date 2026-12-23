@@ -1158,7 +1158,7 @@ function escapeHtml(str) {
           <span class="provider-picker-icon" style="--provider-color:#60a5fa">${KNITZ_V1_SVG}</span>
           <span class="provider-picker-copy">
             <span class="provider-picker-name">Knitz-V1</span>
-            <span class="provider-picker-status muted">3 Web AI</span>
+            <span class="provider-picker-status muted">Claude, Gemini, ChatGPT</span>
           </span>
           <span class="provider-picker-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
         `);
@@ -1215,7 +1215,7 @@ function escapeHtml(str) {
             <div class="provider-icon">${KNITZ_V1_SVG}</div>
             <div class="provider-meta">
               <span class="provider-name">Knitz-V1</span>
-              <span class="provider-window">3 Web AI</span>
+              <span class="provider-window">Claude, Gemini, ChatGPT</span>
             </div>
           </div>
           ${isKnitzV1 ? '' : `<span class="provider-badge ${poolBadgeClass}">${poolBadgeText}</span>`}
@@ -1341,7 +1341,7 @@ function escapeHtml(str) {
     sidebarEl.classList.toggle('collapsed', Boolean(snapshot.preferences.sidebarCollapsed));
 
     searchWrapEl.classList.toggle('hidden', snapshot.accounts.length < 6 && !searchQuery);
-    tabAccountsCountEl.textContent = String(snapshot.accounts.length).padStart(2, '0');
+    tabAccountsCountEl.textContent = String(snapshot.accounts.length);
     tabAccountsCountEl.dataset.empty = String(snapshot.accounts.length <= 0);
 
     // Count accounts that have Google SSO cookies ready but still need Claude or ChatGPT login
@@ -1364,7 +1364,7 @@ function escapeHtml(str) {
     ssoConnectCalloutEl.classList.toggle('hidden', hideSetupCallout || (!showConnectServices && !showSsoCallout));
     $('sso-connect-title').textContent = showConnectServices
       ? `Finish setting up ${activeAcct.label}`
-      : 'Google SSO Ready';
+      : 'Google sign-in ready';
     ssoPendingChipEl.textContent = showConnectServices
       ? `${connectedProviderCount}/${enabledProviders.length} connected`
       : `${ssoPendingLogins} login${ssoPendingLogins === 1 ? '' : 's'}`;
@@ -1459,7 +1459,7 @@ function escapeHtml(str) {
         : (totalSavedItems > 0 ? `${totalSavedItems}` : (needsSync ? 'Ready' : ''));
       topProjectBadgeEl.textContent = badgeText;
       topProjectBadgeEl.classList.toggle('hidden', !badgeText);
-      topProjectPillBtn.title = `Open "${activeCtx.name}" — Code & files, Scripts, Uploads & history, and Handoff prompt`;
+      topProjectPillBtn.title = `Open "${activeCtx.name}" — files, programs, uploads and notes`;
     } else if (hasUnsavedWork) {
       topProjectNameEl.textContent = 'Current chat';
       const count = totalSavedItems || (activeCtx ? activeCtx.turnCount || 0 : 0);
@@ -1474,7 +1474,7 @@ function escapeHtml(str) {
     } else {
       topProjectNameEl.textContent = '+ Project';
       topProjectBadgeEl.classList.add('hidden');
-      topProjectPillBtn.title = 'Create a project to share files, scripts, and handoff prompts across AIs';
+      topProjectPillBtn.title = 'Create a project so every AI can use the same files and notes';
     }
   }
 
@@ -1582,12 +1582,12 @@ function escapeHtml(str) {
   function renderProjectsTab() {
     const ctxSnap = snapshot && snapshot.context;
     const projects = ctxSnap && Array.isArray(ctxSnap.projects) ? ctxSnap.projects : [];
-    tabProjectsCountEl.textContent = String(projects.length).padStart(2, '0');
+    tabProjectsCountEl.textContent = String(projects.length);
     tabProjectsCountEl.dataset.empty = String(projects.length <= 0);
     const drawerTitleEl = $('sidebar-drawer-title');
     if (drawerTitleEl) {
-      const titles = { chat: 'Unified Chat', history: 'History', accounts: 'Accounts', projects: 'Projects', agent: 'Agent' };
-      drawerTitleEl.textContent = titles[activeSidebarTab] || 'Unified Chat';
+      const titles = { chat: 'Knitz Chat', history: 'History', accounts: 'Accounts', projects: 'Projects', agent: 'Agent' };
+      drawerTitleEl.textContent = titles[activeSidebarTab] || 'Knitz Chat';
     }
     if (sidebarModelSectionEl) {
       sidebarModelSectionEl.classList.toggle('hidden', activeSidebarTab !== 'chat' && activeSidebarTab !== 'accounts');
@@ -1770,8 +1770,8 @@ function escapeHtml(str) {
       ssoBatchTitleEl.textContent = `Sign-in paused ${stepInfo}: ${ssoBatchState.providerName} (${ssoBatchState.accountLabel})`;
       ssoBatchDescEl.textContent = `${ssoBatchState.pausedReason}. Click Retry once ready, or Queue continues automatically once signed in.`;
     } else {
-      ssoBatchTitleEl.textContent = `Auto-Connecting SSO ${stepInfo}: ${ssoBatchState.providerName} (${ssoBatchState.accountLabel})`;
-      ssoBatchDescEl.textContent = 'Signing in automatically with synced Google SSO...';
+      ssoBatchTitleEl.textContent = `Signing you in ${stepInfo}: ${ssoBatchState.providerName} (${ssoBatchState.accountLabel})`;
+      ssoBatchDescEl.textContent = 'Using your Google sign-in...';
     }
   }
 
@@ -2067,10 +2067,10 @@ function escapeHtml(str) {
     if (status.available && status.state !== 'hidden') {
       const target = formatVersionLabel(status.version, 'a newer version');
       summaryEl.textContent = status.state === 'downloading'
-        ? `Current version: ${cur} — Downloading ${target} (${Number(status.percent) || 0}%)…`
-        : `Current version: ${cur} — ${target === 'a newer version' ? 'A new update' : target} is ready to review and install.`;
+        ? `You have ${cur}. Downloading ${target} (${Number(status.percent) || 0}%)…`
+        : `You have ${cur}. ${target === 'a newer version' ? 'A new update' : target} is ready to install.`;
     } else {
-      summaryEl.textContent = `Current version: ${cur} — Automatically checks for updates and shows what's new before installing.`;
+      summaryEl.textContent = `You have ${cur}. Knitz checks for new versions by itself.`;
     }
   }
 
@@ -2380,9 +2380,9 @@ function escapeHtml(str) {
         button('Remove', async () => {
           actions.open = false;
           const ok = await confirmModal({
-            title: 'Remove MCP server?',
+            title: 'Remove this tool?',
             subtitle: s.name,
-            message: `Remove "${s.name}" from your MCP servers? You can add it again later.`,
+            message: `Remove "${s.name}" from your tools? You can add it again later.`,
             confirmLabel: 'Remove',
             danger: true
           });
@@ -2540,7 +2540,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     }
 
     $('connect-services-title').textContent = `Connect services for "${acct.label}"`;
-    $('connect-services-subtitle').textContent = 'Each AI keeps its own sign-in. Connect only the providers you want to use.';
+    $('connect-services-subtitle').textContent = 'Sign in once to each AI you want to use.';
     $('connect-services-list').innerHTML = PROVIDER_IDS.map((providerId) => {
       const provider = snapshot.providers[providerId];
       const enabled = !acct.enabledProviders || acct.enabledProviders[providerId] !== false;
@@ -2809,10 +2809,10 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       return `
         <div class="settings-provider-box">
           <div class="settings-provider-title"><span style="color:${p.color}">${PROVIDER_SVGS[pid]}</span><span>${escapeHtml(p.name)}</span></div>
-          <label class="field-label">Wait time (hours)
+          <label class="field-label">Hours to wait
             <input type="number" step="0.5" min="0.5" max="720" data-setting-hours="${pid}" value="${cfg.limitHours}" />
           </label>
-          <label class="field-label">About how many messages
+          <label class="field-label">Messages you get
             <input type="number" step="1" min="1" max="5000" data-setting-budget="${pid}" value="${cfg.messageBudget}" />
           </label>
         </div>`;
@@ -2829,6 +2829,10 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     $('pref-writing-style-preset').value = (snapshot.preferences && snapshot.preferences.writingStylePreset) || 'knitz-default';
     $('pref-writing-style-custom').value = (snapshot.preferences && snapshot.preferences.writingStyleCustom) || '';
     renderWritingStyleHint();
+    const styleExtra = $('pref-writing-style-custom-wrap');
+    styleExtra.open = styleExtra.open && !styleExtra.classList.contains('hidden');
+    if ($('pref-writing-style-custom').value) styleExtra.open = true;
+    selectSettingsTab('general');
     const customArtDir = (snapshot.preferences && snapshot.preferences.artifactsDir) || '';
     $('settings-artifacts-path').textContent = customArtDir || (unifiedState && unifiedState.artifactsDir) || 'Default app folder';
     updateSettingsMemorySummary();
@@ -2856,6 +2860,19 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     renderBrowserHint();
   });
 
+  function selectSettingsTab(name) {
+    for (const tab of document.querySelectorAll('[data-settings-tab]')) {
+      const active = tab.dataset.settingsTab === name;
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      $('settings-pane-' + tab.dataset.settingsTab).classList.toggle('hidden', !active);
+    }
+    document.querySelector('#modal-settings .modal-body').scrollTop = 0;
+  }
+  for (const tab of document.querySelectorAll('[data-settings-tab]')) {
+    tab.addEventListener('click', () => selectSettingsTab(tab.dataset.settingsTab));
+  }
+
   // One short sentence under the browser list explaining what will happen
   function renderBrowserHint() {
     const hint = $('pref-signin-browser-hint');
@@ -2869,26 +2886,26 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     } else if (browsersInfo.preferredMissing) {
       text = `${browsersInfo.preferredName || 'The browser you picked before'} isn't on this computer anymore. Pick another one.`;
     } else if (picked && picked.isSystemDefault) {
-      text = 'Your default browser. If you change your default later, the app will follow it.';
+      text = 'This is your usual browser.';
     } else if (!sys.installed && sys.name) {
       text = `Your default browser, ${sys.name}, can't be used for Google sign-in, so pick one of these.`;
     } else {
-      text = 'Only used for Google sign-in. It opens in a separate window and doesn\'t touch your normal browsing.';
+      text = 'It opens in a separate window and doesn\'t touch your normal browsing.';
     }
     hint.textContent = text;
   }
   $('pref-signin-browser').addEventListener('change', renderBrowserHint);
 
   const WRITING_STYLE_HINTS = {
-    'knitz-default': 'Applied across Unified Chat, handoffs, and Agent Mode: calm, direct prose with no filler openers, hype, or unsolicited emojis.',
-    academic: 'Applied across all AIs: formal, objective, analytical prose with clear logical structure and precise terminology.',
-    researcher: 'Applied across all AIs: evidence-driven, methodical analysis highlighting assumptions, methodology, trade-offs, and limitations.',
-    jolly: 'Applied across all AIs: upbeat, cheerful, encouraging tone that stays clear, helpful, and genuinely informative.',
-    concise: 'Applied across all AIs: leads directly with the answer or code, keeping explanations tight with zero preamble.',
-    natural: 'Applied across all AIs: warm, flowing, paragraph-first prose without rigid bullet dumps or emoji clutter.',
-    technical: 'Applied across all AIs: crisp engineering tone with exact terminology, explicit trade-offs, and clean code.',
-    custom: 'Applied across all AIs using only the custom instructions you enter below.',
-    off: 'Disabled — Claude, Gemini, ChatGPT, and other AIs will each use their own native writing style.'
+    'knitz-default': 'Plain, calm answers without filler or emojis.',
+    concise: 'Gets straight to the answer.',
+    natural: 'Warm answers written in full sentences.',
+    jolly: 'Upbeat and encouraging.',
+    academic: 'Serious and well organised, with exact words.',
+    researcher: 'Explains the evidence, and what is still uncertain.',
+    technical: 'Exact terms and clean code.',
+    custom: 'The AI follows only what you write below.',
+    off: 'Each AI answers the way it normally does.'
   };
 
   function renderWritingStyleHint() {
@@ -2897,12 +2914,13 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     const customWrap = $('pref-writing-style-custom-wrap');
     if (customWrap) {
       customWrap.classList.toggle('hidden', preset === 'off');
+      if (preset === 'custom') customWrap.open = true;
     }
     const customInput = $('pref-writing-style-custom');
     if (customInput) {
       customInput.placeholder = preset === 'custom'
-        ? 'Describe the exact writing voice and formatting rules every AI should follow…'
-        : 'For example: Write in British English, avoid em-dashes, explain concepts simply';
+        ? 'Describe how you want the AI to write'
+        : 'For example: Explain things simply';
     }
   }
   $('pref-writing-style-preset').addEventListener('change', renderWritingStyleHint);
@@ -3842,7 +3860,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
 
     agentTopCmdEl.classList.toggle('hidden', !showTopCmd);
     if (showTopCmd) {
-      agentTopCmdReasonEl.textContent = `${st.pendingCommand.reason || 'Run command'} · cwd: ${st.pendingCommand.cwd || ''}`;
+      agentTopCmdReasonEl.textContent = `${st.pendingCommand.reason || 'Run command'} · In folder: ${st.pendingCommand.cwd || ''}`;
       setHtml(agentTopCmdCodeEl, highlightShellCommand(st.pendingCommand.command || ''));
       renderCommandRisk(agentTopCmdRiskEl, st.pendingCommand.risk);
     }
@@ -4175,7 +4193,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     // 6b. Pending Command Approval Card
     if (st.pendingCommand) {
       agentCmdCardEl.classList.remove('hidden');
-      agentCmdReasonEl.textContent = `${st.pendingCommand.reason || 'Run command'} · cwd: ${st.pendingCommand.cwd || ''}`;
+      agentCmdReasonEl.textContent = `${st.pendingCommand.reason || 'Run command'} · In folder: ${st.pendingCommand.cwd || ''}`;
       setHtml(agentCmdCodeEl, highlightShellCommand(st.pendingCommand.command || ''));
       renderCommandRisk(agentCmdRiskEl, st.pendingCommand.risk);
     } else {
@@ -6139,7 +6157,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     });
     const isCustom = Boolean(activeCtx.customHandoffText);
     const modePill = $('inspector-handoff-mode-pill');
-    modePill.textContent = isCustom ? 'Custom (edited)' : 'Auto-generated';
+    modePill.textContent = isCustom ? 'Edited by you' : 'Written for you';
     modePill.className = `sso-pill ${isCustom ? 'warn' : 'provider-ok'}`;
     $('inspector-badge-handoff').textContent = isCustom ? 'Edited' : 'Auto';
     $('btn-reset-handoff-prompt').classList.toggle('hidden', !isCustom);
@@ -6154,10 +6172,9 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     }
 
     const chars = ($('inspect-handoff-textarea').value || '').length;
-    const estTokens = chars > 0 ? Math.max(1, Math.ceil(chars / 4)) : 0;
     $('inspector-handoff-stats').textContent = chars > 0
-      ? `${chars.toLocaleString()} chars · ~${estTokens.toLocaleString()} tokens`
-      : 'Empty — add an objective, rules, files, or type a custom handoff prompt below';
+      ? ''
+      : 'Empty. Add a goal, rules or files, or type your own notes below';
 
     const atts = (preview && Array.isArray(preview.attachments)) ? preview.attachments : [];
     const attRow = $('inspector-handoff-attachments');
@@ -6194,7 +6211,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     $('inspect-context-id').value = activeCtx.id;
     $('inspector-modal-title').textContent = isProject ? `Project: ${activeCtx.name}` : 'Current chat (not saved)';
     $('inspector-modal-subtitle').textContent = isProject
-      ? 'Everything saved here is shared with every AI and account, while AI saved memory stays isolated.'
+      ? 'Everything saved here is shared with every AI and account.'
       : 'This is remembered until you start a new chat. Save it as a project to keep it permanently.';
 
     // Project switcher dropdown
@@ -6245,7 +6262,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     if (!artifactEditorState) {
       const artHeader = `
         <div class="inspector-pane-head">
-          <span class="inspector-sub-note">Code, drafts, Markdown chapters, and files captured from AI replies or added by you.</span>
+          <span class="inspector-sub-note">Files the AI made for you, and files you added.</span>
           <div class="inspector-item-actions">
             <button class="banner-btn small" data-art-action="import-file" type="button">Import file</button>
             <button class="banner-btn primary small" data-art-action="new" type="button">+ Add file / text</button>
@@ -6780,9 +6797,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
 
   $('inspect-handoff-textarea').addEventListener('input', () => {
     handoffTextareaDirty = true;
-    const chars = ($('inspect-handoff-textarea').value || '').length;
-    const estTokens = chars > 0 ? Math.max(1, Math.ceil(chars / 4)) : 0;
-    $('inspector-handoff-stats').textContent = `${chars.toLocaleString()} chars · ~${estTokens.toLocaleString()} tokens (unsaved edits)`;
+    $('inspector-handoff-stats').textContent = 'Not saved yet';
   });
 
   $('btn-save-handoff-prompt').addEventListener('click', async () => {
@@ -6791,23 +6806,23 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     handoffTextareaDirty = false;
     await refreshInspectorHandoffPreview({ forceOverwrite: true });
     showToast(
-      customText ? 'Custom handoff prompt saved — all next AI switches will use it' : 'Reverted to auto-generated handoff prompt',
+      customText ? 'Notes saved. The next AI will get them' : 'Notes written again for you',
       'success'
     );
   });
 
   $('btn-reset-handoff-prompt').addEventListener('click', async () => {
     const ok = await confirmModal({
-      title: 'Reset handoff prompt?',
-      message: 'Discard your manual edits and regenerate the handoff prompt automatically from project files and history?',
-      confirmLabel: 'Reset to auto',
+      title: 'Start the notes over?',
+      message: 'Your changes will be thrown away and Knitz will write the notes again.',
+      confirmLabel: 'Start over',
       danger: true
     });
     if (!ok) return;
     await window.knitz.saveContextHandoffPrompt($('inspect-context-id').value, null);
     handoffTextareaDirty = false;
     await refreshInspectorHandoffPreview({ forceOverwrite: true });
-    showToast('Reset to auto-generated handoff prompt', 'info');
+    showToast('Notes written again for you', 'info');
   });
 
   $('btn-send-handoff-now').addEventListener('click', async () => {
@@ -6820,7 +6835,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     closeModal();
     const res = await window.knitz.sendProjectHandoffNow({ contextId });
     if (res && res.ok) {
-      showToast('Handoff prompt and files sent to current AI', 'success');
+      showToast('Notes and files sent to the AI', 'success');
     } else if (res && res.error) {
       showToast(res.error, 'warning');
     }
@@ -6849,13 +6864,13 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     const editorVal = ($('inspect-handoff-textarea').value || '').trim();
     if (editorVal) {
       await navigator.clipboard.writeText(editorVal);
-      showToast('Handoff prompt copied to clipboard', 'success');
+      showToast('Notes copied', 'success');
       return;
     }
     const bundle = await window.knitz.exportProjectBundle($('inspect-context-id').value);
     if (bundle && bundle.markdownBrief) {
       await navigator.clipboard.writeText(bundle.markdownBrief);
-      showToast('Handoff prompt copied to clipboard', 'success');
+      showToast('Notes copied', 'success');
     } else {
       showToast('Nothing to copy yet', 'warning');
     }
@@ -7148,7 +7163,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     agentStateLoaded = true;
   }
 
-  /* ---------- Knitz-V1 Unified Chat, Optimistic Artifact Drawer, Disclosure & DOM Report ---------- */
+  /* ---------- Knitz Chat, Optimistic Artifact Drawer, Disclosure & DOM Report ---------- */
 
   function openKnitzV1DisclosureModal({ onAccept = null } = {}) {
     pendingUnifiedDisclosureAction = typeof onAccept === 'function' ? onAccept : null;
@@ -7479,14 +7494,14 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     const msgCount = Number(entry.messageCount) || 0;
     const when = formatRelativeHistoryTime(entry.updatedAt);
     const metaParts = [modeName, `${msgCount} message${msgCount === 1 ? '' : 's'}`];
-    if (entry.memoryIsCustom) metaParts.push('Edited memory');
+    if (entry.memoryIsCustom) metaParts.push('Your notes');
     if (when) metaParts.push(when);
 
     const summaryText = entry.memorySummary && entry.memorySummary.trim()
       ? entry.memorySummary.trim()
       : (msgCount === 0
         ? 'Fresh conversation — no messages sent yet.'
-        : 'No compacted summary yet — open this conversation to continue where you left off.');
+        : 'No notes yet. Open this chat to carry on.');
 
     $('history-flavor-title').textContent = entry.title || 'New chat';
     $('history-flavor-meta').textContent = metaParts.join(' · ');
@@ -7535,13 +7550,13 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     const activeMem = (activeChat && activeChat.memory) || { summary: '', isCustom: false };
     const hasSummary = Boolean(activeMem.summary && activeMem.summary.trim());
     if (!activeChat) {
-      el.textContent = 'Each chat keeps its own independent compacted memory so switching AIs never loses context.';
+      el.textContent = 'Each chat keeps its own short notes, so switching AIs keeps your place.';
     } else if (hasSummary) {
-      const tag = activeMem.isCustom ? 'Edited memory' : 'Auto-compacted memory';
+      const tag = activeMem.isCustom ? 'Your notes' : 'Notes';
       const excerpt = activeMem.summary.trim().slice(0, 110);
       el.textContent = `${tag} for "${activeChat.title || 'New chat'}": ${excerpt}${activeMem.summary.trim().length > 110 ? '…' : ''}`;
     } else {
-      el.textContent = `"${activeChat.title || 'New chat'}" has no memory yet — every new chat starts completely fresh.`;
+      el.textContent = `"${activeChat.title || 'New chat'}" has nothing saved yet.`;
     }
   }
 
@@ -7553,13 +7568,13 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     if (!entry) return;
 
     $('chat-memory-target-id').value = entry.id;
-    $('chat-memory-modal-subtitle').textContent = `Independent compacted memory for "${entry.title || 'New chat'}"`;
+    $('chat-memory-modal-subtitle').textContent = `Notes for "${entry.title || 'New chat'}"`;
     const hasCustom = Boolean(entry.memoryIsCustom);
     const hasSummary = Boolean(entry.memorySummary && entry.memorySummary.trim());
     const pillEl = $('chat-memory-mode-pill');
     pillEl.textContent = hasCustom
       ? 'Edited'
-      : (hasSummary ? 'Auto-compacted' : 'Fresh chat (empty)');
+      : (hasSummary ? 'Written for you' : 'Nothing yet');
     pillEl.className = `sso-pill ${hasSummary || hasCustom ? 'provider-ok' : ''}`;
     $('chat-memory-stats').textContent = `${Number(entry.messageCount) || 0} messages`;
     $('chat-memory-textarea').value = entry.memorySummary || '';
@@ -7766,7 +7781,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     const hasIntEarly = Boolean(unifiedInterruptionState && unifiedInterruptionState.active);
     const busyEarly = Boolean(unifiedState.busy);
     if (selectedModel === 'knitz-v1') {
-      promptInputEl.placeholder = 'Message Knitz V1…';
+      promptInputEl.placeholder = 'Message Knitz-V1…';
     } else {
       const pName = (snapshot && snapshot.providers[selectedModel] && snapshot.providers[selectedModel].name) || selectedModel;
       promptInputEl.placeholder = `Message ${pName}…`;
@@ -7868,7 +7883,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       if (busy) {
         hintEl.textContent = liveStatus;
         hintEl.classList.remove('hidden');
-      } else if (!route) {
+      } else if (!route && !isFreshChat) {
         hintEl.textContent = 'Sign in to start';
         hintEl.classList.remove('hidden');
       } else {
@@ -7885,7 +7900,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
         if (selectedModel === 'knitz-v1') {
           setHtml(heroLogoEl, '<img src="../../icon.png" alt="" width="44" height="44" draggable="false" decoding="async" />');
           heroLogoEl.style.removeProperty('--fresh-logo-color');
-          heroTitleEl.textContent = 'Knitz V1';
+          heroTitleEl.textContent = 'Knitz-V1';
         } else {
           const prov = snapshot && snapshot.providers[selectedModel];
           setHtml(heroLogoEl, PROVIDER_SVGS[selectedModel] || '<img src="../../icon.png" alt="" width="44" height="44" draggable="false" decoding="async" />');
@@ -7896,23 +7911,22 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
 
       const poolStripEl = $('unified-pool-strip');
       if (poolStripEl && snapshot) {
-        const poolPids = selectedModel === 'knitz-v1' ? KNITZ_V1_POOL_IDS : [selectedModel];
-        setHtml(poolStripEl, poolPids.map((pid) => {
-          const prov = snapshot.providers[pid];
-          if (!prov) return '';
-          const sum = summarizeProvider(pid);
-          const dotCls = sum.signedIn === 0 ? '' : (sum.ready === 0 ? 'none' : 'ready');
-          const label = prov.shortName || prov.name;
-          const tip = sum.signedIn === 0
-            ? `${prov.name}: no signed-in accounts yet (click to manage accounts)`
-            : `${prov.name}: ${sum.ready} of ${sum.signedIn} accounts ready`;
-          return `
-            <button type="button" class="unified-pool-item" data-unified-pool-provider="${escapeHtml(pid)}" title="${escapeHtml(tip)}">
-              <span class="unified-pool-dot ${dotCls}" aria-hidden="true"></span>
-              <span>${escapeHtml(label)}</span>
-              <span class="unified-pool-count mono-num">${sum.ready}</span>
-            </button>`;
-        }).join(''));
+        const poolPids = (selectedModel === 'knitz-v1' ? KNITZ_V1_POOL_IDS : [selectedModel]).filter((pid) => snapshot.providers[pid]);
+        const sums = poolPids.map(summarizeProvider);
+        const names = poolPids.map((pid) => snapshot.providers[pid].shortName || snapshot.providers[pid].name);
+        const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names.join('');
+        let note = '';
+        let action = '';
+        if (sums.every((s) => s.signedIn === 0)) {
+          note = `Sign in to ${list} to start`;
+          action = 'Sign in';
+        } else if (sums.every((s) => s.ready === 0)) {
+          note = 'Your accounts are out of messages for now';
+          action = 'See accounts';
+        }
+        setHtml(poolStripEl, note
+          ? `<span>${escapeHtml(note)}</span><button type="button" class="banner-btn primary" data-unified-pool-provider="${escapeHtml(poolPids[0])}">${action}</button>`
+          : '');
       }
 
       const recentSectionEl = $('unified-recent-section');
@@ -7924,22 +7938,18 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
           .slice(0, HISTORY_COLLAPSE_LIMIT);
         recentSectionEl.classList.toggle('hidden', recentChats.length === 0);
         setHtml(recentListEl, recentChats.map((c) => {
-          const provId = c.activeProvider || (c.modelMode !== 'knitz-v1' ? c.modelMode : '');
-          const provObj = provId && snapshot && snapshot.providers[provId];
-          const provLabel = provObj ? (provObj.shortName || provObj.name) : 'Knitz V1';
           if (c.isSynced) {
             return `
               <button type="button" class="unified-recent-row" data-synced-url="${escapeHtml(c.url)}" data-synced-provider="${escapeHtml(c.providerId)}">
                 <span class="unified-recent-title">${escapeHtml(c.title || 'Conversation')}</span>
-                <span class="unified-recent-meta">${escapeHtml(provLabel)} · Synced</span>
+                <span class="unified-recent-meta">Synced</span>
               </button>`;
           }
           const when = formatRelativeHistoryTime(c.updatedAt);
-          const meta = when ? `${provLabel} · ${when}` : provLabel;
           return `
             <button type="button" class="unified-recent-row" data-unified-recent-select="${escapeHtml(c.id)}">
               <span class="unified-recent-title">${escapeHtml(c.title || 'New chat')}</span>
-              <span class="unified-recent-meta">${escapeHtml(meta)}</span>
+              <span class="unified-recent-meta">${escapeHtml(when || '')}</span>
             </button>`;
         }).join(''));
       }
@@ -8122,7 +8132,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     await addUnifiedFilesFromBrowserFiles(pastedFiles);
   });
 
-  // Drag & drop attachments onto Unified Chat composer
+  // Drag & drop attachments onto Knitz Chat composer
   const unifiedComposerBoxEl = $('unified-composer-box');
   if (unifiedComposerBoxEl) {
     let unifiedDragDepth = 0;
@@ -8150,7 +8160,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     });
   }
 
-  // Single Tune / Options popover inside Option A Unified Chat composer
+  // Single Tune / Options popover inside Option A Knitz Chat composer
   const unifiedOptionsMenuEl = $('unified-options-menu');
   const unifiedStylePopEl = $('unified-style-pop');
   if (unifiedStylePopEl) {
@@ -8391,7 +8401,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     }
   });
 
-  // Dedicated Unified Chat tab: simple chat switcher & new chat button
+  // Dedicated Knitz Chat tab: simple chat switcher & new chat button
   if (unifiedChatSidebarListEl) {
     unifiedChatSidebarListEl.addEventListener('click', async (e) => {
       const expandBtn = e.target.closest('[data-toggle-chat-history-expand]');
@@ -8583,7 +8593,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       renderUnifiedChatUi();
     }
     closeModal();
-    showToast(summary ? 'Conversation memory saved' : 'Reset to auto-compacted memory', 'success');
+    showToast(summary ? 'Notes saved' : 'Notes written again for you', 'success');
   });
   $('btn-chat-memory-reset').addEventListener('click', async () => {
     if (!window.knitz.unifiedResetMemory) return;
@@ -8592,9 +8602,9 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     const entry = chats.find((c) => c.id === chatId);
     if (entry && entry.memoryIsCustom) {
       const ok = await confirmModal({
-        title: 'Regenerate conversation memory?',
-        message: 'Discard your manual edits and rebuild this conversation\'s compacted summary from its messages?',
-        confirmLabel: 'Regenerate',
+        title: 'Start the notes over?',
+        message: 'Your changes will be thrown away and Knitz will write the notes again.',
+        confirmLabel: 'Start over',
         danger: true
       });
       if (!ok) return;
@@ -8605,9 +8615,9 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       renderUnifiedChatUi();
       const updated = (st.chats || []).find((c) => c.id === chatId);
       $('chat-memory-textarea').value = (updated && updated.memorySummary) || '';
-      $('chat-memory-mode-pill').textContent = (updated && updated.memorySummary) ? 'Auto-compacted' : 'Fresh chat (empty)';
+      $('chat-memory-mode-pill').textContent = (updated && updated.memorySummary) ? 'Written for you' : 'Nothing yet';
     }
-    showToast('Regenerated compacted memory from this conversation', 'info');
+    showToast('Notes written again from this chat', 'info');
   });
   $('unified-chat-feed').addEventListener('click', async (e) => {
     const copyMsgBtn = e.target.closest('[data-copy-unified-msg]');
@@ -8799,11 +8809,11 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
   });
 
   function buildSafeDiagnosticsPreview(category) {
-    const appVersion = (snapshot && snapshot.appVersion) || (appUpdateStatus && appUpdateStatus.currentVersion) || '2.1.0';
+    const appVersion = (snapshot && snapshot.appVersion) || (latestAppUpdateStatus && latestAppUpdateStatus.currentVersion) || '2.1.0';
     const activeModel = (unifiedState && unifiedState.selectedModel) || (snapshot && snapshot.activeProvider) || 'knitz-v1';
     const lines = [
       `To: ${SUPPORT_EMAIL}`,
-      `Category: ${category || 'Unified Chat / Knitz V1'}`,
+      `Category: ${category || 'Knitz Chat'}`,
       `Knitz version: v${String(appVersion).replace(/^v/i, '')}`,
       `Active model: ${activeModel}`,
       `Reported on: ${new Date().toISOString().slice(0, 10)}`
@@ -8814,7 +8824,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     return lines.join('\n');
   }
 
-  function openUserErrorReportModal({ category = 'Unified Chat / Knitz V1', summary = '', details = '', stack = true } = {}) {
+  function openUserErrorReportModal({ category = 'Knitz Chat', summary = '', details = '', stack = true } = {}) {
     const catEl = $('error-report-category');
     const sumEl = $('error-report-summary');
     const detEl = $('error-report-details');

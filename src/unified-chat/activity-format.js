@@ -3,7 +3,7 @@
 
 /**
  * Pure formatting helpers for live thinking text, reasoning flavor lines, and tool calls
- * displayed in Unified Chat so users always see what the active AI is doing.
+ * displayed in Knitz Chat so users always see what the active AI is doing.
  *
  * Pure JS (no Node/Electron built-ins) so it can be used in main process, tests, and
  * bundled into `src/generated/preload-ai.js` if needed.

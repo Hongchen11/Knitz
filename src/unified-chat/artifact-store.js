@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Local artifact storage & strict-CSP sandboxed preview HTML builder for Unified Chat.
+ * Local artifact storage & strict-CSP sandboxed preview HTML builder for Knitz Chat.
  *
  * - Saves every captured or downloaded artifact automatically under `<rootDir>/<chatId>/<filename>`.
  * - Default `<rootDir>` is `<userData>/artifacts` (configurable in Settings).

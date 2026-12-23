@@ -30,15 +30,15 @@ FreeLLMAPI acts as a gateway/proxy that connects to various LLM providers (Claud
 2. **Configure the Agent API**:
    - Open **Knitz**.
    - Switch to the **Agent** tab in the sidebar.
-   - Open the Agent API settings (Configure API).
-   - Select **FreeLLMAPI (OpenAI-compatible gateway)** from the **Provider preset** dropdown.
-   - Verify the **Base URL** matches your gateway.
+   - Open **Settings**, choose **Help**, open **For developers** and click **Set up** next to **Use your own AI key**.
+   - Select **FreeLLMAPI (OpenAI-compatible gateway)** from the **AI service** dropdown.
+   - Verify the **Service web address** matches your gateway.
    - Paste your **API key**.
-   - Click **Fetch models** to load available models from your gateway, or type a model ID manually.
+   - Click **Show models** to load available models from your gateway, or type a model ID manually.
 
 3. **Test and save**:
    - Click **Test connection** to verify that Knitz can reach your gateway.
-   - Click **Save & use API**.
+   - Click **Save and use**.
 
 4. **Start chatting**:
    - The Agent will now use FreeLLMAPI for inference. Native tool calling and streaming are supported.
@@ -57,7 +57,7 @@ If your gateway doesn't return models, you can manually enter any valid model ID
 ## Troubleshooting
 
 - **Connection failed**: make sure the gateway is running and the port matches the Base URL. On Windows, confirm your firewall allows connections to the gateway port.
-- **No models found**: some gateways require a valid API key before returning the model list. Check the key and click Fetch models again.
+- **No models found**: some gateways require a valid API key before returning the model list. Check the key and click Show models again.
 - **Model errors**: if the Agent fails to respond, check the FreeLLMAPI gateway logs for the specific error (for example upstream provider rate limits).
 - **Rate limits**: FreeLLMAPI may impose rate limits. The Agent will automatically rotate to the next available account if a rate limit is hit.
 
@@ -74,7 +74,7 @@ If your gateway doesn't return models, you can manually enter any valid model ID
 
 For advanced users configuring FreeLLMAPI manually:
 
-1. **Base URL**: Must point to your FreeLLMAPI gateway's `/v1` endpoint
+1. **Service web address**: Must point to your FreeLLMAPI gateway's `/v1` endpoint
 2. **API Key**: Store securely - it's used for the `Authorization: Bearer` header
 3. **Model Selection**: Choose models supported by your upstream provider
 

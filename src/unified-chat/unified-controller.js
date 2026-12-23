@@ -12,7 +12,7 @@
  *   context and artifacts forward automatically.
  * - Standalone models (`deepseek`, `qwen`, `grok`) and individual selections (`claude`, `gemini`, `gpt`):
  *   Never enter the `knitz-v1` rotation pool. Users select them explicitly as separate models,
- *   and prompts still flow through Knitz's unified chat UI via background bridging.
+ *   and prompts still flow through the Knitz Chat UI via background bridging.
  */
 
 const fs = require('node:fs');
@@ -855,7 +855,7 @@ class UnifiedChatController {
   }
 
   /**
-   * Send a user message through Unified Chat, handling automatic `Claude -> Gemini -> ChatGPT`
+   * Send a user message through Knitz Chat, handling automatic `Claude -> Gemini -> ChatGPT`
    * rotation, context handoff, optimistic artifact streaming, interruption popups, and DOM reports.
    *
    * @param {{ text: string, attachments?: Array<Record<string, any>> }} payload

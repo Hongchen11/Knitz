@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Independent Per-History Memory & Fresh-Chat Isolation for Unified Chat.
+ * Independent Per-History Memory & Fresh-Chat Isolation for Knitz Chat.
  *
  * Design guarantees:
  * 1. Fresh New Chats: Every new chat starts completely clean (`FRESH_CHAT_NO_MEMORY_DIRECTIVE`),

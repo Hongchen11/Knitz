@@ -22,28 +22,25 @@ The AI can only touch files inside the folder you choose. Nothing else on your c
 
 ## Step 1: Choose a folder
 
-1. Click the **Agent** tab on the left, next to **Projects**. This opens **Agent chat** automatically.
+1. Click the **Agent** tab (`>_` icon) on the far-left rail. This opens **Agent chat** automatically.
 2. Click **Choose a folder** and pick a folder on your computer.
 
 <img src="images/agent-1-choose-folder.png" width="850" alt="The Agent tab open on the left. Under Your folders it says No folders yet, and the Choose a folder button is inside a red box">
 
 ## Step 2: Chat like you always do
 
-Type in **Claude**, **ChatGPT** or **Gemini** on the right, the same way you always do. The first time you write, the app tells the AI which folder it may work on.
+You can use **Agent chat** right away, or click **Back to Claude** (or ChatGPT, or Gemini) at the top to type on the AI website like you always do. The first time you write, the app tells the AI which folder it may work on.
 
-A thin bar above the chat shows:
+The top bar above the chat shows:
 
 - your folder's name and how many files it has
 - what the Agent is doing: **Ready**, **Working...** or **Paused**
 - **Ask first**: what the Agent may do on its own (see Step 4)
-- the gear: more settings
-
-<img src="images/agent-2-direct-chat.png" width="850" alt="The bakery-website folder is open. The bar above the chat, inside a red box, shows 3 files, Ready, Ask first and a gear">
-
-At the top right you also see two buttons:
-
 - **Agent on**: click it to pause the Agent. It then says **Agent paused**, and this chat cannot touch your folder. Click it again to turn it back on.
-- **Agent chat**: opens a separate chat just for working on your folder (see Step 3).
+- **Agent chat**: switches back to the dedicated chat for your folder (see Step 3)
+- **`⋯`**: more Agent settings (your own AI key, saving messages, and saving code from the website)
+
+<img src="images/agent-2-direct-chat.png" width="850" alt="The bakery-website folder is open in website chat mode. The top bar, inside a red box, shows bakery-website, 3 files, 525 B, Ask first, Agent on, Agent chat and the options menu">
 
 ## Step 3 (optional): Use Agent chat
 
@@ -110,21 +107,28 @@ Move your mouse over a message you sent in Agent chat:
 - **The Agent does not react to my chat.** Check the button at the top right. If it says **Agent paused**, click it.
 - **I can't type in Agent chat.** Choose a folder on the left first, then click **New chat**.
 - **The folder says "Missing".** The folder was moved or deleted. Click **⋮** next to it and choose **Remove from list**, then choose the folder again.
-- **It still doesn't work.** [Tell us what happened](https://github.com/hubforge-labs/Knitz/issues/new?template=bug_report.yml). A screenshot helps.
+- **It still doesn't work.** Open **Settings** and choose **Help**, then **Report a problem** to email `support@hubforge.tech`, or [tell us what happened on GitHub](https://github.com/hubforge-labs/Knitz/issues/new?template=bug_report.yml). A screenshot helps.
 
 ---
 
 ## For advanced users
 
-### More settings (the gear)
+### More settings (the `⋯` menu)
 
-The gear above the website chat has **Token-Saver** and the same choices as **Ask first**. The gear in Agent chat has all of these:
+The **`⋯`** menu at the top right of the Agent bar has these options:
 
-- **Token-Saver** (on by default) uses fewer of your free messages: it sends small files with your first message, stops after a change is saved instead of asking the AI again, and shortens long file and command output.
-- **Offer to save code from the website**: when the AI website writes code files, the app offers to save them into your folder.
-- **Use my own API key**: use an API key (Groq, Ollama on your computer, OpenAI, OpenRouter or the Gemini API) instead of the AI websites. Keys are encrypted with your system's password storage when it is available.
+- **Use fewer messages** (on by default) makes your free messages last longer: it sends small files with your first message, stops after a change is saved instead of asking the AI again, and shortens long file and command output.
+- **Offer to save code from website**: when the AI website writes code files, the app offers to save them into your folder.
+- **Use my own API key**: use an API key (Groq, Ollama on your computer, OpenAI, OpenRouter, FreeLLMAPI or the Gemini API) instead of the AI websites. Keys are encrypted with your system's password storage when it is available.
   The API endpoint and selected model must support OpenAI-compatible function/tool calling for workspace actions; a plain chat-completions endpoint can answer questions but cannot run Agent tools.
-- The **⋯** menu shows **Sent**: everything the app sent to the AI, and how big it was.
+- **Sent**: shows everything the app sent to the AI, and how big it was.
+
+### Extra tools and returned-file cards
+
+- **Extra tools (MCP):** Click **Extra tools** at the top of the Agent panel to connect add-ons called MCP servers. There are ready-made ones for Files, Memory, Thinking and Browser, and developers can add their own. The Agent asks for your approval before using any of them.
+
+<img src="images/agent-5-extra-tools.png" width="850" alt="The Extra tools window with ready-made Files, Memory, Thinking and Browser tools">
+- **Returned-file cards:** Files created or returned during Agent sessions appear as interactive cards in chat with inline image previews, zoom controls, and a context menu to copy, download, or reveal the file in your file manager.
 
 ### Several AIs in one job
 

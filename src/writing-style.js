@@ -3,7 +3,7 @@
 
 /**
  * Shared Writing Style system — keeps tone, clarity, and formatting consistent across all AI
- * providers (Claude, Gemini, ChatGPT, DeepSeek, Qwen, Grok) in Unified Chat, Website/Project
+ * providers (Claude, Gemini, ChatGPT, DeepSeek, Qwen, Grok) in Knitz Chat, Website/Project
  * handoffs, and Agent Mode.
  *
  * Pure module (no Node or Electron built-ins) so it can be shared directly by main process,

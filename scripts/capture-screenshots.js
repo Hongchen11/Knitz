@@ -38,6 +38,9 @@ app.commandLine.appendSwitch('lang', 'en-US');
 const { AccountStore } = require('../src/store');
 const { ContextEngine } = require('../src/context-engine');
 const { AgentController } = require('../src/agent/agent-controller');
+const { UnifiedChatController } = require('../src/unified-chat/unified-controller');
+const { ArtifactStore } = require('../src/unified-chat/artifact-store');
+const { PRESETS: MCP_PRESETS } = require('../src/agent/mcp-manager');
 
 
 /* ---------- Windows install pictures (drawn, not captured from Windows) ---------- */
@@ -272,6 +275,56 @@ function seedAgentFolder() {
   agent.selectDirectory(folder);
 }
 
+/* ---------- Sample Knitz Chat conversations ---------- */
+
+let unified;
+
+function seedChats() {
+  const now = Date.now();
+  const message = (role, text, minutesAgo, extra = {}) => ({
+    id: `msg_${role}_${minutesAgo}`, role, text, displayMarkdown: text, createdAt: now - minutesAgo * MIN,
+    status: 'complete', providerId: 'claude', providerName: 'Claude', accountId: ids.work, accountLabel: 'Work', ...extra
+  });
+  const chat = (id, title, minutesAgo, messages, summary = '') => ({
+    id, title, modelMode: 'knitz-v1', activeProvider: messages.length ? 'claude' : null, activeAccountId: ids.work,
+    memory: { summary, autoSummary: summary, isCustom: false, updatedAt: now - minutesAgo * MIN },
+    messages, createdAt: now - minutesAgo * MIN, updatedAt: now - minutesAgo * MIN
+  });
+  const dir = path.join(DATA_DIR, 'unified');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'unified-chats.json'), JSON.stringify({
+    selectedModel: 'knitz-v1',
+    activeChatId: 'chat_new',
+    chats: [
+      chat('chat_new', 'New chat', 0, []),
+      chat('chat_bakery', 'Name ideas for my bakery', 12, [
+        message('user', 'Give me a few friendly names for a small bakery.', 13),
+        message('assistant', 'Here are some warm, easy names:\n\n- **Sweet Crumbs**\n- **Morning Loaf**\n- **The Little Oven**\n\nTell me which one you like and I can suggest a short slogan for it.', 12)
+      ], 'You are choosing a name for a small bakery. Ideas so far: Sweet Crumbs, Morning Loaf, The Little Oven.'),
+      chat('chat_letter', 'Letter to my landlord', 190, [
+        message('user', 'Help me write a polite letter about a broken heater.', 191),
+        message('assistant', 'Here is a short, polite letter you can copy.', 190)
+      ], 'A polite letter to a landlord about a broken heater.'),
+      chat('chat_trip', 'Weekend trip plan', 1500, [
+        message('user', 'Plan a cheap weekend by the sea.', 1501),
+        message('assistant', 'Here is a simple two-day plan.', 1500)
+      ], 'A low-cost weekend by the sea.')
+    ]
+  }));
+  unified = new UnifiedChatController({
+    dataDir: dir,
+    store,
+    artifactStore: new ArtifactStore({ defaultRootDir: path.join(dir, 'artifacts') }),
+    bridge: {}
+  });
+}
+
+function unifiedSnapshot() {
+  const state = unified.getState();
+  // Show a sample folder, not the temp one
+  return { ...state, artifactsDir: 'C:\\Users\\you\\Documents\\Knitz files' };
+}
+
 /* ---------- Stand-in for the main process ---------- */
 
 function snapshot() {
@@ -291,6 +344,10 @@ const handlers = {
   }),
   listFirefoxProfiles: () => ({ profiles: [] }),
   agentGetState: () => agentState(),
+  unifiedGetState: () => unifiedSnapshot(),
+  unifiedSelectChat: (chatId) => { unified.activeChatId = chatId; return unifiedSnapshot(); },
+  mcpList: () => ({ ok: true, servers: [], presets: MCP_PRESETS }),
+  getAppUpdateStatus: () => ({ state: 'hidden', available: false, currentVersion: VERSION }),
   selectProvider: (pid) => { store.setActiveProvider(pid); return snapshot(); },
   selectAccount: (accountId, pid) => { store.setActiveAccount(accountId, pid); return snapshot(); },
   selectProject: () => snapshot(),
@@ -313,6 +370,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function pushSnapshot(win) {
   win.webContents.send('demo:event:onSnapshot', snapshot());
+  win.webContents.send('demo:event:onUnifiedState', unifiedSnapshot());
   if (agent) win.webContents.send('demo:event:onAgentState', agentState());
   await wait(250);
 }
@@ -405,16 +463,28 @@ async function closeModals(win) {
   `);
 }
 
-async function reset(win, { provider = 'claude', tab = 'accounts', stage = 'The real Claude website opens here.' } = {}) {
+async function reset(win, { provider = 'claude', tab = 'accounts', stage = '', chat = 'chat_new' } = {}) {
   await closeModals(win);
+  if (tab === 'agent' && !stage) stage = 'The real Claude website opens here.';
+  // Knitz Chat is the normal screen. Passing a stage text shows the AI website view instead.
+  store.updatePreferences({ unifiedChatEnabled: !stage && tab !== 'agent', knitzV1DisclosureAccepted: true });
+  unified.activeChatId = chat;
   // The agent's folder bar shows on every tab, so only keep a folder open for the agent pictures
   if (tab !== 'agent' && agent && agent.getState().workspaceDir) agent.closeDirectory();
   if (agent) agent.updateConfig({ layoutMode: 'direct', directAgentEnabled: true });
   store.setActiveProvider(provider);
   await pushSnapshot(win);
   await click(win, `#tab-btn-${tab}`);
+  // Clicking the tab that is already open folds the side menu away, so open it again
+  if (await run(win, `return document.getElementById('sidebar').classList.contains('collapsed');`)) await click(win, '#btn-rail-expand');
   await setStageText(win, stage);
   await redBox(win, null);
+}
+
+async function openSettings(win, tab) {
+  await click(win, '#btn-open-settings');
+  await wait(300);
+  await click(win, `#settings-tab-${tab}`);
 }
 
 /* ---------- The pictures ---------- */
@@ -446,6 +516,50 @@ const scenes = [
     await reset(win);
     await redBox(win, '#btn-smart-next');
     await save(win, path.join(DOCS_IMAGES, 'step-4-switch-account.png'));
+  }],
+  ['docs/images/chat-1-home.png', async (win) => {
+    await reset(win, { tab: 'chat' });
+    await redBox(win, '#unified-composer-box', 4);
+    await save(win, path.join(DOCS_IMAGES, 'chat-1-home.png'));
+  }],
+  ['docs/images/chat-2-conversation.png', async (win) => {
+    await reset(win, { tab: 'chat', chat: 'chat_bakery' });
+    await redBox(win, '#btn-chat-tab-new-chat');
+    await save(win, path.join(DOCS_IMAGES, 'chat-2-conversation.png'));
+  }],
+  ['docs/images/chat-3-options.png', async (win) => {
+    await reset(win, { tab: 'chat' });
+    await run(win, `document.getElementById('unified-options-menu').open = true;`);
+    await wait(200);
+    await redBox(win, '.unified-options-pop', 4);
+    await save(win, path.join(DOCS_IMAGES, 'chat-3-options.png'));
+    await run(win, `document.getElementById('unified-options-menu').open = false;`);
+  }],
+  ['docs/images/chat-4-history.png', async (win) => {
+    await reset(win, { tab: 'history', chat: 'chat_bakery' });
+    await redBox(win, '#tab-btn-history');
+    await save(win, path.join(DOCS_IMAGES, 'chat-4-history.png'));
+  }],
+  ['docs/images/chat-5-memory.png', async (win) => {
+    await reset(win, { tab: 'chat', chat: 'chat_bakery' });
+    await openSettings(win, 'general');
+    await click(win, '#btn-settings-manage-memory');
+    await save(win, path.join(DOCS_IMAGES, 'chat-5-memory.png'));
+  }],
+  ...['general', 'accounts', 'look', 'help'].map((tab, i) => {
+    const file = `settings-${i + 1}-${tab === 'general' ? 'chatting' : tab}.png`;
+    return [`docs/images/${file}`, async (win) => {
+      await reset(win);
+      await openSettings(win, tab);
+      await redBox(win, `#settings-tab-${tab}`, 2);
+      await save(win, path.join(DOCS_IMAGES, file));
+    }];
+  }),
+  ['docs/images/help-1-report-problem.png', async (win) => {
+    await reset(win);
+    await openSettings(win, 'help');
+    await click(win, '#btn-settings-report-error');
+    await save(win, path.join(DOCS_IMAGES, 'help-1-report-problem.png'));
   }],
   ['docs/images/step-5-out-of-messages.png', async (win) => {
     await reset(win);
@@ -486,7 +600,7 @@ const scenes = [
     clearProject();
     seedAgentFolder();
     await reset(win, { tab: 'agent' });
-    await redBox(win, '#agent-top-bar', 0);
+    await redBox(win, '#topbar', 0);
     await save(win, path.join(DOCS_IMAGES, 'agent-2-direct-chat.png'));
   }],
   ['docs/images/agent-3-agent-chat.png', async (win) => {
@@ -507,6 +621,14 @@ const scenes = [
     await redBox(win, '.agent-top-perm-pop', 4);
     await save(win, path.join(DOCS_IMAGES, 'agent-4-permissions.png'));
     await run(win, `document.getElementById('agent-top-perm-menu').open = false;`);
+  }],
+
+  ['docs/images/agent-5-extra-tools.png', async (win) => {
+    clearProject();
+    seedAgentFolder();
+    await reset(win, { tab: 'agent' });
+    await click(win, '#btn-agent-top-mcp');
+    await save(win, path.join(DOCS_IMAGES, 'agent-5-extra-tools.png'));
   }],
 
   // Install guide: the download page, from the built site in _site/
@@ -640,7 +762,7 @@ const scenes = [
   ['site/images/app-window.png', async (win) => {
     clearProject();
     await setLayout(win, 1040, 640);
-    await reset(win, { stage: 'The real Claude website opens here, signed in to the Work account.' });
+    await reset(win);
     await save(win, path.join(SITE_IMAGES, 'app-window.png'));
   }],
   ['site/images/app-accounts.png', async (win) => {
@@ -654,7 +776,7 @@ const scenes = [
     seedProject({ interrupted: true });
     store.setActiveAccount(ids.school, 'gpt');
     await setLayout(win, 1240, 640);
-    await reset(win, { provider: 'gpt', tab: 'projects', stage: '' });
+    await reset(win, { provider: 'gpt', tab: 'projects', stage: 'The real ChatGPT website opens here.' });
     await save(win, path.join(SITE_IMAGES, 'app-handoff.png'), await rectOf(win, '#interrupted-banner'));
     await setLayout(win, 900, 640);
     await click(win, '#btn-collapse-sidebar');
@@ -682,6 +804,7 @@ const scenes = [
 async function main() {
   const only = process.argv.slice(2).filter((a) => !a.startsWith('-') && !a.endsWith('.js') && a !== '.');
   seedAccounts();
+  seedChats();
 
   const win = new BrowserWindow({
     width: DOC_SIZE[0],

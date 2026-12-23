@@ -19,7 +19,7 @@ Knitz is a multi-account workspace for Claude, ChatGPT, Gemini, DeepSeek, Qwen a
 | Layer | Technology | Version |
 |-------|-----------|---------|
 | Language | JavaScript (ES2022) | Node.js 18+ |
-| Framework | Electron | 33.x |
+| Framework | Electron | 45.x |
 | Build Tools | esbuild, electron-builder, c8 | - |
 | Type Checking | TypeScript (opt-in JSDoc) | 5.x |
 | Testing | Node.js built-in test runner | -- |
@@ -77,14 +77,19 @@ Knitz is a multi-account workspace for Claude, ChatGPT, Gemini, DeepSeek, Qwen a
 | Application Entry | `src/main.js` | Electron main process, IPC handlers, view pool management |
 | Account Store | `src/store.js` | Account CRUD, usage tracking, cooldown rotation |
 | Project Context | `src/context-engine.js` | Projects, shared context, handoff compilation |
+| Knitz Chat | `src/unified-chat/unified-controller.js` | Knitz-V1 routing, streaming, artifact previews, history |
+| Writing Style | `src/writing-style.js` | Shared writing style presets and directives |
 | AI View Preload | `src/preload-ai.js` | Sandboxed observation of AI pages (bundled) |
 | Shell Preload | `src/preload-shell.js` | IPC bridge for renderer process |
 | Agent Core | `src/agent/agent-controller.js` | Direct-chat, split-panel, workspace orchestration |
+| MCP Integration | `src/agent/mcp-manager.js` | External MCP server lifecycle and tool routing |
 | Build Script | `src/agent/plan-engine.js` | File system overlay, plan simulation |
-| Provider Selectors | `src/providers/selectors.js` | CSS selectors, sign-in rules per AI site |
+| Provider Selectors | `src/providers/selectors.js` | CSS selectors, DOM heuristics, signed manifest hotfixes |
 | Web Security | `src/web-security.js` | Navigation guards, permission policies for AI views |
+| Update Service | `src/update-service.js` | Packaged and source-checkout update checks |
 | UI Renderer | `src/ui/renderer.js` | Shell UI state management, IPC handlers |
-| Shell UI | `src/ui/index.html` | HTML templates, modals, layouts |
+| UI Theme | `src/ui/theme.js` | Theme tokens and appearance customization |
+| Shell UI | `src/ui/index.html` | HTML templates, modals, dual-column rail layouts |
 
 ## Request Lifecycle
 
@@ -100,10 +105,11 @@ Knitz is a multi-account workspace for Claude, ChatGPT, Gemini, DeepSeek, Qwen a
 | Directory | Purpose |
 |-----------|---------|
 | `src/` | Main source code |
-| `src/agent/` | Project Agent module (controller, session, tools, plan engine) |
+| `src/agent/` | Project Agent module (controller, session, tools, MCP, plan engine) |
 | `src/handoff/` | Cross-AI context compilation utilities |
-| `src/providers/` | AI provider mappings (selectors, network patterns) |
-| `src/ui/` | Renderer process (HTML, CSS, JS for shell UI) |
+| `src/providers/` | AI provider mappings (selectors, DOM heuristics, network patterns) |
+| `src/unified-chat/` | Knitz Chat controller, DOM reporting, artifact store |
+| `src/ui/` | Renderer process (HTML, CSS, JS, themes, bundled fonts) |
 | `test/` | Unit tests using Node.js test runner |
 | `docs/` | User documentation and guides |
 | `site/` | GitHub Pages download site |

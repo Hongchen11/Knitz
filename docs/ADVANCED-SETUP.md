@@ -44,7 +44,7 @@ cd <extracted-folder>
 
 ## Updating the app
 
-Updates never force a restart or auto-install on quit. The app checks in the background and, when a newer build is ready to install, shows a **Restart to update** button at the top right (before the window controls). Click it whenever you are ready to apply the update and relaunch. The Windows installer and Linux AppImage download the update quietly in the background before showing the button; the portable Windows executable does not support in-place updates, so download the latest portable build instead.
+Updates never force a restart or auto-install on quit. The app checks in the background and, when a newer feature or major release is ready to install, shows a **Restart to update** button at the bottom of the sidebar (minor patch updates stay quiet in the background). Click it whenever you are ready to apply the update and relaunch. The Windows installer and Linux AppImage download the update quietly in the background before showing the button; the portable Windows executable does not support in-place updates, so download the latest portable build instead.
 
 When running from source, **Restart to update** appears only on a clean `main` branch that tracks the repository's `main` branch. Clicking it fast-forwards the checkout and restarts; commit or stash local changes first.
 

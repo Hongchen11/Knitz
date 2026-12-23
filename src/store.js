@@ -28,7 +28,7 @@ const PROVIDERS = {
   gpt: {
     id: 'gpt',
     name: 'ChatGPT',
-    shortName: 'GPT',
+    shortName: 'ChatGPT',
     url: 'https://chatgpt.com/',
     homeUrl: 'https://chatgpt.com/',
     loginUrl: 'https://chatgpt.com/auth/login',

@@ -13,7 +13,7 @@ Knitz is a free, open-source local desktop workspace tool provided strictly **"a
 
 - **The App only provides the software tool.** Knitz is a client-side desktop interface that runs locally on your own computer.
 - **No hosted AI services.** Knitz does not operate AI servers, does not provide or resell AI subscriptions, and does not host any proprietary AI model.
-- **Knitz-V1 and Unified Chat disclosure.** **Knitz-V1** is not a proprietary or Knitz-hosted AI model. It is a local conversation interface that routes your messages through local background browser sessions on your computer using your own signed-in **Claude, Gemini, and ChatGPT** accounts in order (`Claude → Gemini → ChatGPT`). Standalone third-party models (**DeepSeek**, **Qwen**, and **Grok**) are never included in the Knitz-V1 rotation pool and are contacted only when you explicitly select them.
+- **Knitz-V1 and Knitz Chat disclosure.** **Knitz-V1** is not a proprietary or Knitz-hosted AI model. It is a local conversation interface that routes your messages through local background browser sessions on your computer using your own signed-in **Claude, Gemini, and ChatGPT** accounts in order (`Claude → Gemini → ChatGPT`). Standalone third-party models (**DeepSeek**, **Qwen**, and **Grok**) are never included in the Knitz-V1 rotation pool and are contacted only when you explicitly select them.
 
 ---
 

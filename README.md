@@ -14,13 +14,17 @@
 </p>
 
 <p align="center">
-  <img src="site/images/app-window.png" width="900" alt="Knitz with Claude, ChatGPT and Gemini on the left, the Switch account button, and four accounts: Work with 12 messages sent, School ready, Personal back in 2h 14m, Small business ready">
+  <img src="site/images/app-window.png" width="900" alt="Knitz with the left icon rail, Accounts panel showing Claude and four accounts (Work with 12 messages sent, School ready, Personal back in 2h 14m, Small business ready), and Knitz Chat">
 </p>
 
 <p align="center">
   <a href="https://hubforge-labs.github.io/Knitz/"><b>Download</b></a>
   &nbsp;·&nbsp;
   <a href="docs/HOW-TO-USE.md">How to use it</a>
+  &nbsp;·&nbsp;
+  <a href="docs/KNITZ-CHAT.md">Knitz Chat</a>
+  &nbsp;·&nbsp;
+  <a href="docs/SETTINGS.md">Settings</a>
   &nbsp;·&nbsp;
   <a href="docs/AGENT-MODE.md">Agent Mode</a>
   &nbsp;·&nbsp;
@@ -49,9 +53,10 @@ Save your work as a **Project** to come back to it any day, on any account. [See
 
 ## What else it does
 
-- **Knitz-V1 unified chat interface.** Chat inside Knitz's own clean interface while your prompts and replies route through local background browser sessions — no jumping across different AI websites. **Knitz-V1** is a local router (not a custom AI model) that automatically moves your conversation across **Claude → Gemini → ChatGPT** in that exact order whenever an account hits its limit, shows generated artifacts side by side in an isolated preview pane (saved automatically to your local Knitz artifacts folder, configurable in Settings), pops open a dedicated helper window only when a CAPTCHA or sign-in is needed, and lets you report website layout changes in one click without sharing chat data.
+- **Knitz Chat, powered by Knitz-V1.** Chat inside Knitz's own clean interface while your prompts and replies route through local background browser sessions — no jumping across different AI websites. **Knitz-V1** is a local router (not a custom AI model) that automatically moves your conversation across **Claude → Gemini → ChatGPT** in that exact order whenever an account hits its limit, shows generated artifacts side by side in an isolated preview pane (saved automatically to your local Knitz artifacts folder, configurable in Settings), pops open a dedicated helper window only when a CAPTCHA or sign-in is needed, and lets you report website layout changes in one click without sharing chat data.
 - **Standalone third-party models (`DeepSeek`, `Qwen`, `Grok`).** Third-party beta models stay completely outside the Knitz-V1 rotation pool — pick any of them separately whenever you want to chat with that specific model. DeepSeek says it stores your chats on servers in China.
-- **Let the AI work on a folder.** Choose a folder on your computer and let Claude, ChatGPT or Gemini read and change the files in it, save pictures into it, and run commands you allow. You see every change first and can undo it in one click. Choose how much it may do on its own: **Ask first**, **Auto-edit** or **Full auto**. Chat on the AI website like always, or open **Agent chat** for a chat just for your folder. [See how the Agent works](docs/AGENT-MODE.md).
+- **Let the AI work on a folder.** Choose a folder on your computer and let Claude, ChatGPT or Gemini read and change the files in it, save pictures into it, connect **Extra tools** (MCP servers), and run commands you allow. You see every change first and can undo it in one click. Choose how much it may do on its own: **Ask first**, **Auto-edit** or **Full auto**. Chat on the AI website like always, or use **Agent chat** with returned-file cards and image previews. [See how the Agent works](docs/AGENT-MODE.md).
+- **Custom themes, writing styles, and independent chat history.** Personalize colors and typography in **Settings → Look**, keep a consistent writing style across every AI, and revisit past conversations in **History** with per-chat memories.
 - **Keeps your accounts together.** Work, school, personal. Each one stays signed in.
 - **Switches in one click.** Or press `Ctrl` + `Tab` ([all keyboard shortcuts](docs/HOW-TO-USE.md#keys-you-can-press)).
 - **Shows which accounts are ready.** If one is out of messages, you see how long to wait.
@@ -78,11 +83,11 @@ For contribution guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Disclaimer
 
-Knitz is free, open source software provided **as is, without warranty, and used at your own risk**. It is an independent project and is **not affiliated with any AI service** it works with. Using third-party services through the app is subject to their own terms, and you are responsible for following them. **We do not collect your data.** Everything stays on your computer, and the developers never have access to your accounts, chats or files. Read the full [disclaimer and privacy notes](DISCLAIMER.md).
+Knitz is free, open source software provided **as is, without warranty, and used at your own risk**. It is an independent project and is **not affiliated with any AI service** it works with. Using third-party services through the app is subject to their own terms, and you are responsible for following them. **We do not collect your data.** Everything stays on your computer, and the developers never have access to your accounts, chats or files. Read the full [disclaimer and privacy notes](DISCLAIMER.md) and [terms of use](TERMS.md).
 
 ## Problems and ideas
 
-Something not working? [Report a problem](https://github.com/hubforge-labs/Knitz/issues/new?template=bug_report.yml). A screenshot helps a lot.
+Something not working? Use **Settings → Help → Report a problem** in the app, email [support@hubforge.tech](mailto:support@hubforge.tech), or [report a problem on GitHub](https://github.com/hubforge-labs/Knitz/issues/new?template=bug_report.yml). A screenshot helps a lot.
 
 Want the app to do something new? [Suggest an idea](https://github.com/hubforge-labs/Knitz/issues/new?template=feature_request.yml).
 

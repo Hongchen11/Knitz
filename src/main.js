@@ -3455,7 +3455,7 @@ function registerIpcHandlers() {
       }
       return;
     }
-    // Automatically pop open the helper window if Unified Chat is currently routing through this view
+    // Automatically pop open the helper window if Knitz Chat is currently routing through this view
     const inFlightMatch = Boolean(
       unifiedController &&
       unifiedController.inFlight &&
@@ -4361,7 +4361,7 @@ function registerIpcHandlers() {
     return agentController ? agentController.updateConfig(patch) : null;
   });
 
-  /* ---------- Knitz-V1 Unified Chat, Sandboxed Artifact Preview & Helper Popup IPC ---------- */
+  /* ---------- Knitz Chat, Sandboxed Artifact Preview & Helper Popup IPC ---------- */
 
   ipc.handle('knitz:unified-get-state', () => {
     return unifiedController ? unifiedController.getState() : null;
@@ -4442,7 +4442,7 @@ function registerIpcHandlers() {
   });
 
   ipc.handle('knitz:unified-send', async (_e, payload) => {
-    if (!unifiedController) return { ok: false, error: 'Unified chat is not initialized.' };
+    if (!unifiedController) return { ok: false, error: 'Knitz Chat is not initialized.' };
     const cleanPromptText = String((payload && payload.text) || '').trim();
     if (isProjectActive() && cleanPromptText) {
       const uState = unifiedController.getState();
@@ -4468,7 +4468,7 @@ function registerIpcHandlers() {
   });
 
   ipc.handle('knitz:unified-retry-message', async (_e, messageId) => {
-    if (!unifiedController) return { ok: false, error: 'Unified chat is not initialized.' };
+    if (!unifiedController) return { ok: false, error: 'Knitz Chat is not initialized.' };
     const res = await unifiedController.retryMessage(String(messageId || ''));
     broadcastSnapshot();
     return res;
@@ -5435,7 +5435,7 @@ function initUnifiedChatSystem() {
         if (!acct) return { ok: false, error: 'Selected account was not found.' };
         const viewKey = `${providerId}::${acct.id}`;
         const wasWarm = viewPool.has(viewKey);
-        // Every new Unified Chat session opens a fresh stateless URL (`disableAiMemory: true`)
+        // Every new Knitz Chat session opens a fresh stateless URL (`disableAiMemory: true`)
         const initialUrl = startNewChat
           ? buildProviderAppUrl(providerId, PROVIDERS[providerId].url, acct, { disableAiMemory: true })
           : null;

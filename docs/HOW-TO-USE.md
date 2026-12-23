@@ -36,9 +36,9 @@ Don't have the app yet? [Install it first, step by step with pictures](INSTALL-O
 
 ## Step 1: Click "Add account"
 
-It is at the bottom left.
+It is at the top right, next to Settings (and also at the bottom of the **Accounts** tab).
 
-<img src="images/step-1-add-account.png" width="850" alt="The Add account button at the bottom left, inside a red box">
+<img src="images/step-1-add-account.png" width="850" alt="The Add account button at the top right, inside a red box">
 
 ## Step 2: Sign in
 
@@ -54,11 +54,11 @@ Have another account? Do steps 1 and 2 again.
 
 ## Step 3: Pick an AI
 
-Click the AI name at the top left, under **AI model**. A list opens. Click **Claude**, **ChatGPT**, **Gemini**, **DeepSeek**, **Qwen** or **Grok**. It opens on the right, and you chat like you always do.
+Click the AI name at the top of the **Knitz Chat** or **Accounts** panel. A list opens. Pick **Knitz-V1** to automatically rotate across Claude, Gemini and ChatGPT, or pick a single AI directly: **Claude**, **ChatGPT**, **Gemini**, **DeepSeek**, **Qwen** or **Grok**.
 
-The number next to each AI, like `3 ready`, tells you how many of your accounts can use it now.
+The number next to each AI, like `4 ready`, tells you how many of your accounts can use it now.
 
-<img src="images/step-3-pick-ai.png" width="850" alt="The AI model button at the top left, inside a red box, is open. The list shows Claude, ChatGPT, Gemini, DeepSeek, Qwen and Grok, with how many accounts are ready for each">
+<img src="images/step-3-pick-ai.png" width="850" alt="The AI model dropdown at the top left, inside a red box, is open. The list shows Knitz-V1, Claude, Gemini, ChatGPT, and third-party standalone models">
 
 ## Step 4: Change to another account
 
@@ -80,7 +80,11 @@ That's it. You know how to use the app.
 
 **Were you in the middle of something?** You don't have to explain it again to the next account. [See how to continue your work](CONTINUE-YOUR-WORK.md).
 
-**Want the AI to change files in a folder on your computer?** Open the **Agent** tab on the left and click **Choose a folder**. Then chat like you always do. You see every change first, and you can undo it. [Read the Agent guide](AGENT-MODE.md).
+**Want to chat in one window without switching websites?** [See Knitz Chat, with pictures](KNITZ-CHAT.md): attach files, change how the AI answers, and find old chats.
+
+**Want to change colors, text size or anything else?** Open **Settings** (the gear at the top right). [See every setting, with pictures](SETTINGS.md).
+
+**Want the AI to change files in a folder on your computer?** Open the **Agent** tab (`>_` on the left rail) and click **Choose a folder**. You see every change first, and you can undo it. [Read the Agent guide](AGENT-MODE.md).
 
 **Tip:** Drag the right edge of the left panel to make it wider or narrower. Double-click the edge to put it back.
 
@@ -116,4 +120,4 @@ You don't need these. They are just faster.
 - **The app fills my whole screen.** Press `F11`.
 - **An account says "Not signed in".** Click **Sign in** next to its name.
 - **Google won't let me sign in.** Choose **Use my Google account**, so it opens in your web browser.
-- **It still doesn't work.** [Tell us what happened](https://github.com/hubforge-labs/Knitz/issues/new?template=bug_report.yml). A screenshot helps.
+- **It still doesn't work.** Open **Settings** and choose **Help**, then **Report a problem** to email `support@hubforge.tech`, or [tell us what happened on GitHub](https://github.com/hubforge-labs/Knitz/issues/new?template=bug_report.yml). A screenshot helps.

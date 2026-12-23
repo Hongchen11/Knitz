@@ -1419,7 +1419,7 @@ test('Setup callout skip persists across restarts and Agent topbar only shows in
   assert.match(modern, /\.agent-panel-footer\s*\{[^}]*padding:\s*10px 12px 12px/);
   assert.match(modern, /\.agent-settings-btn\s*\{[^}]*justify-content:\s*center[^}]*height:\s*34px/);
 
-  // Dedicated Unified Chat tab, simple-list History with long-hover flavor tooltip, thin scrollbars, consistent modals, and legal disclosures
+  // Dedicated Knitz Chat tab, simple-list History with long-hover flavor tooltip, thin scrollbars, consistent modals, and legal disclosures
   assert.match(html, /id="tab-btn-chat"/);
   assert.match(html, /id="sidebar-pane-chat"/);
   assert.match(html, /id="provider-picker"/);

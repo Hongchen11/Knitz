@@ -326,7 +326,7 @@ test('DOM breakage reports scrub private IDs/emails and UnifiedChatController em
   assert.ok(rep.mailtoUrl.startsWith('mailto:support@hubforge.tech?subject='));
 
   const userRep = buildUserErrorReport({
-    category: 'Unified Chat / Knitz V1',
+    category: 'Knitz Chat / Knitz-V1',
     summary: 'Spinner froze',
     details: 'Happened after switching chats',
     lastError: 'TypeError for alice@example.com',
@@ -519,7 +519,7 @@ test('selectors, sandboxed preview hardening, and transparent Knitz-V1 disclosur
   assert.match(disclaimer, /\*\*Knitz-V1\*\* is not a proprietary or Knitz-hosted AI model/);
 });
 
-test('Unified Chat streams live thinking, flavor text, and tool calls before answer text and persists summaries', async () => {
+test('Knitz Chat streams live thinking, flavor text, and tool calls before answer text and persists summaries', async () => {
   assert.deepEqual(humanizeToolName('web_search'), { label: 'Searching the web', doneLabel: 'Searched the web' });
   assert.deepEqual(humanizeToolName('python'), { label: 'Running code', doneLabel: 'Ran code' });
 

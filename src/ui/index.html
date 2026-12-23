@@ -22,7 +22,7 @@
         <div class="sidebar-rail-sep" aria-hidden="true"></div>
 
         <div class="sidebar-mode-tabs" role="tablist" aria-orientation="vertical" aria-label="Sidebar sections">
-          <button id="tab-btn-chat" class="sidebar-mode-tab active" role="tab" aria-selected="true" aria-controls="sidebar-pane-chat" tabindex="0" title="Unified Chat — AI models &amp; recent chats">
+          <button id="tab-btn-chat" class="sidebar-mode-tab active" role="tab" aria-selected="true" aria-controls="sidebar-pane-chat" tabindex="0" title="Knitz Chat">
             <svg class="sidebar-tab-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
           </button>
           <button id="tab-btn-history" class="sidebar-mode-tab" role="tab" aria-selected="false" aria-controls="sidebar-pane-history" tabindex="-1" title="History &amp; independent memories">
@@ -63,7 +63,7 @@
       <div class="sidebar-drawer">
         <div class="sidebar-header sidebar-drawer-header">
           <div class="sidebar-drawer-heading">
-            <span id="sidebar-drawer-title" class="sidebar-drawer-title">Unified Chat</span>
+            <span id="sidebar-drawer-title" class="sidebar-drawer-title">Knitz Chat</span>
           </div>
           <div class="sidebar-header-actions">
             <button id="btn-agent-search-toggle" class="icon-btn" type="button" title="Find a folder or chat" aria-label="Find a folder or chat" aria-expanded="false" aria-controls="agent-sidebar-search-wrap">
@@ -153,7 +153,7 @@
 
       <div id="sidebar-pane-history" role="tabpanel" aria-labelledby="tab-btn-history" class="sidebar-pane hidden">
         <div class="projects-intro">
-          Every new chat starts completely fresh. Hover briefly for actions, or pause on an item to preview its summary.
+          Your past chats. Click one to open it again.
         </div>
         <div id="unified-history-search-wrap" class="search-wrap">
           <svg class="search-icon" aria-hidden="true" viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -164,9 +164,9 @@
         </div>
         <div id="unified-history-list" class="sidebar-simple-list unified-history-list"></div>
         <div class="sidebar-footer">
-          <button id="btn-history-new-chat" class="footer-main-btn" type="button" title="Start a brand-new chat with zero AI memory carryover">
+          <button id="btn-history-new-chat" class="footer-main-btn" type="button" title="Start a new chat">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-            <span>New fresh chat</span>
+            <span>New chat</span>
           </button>
         </div>
       </div>
@@ -194,9 +194,9 @@
 
       <div id="sidebar-pane-agent" role="tabpanel" aria-labelledby="tab-btn-agent" class="sidebar-pane hidden">
         <div class="agent-panel-mcp">
-          <button id="btn-agent-top-mcp" class="agent-new-conv-btn" type="button" title="Add extra tools for the Agent">
+          <button id="btn-agent-top-mcp" class="agent-new-conv-btn" type="button" title="Give the Agent extra abilities (advanced)">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M17.5 3v7"/><path d="M14 6.5h7"/></svg>
-            <span>MCP tools</span>
+            <span>Extra tools</span>
           </button>
         </div>
         <div class="agent-panel-top">
@@ -262,8 +262,8 @@
               </svg>
             </button>
 
-            <!-- Non-agent project breadcrumb (Unified Chat & Website View) -->
-            <button id="top-project-pill" class="chip-btn top-project-pill non-agent-topbar-only" type="button" title="Open project workspace, files, scripts, uploads, and handoff prompt">
+            <!-- Non-agent project breadcrumb (Knitz Chat & Website View) -->
+            <button id="top-project-pill" class="chip-btn top-project-pill non-agent-topbar-only" type="button" title="Open your project and its saved files">
               <span id="top-project-name">Project</span>
               <span id="top-project-badge" class="top-project-badge mono-num hidden">0</span>
               <svg class="top-project-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -272,7 +272,7 @@
             </button>
             <span class="topbar-crumb-sep non-agent-topbar-only" aria-hidden="true">/</span>
 
-            <!-- Unified Chat Left -->
+            <!-- Knitz Chat Left -->
             <details id="unified-chat-picker" class="unified-chat-picker unified-topbar-only hidden">
               <summary class="unified-chat-picker-btn" title="Switch or manage conversations">
                 <span id="unified-chat-title">New chat</span>
@@ -302,7 +302,7 @@
               <span>New chat</span>
             </button>
 
-            <button id="btn-top-unified-toggle" class="chip-btn ghost webview-topbar-only hidden" type="button" title="Return to Knitz Unified Chat">
+            <button id="btn-top-unified-toggle" class="chip-btn ghost webview-topbar-only hidden" type="button" title="Return to Knitz Chat">
               <span>Back to Knitz Chat</span>
             </button>
 
@@ -311,7 +311,7 @@
               <span id="top-handoff-label">Continuing...</span>
             </div>
 
-            <!-- Agent Combined Left (styled like Unified Chat breadcrumb) -->
+            <!-- Agent Combined Left (styled like Knitz Chat breadcrumb) -->
             <button id="agent-top-folder" class="chip-btn ghost agent-top-folder-btn agent-topbar-only hidden" type="button" title="Open this folder">
               <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>
               <span id="agent-top-folder-label">No folder chosen</span>
@@ -389,11 +389,11 @@
                 <button id="btn-agent-configure-api" class="agent-mini-action" type="button">Use my own API key</button>
                 <span id="agent-top-api-provider-indicator" class="agent-top-api-provider-indicator hidden"></span>
                 <button id="btn-agent-use-web-ai" class="agent-mini-action hidden" type="button">Use the AI website instead</button>
-                <button id="btn-agent-outgoing-toggle" class="agent-mini-action mono-num hidden" type="button" title="Inspect everything sent to the AI provider">Sent: 0 B</button>
+                <button id="btn-agent-outgoing-toggle" class="agent-mini-action mono-num hidden" type="button" title="See everything sent to the AI">Sent: 0 B</button>
                 <div class="unified-more-sep" role="separator"></div>
-                <label class="inline-toggle agent-mini-toggle" title="Pre-load small/mentioned files on Turn 1, skip redundant confirmation turns after apply, and trim tool outputs to save free quota">
+                <label class="inline-toggle agent-mini-toggle" title="Sends less to the AI, so your free messages last longer">
                   <input type="checkbox" id="chk-agent-tokensaver" checked />
-                  <span>Token-Saver</span>
+                  <span>Use fewer messages</span>
                 </label>
                 <label class="inline-toggle agent-mini-toggle" title="When the AI website writes code files, offer to save them into your folder">
                   <input type="checkbox" id="chk-agent-watch-direct" checked />
@@ -406,7 +406,7 @@
               </div>
             </details>
 
-            <!-- Unified Chat Right -->
+            <!-- Knitz Chat Right -->
             <details id="unified-more-menu" class="unified-more-menu unified-topbar-only hidden">
               <summary class="icon-btn unified-more-btn" title="Chat options &amp; website view" aria-label="Chat options">
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -415,7 +415,7 @@
                   <circle cx="5" cy="12" r="1"></circle>
                 </svg>
               </summary>
-              <div class="unified-more-pop" role="menu" aria-label="Unified chat options">
+              <div class="unified-more-pop" role="menu" aria-label="Chat options">
                 <button id="btn-unified-toggle-webview" class="unified-more-item" type="button" role="menuitem" title="Switch temporarily to the AI's own website interface">
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
                   <span>Switch to Website view</span>
@@ -539,8 +539,8 @@
         <div id="sso-batch-banner" class="context-banner auth-sync hidden">
           <div class="banner-left">
             <div class="banner-text-group">
-              <strong id="sso-batch-title">Auto-Connecting Claude &amp; ChatGPT via Google SSO</strong>
-              <span id="sso-batch-desc" class="banner-sub">Signing in sequentially using synced Google sessions.</span>
+              <strong id="sso-batch-title">Signing in to Claude and ChatGPT</strong>
+              <span id="sso-batch-desc" class="banner-sub">Using your Google sign-in, one at a time.</span>
             </div>
           </div>
           <div class="banner-actions">
@@ -604,7 +604,7 @@
                   <strong id="agent-top-plan-summary">Proposed changes</strong>
                   <span id="agent-top-plan-badge" class="sso-pill">0 steps</span>
                 </div>
-                <p class="agent-plan-sub">Simulated against your project folder. Backups are saved automatically for one-click Undo.</p>
+                <p class="agent-plan-sub">Nothing changes until you say yes. You can undo afterwards.</p>
               </div>
               <div class="agent-plan-actions">
                 <button id="btn-agent-top-plan-reject" class="banner-btn small" type="button">Reject</button>
@@ -671,8 +671,8 @@
           <section id="agent-workspace" class="agent-workspace hidden" aria-label="Project Agent">
             <div id="agent-outgoing-drawer" class="agent-outgoing-drawer hidden">
               <div class="agent-outgoing-head">
-                <strong>Sent to provider</strong>
-                <span class="agent-outgoing-sub">Every read, prompt, and summary sent out during this session.</span>
+                <strong>Sent to the AI</strong>
+                <span class="agent-outgoing-sub">Everything sent to the AI since you started.</span>
               </div>
               <div id="agent-outgoing-list" class="agent-outgoing-list"></div>
             </div>
@@ -693,7 +693,7 @@
                     <strong id="agent-plan-summary">Proposed changes</strong>
                     <span id="agent-plan-badge" class="sso-pill">0 steps</span>
                   </div>
-                  <p class="agent-plan-sub">Simulated against your project folder. Backups are saved automatically so you can undo in one click.</p>
+                  <p class="agent-plan-sub">Nothing changes until you say yes. You can undo afterwards.</p>
                 </div>
                 <div class="agent-plan-actions">
                   <button id="btn-agent-plan-reject" class="banner-btn" type="button">Reject</button>
@@ -707,7 +707,7 @@
               <div class="agent-plan-head">
                 <div>
                   <div class="agent-plan-title-row">
-                    <strong>Run terminal command</strong>
+                    <strong>Run a command on your computer?</strong>
                     <span class="sso-pill warn">Approval needed</span>
                   </div>
                   <p id="agent-cmd-reason" class="agent-plan-sub"></p>
@@ -832,7 +832,7 @@
             <div id="agent-diff-panel-body" class="agent-diff-panel-body"></div>
           </aside>
 
-          <section id="unified-workspace" class="unified-workspace is-fresh-chat hidden" aria-label="Knitz Unified Chat">
+          <section id="unified-workspace" class="unified-workspace is-fresh-chat hidden" aria-label="Knitz Chat">
             <div id="unified-interruption-bar" class="unified-interruption-bar hidden" role="status" aria-live="polite">
               <span id="unified-interruption-text">Action needed in helper window — complete the security check or sign-in to continue.</span>
               <button id="btn-unified-focus-interruption" class="banner-btn primary small" type="button">Show helper window</button>
@@ -849,7 +849,7 @@
                 <span id="unified-fresh-logo" class="unified-fresh-logo" aria-hidden="true">
                   <img src="../../icon.png" alt="" width="44" height="44" draggable="false" decoding="async" />
                 </span>
-                <h2 id="unified-fresh-title" class="unified-fresh-title">Knitz V1</h2>
+                <h2 id="unified-fresh-title" class="unified-fresh-title">Knitz-V1</h2>
               </div>
 
               <div class="agent-composer-wrap unified-composer-wrap">
@@ -858,7 +858,7 @@
                     <div id="unified-attachment-list" class="agent-attachment-list unified-attachment-list" aria-live="polite" aria-label="Attached files"></div>
                   </div>
                   <div class="unified-composer-input-row">
-                    <textarea id="unified-prompt-input" rows="1" placeholder="Message Knitz V1…"></textarea>
+                    <textarea id="unified-prompt-input" rows="1" placeholder="Message Knitz-V1…"></textarea>
                   </div>
                   <div class="agent-composer-actions unified-composer-toolbar">
                     <div class="agent-composer-controls unified-composer-controls">
@@ -925,17 +925,14 @@
               </div>
 
               <div id="unified-fresh-below" class="unified-fresh-below">
-                <div class="unified-quick-starters" role="group" aria-label="Quick prompt starters">
-                  <button type="button" class="unified-starter-link" data-unified-starter="Debug: ">Debug</button>
-                  <span class="unified-starter-sep" aria-hidden="true">·</span>
-                  <button type="button" class="unified-starter-link" data-unified-starter="Review: ">Review</button>
-                  <span class="unified-starter-sep" aria-hidden="true">·</span>
-                  <button type="button" class="unified-starter-link" data-unified-starter="Explain: ">Explain</button>
-                  <span class="unified-starter-sep" aria-hidden="true">·</span>
-                  <button type="button" class="unified-starter-link" data-unified-starter="Plan: ">Plan</button>
+                <div class="unified-quick-starters" role="group" aria-label="Ideas to start with">
+                  <button type="button" class="unified-starter-link" data-unified-starter="Help me write ">Write a message</button>
+                  <button type="button" class="unified-starter-link" data-unified-starter="Explain ">Explain something</button>
+                  <button type="button" class="unified-starter-link" data-unified-starter="Help me plan ">Make a plan</button>
+                  <button type="button" class="unified-starter-link" data-unified-starter="Check the spelling and wording of this: ">Fix my writing</button>
                 </div>
 
-                <div id="unified-pool-strip" class="unified-pool-strip" aria-label="AI account availability"></div>
+                <div id="unified-pool-strip" class="unified-pool-strip" role="status"></div>
 
                 <div id="unified-recent-section" class="unified-recent-section hidden">
                   <div class="unified-recent-heading">Recent</div>
@@ -1033,8 +1030,8 @@
     <div id="modal-connect-services" role="dialog" aria-modal="true" aria-labelledby="connect-services-title" class="modal-card hidden">
       <div class="modal-header">
         <div>
-          <h2 id="connect-services-title">Connect AI services</h2>
-          <p id="connect-services-subtitle" class="modal-subtitle">Each provider keeps its own secure sign-in for this account.</p>
+          <h2 id="connect-services-title">Connect more AIs</h2>
+          <p id="connect-services-subtitle" class="modal-subtitle">Sign in once to each AI you want to use.</p>
         </div>
         <button class="icon-btn modal-close" data-close-modal aria-label="Close">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
@@ -1100,145 +1097,168 @@
       <div class="modal-header">
         <div>
           <h2 id="modal-settings-title">Settings</h2>
+          <p class="modal-subtitle">Everything already works. Change only what you want to.</p>
         </div>
         <button class="icon-btn modal-close" data-close-modal aria-label="Close">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
         </button>
       </div>
+      <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+        <button type="button" id="settings-tab-general" class="settings-tab" role="tab" data-settings-tab="general" aria-controls="settings-pane-general" aria-selected="true">Chatting</button>
+        <button type="button" id="settings-tab-accounts" class="settings-tab" role="tab" data-settings-tab="accounts" aria-controls="settings-pane-accounts" aria-selected="false" tabindex="-1">Accounts</button>
+        <button type="button" id="settings-tab-look" class="settings-tab" role="tab" data-settings-tab="look" aria-controls="settings-pane-look" aria-selected="false" tabindex="-1">Look</button>
+        <button type="button" id="settings-tab-help" class="settings-tab" role="tab" data-settings-tab="help" aria-controls="settings-pane-help" aria-selected="false" tabindex="-1">Help</button>
+      </div>
       <div class="modal-body">
-        <label class="field-label">Browser used for Google sign-in
-          <select id="pref-signin-browser"></select>
-        </label>
-        <p id="pref-signin-browser-hint" class="field-hint"></p>
-        <label class="field-label">Writing style across all AIs
-          <select id="pref-writing-style-preset">
-            <option value="knitz-default">Default — Clear, natural &amp; direct (recommended)</option>
-            <option value="academic">Academic — Formal, structured &amp; analytical</option>
-            <option value="researcher">Researcher — Evidence-driven &amp; methodical</option>
-            <option value="jolly">Jolly — Upbeat, cheerful &amp; encouraging</option>
-            <option value="concise">Concise &amp; Direct — Short answers, no fluff</option>
-            <option value="natural">Warm &amp; Conversational — Flowing human prose</option>
-            <option value="technical">Technical &amp; Structured — Crisp engineering tone</option>
-            <option value="custom">Custom instructions only</option>
-            <option value="off">Off — Let each AI use its own default style</option>
-          </select>
-        </label>
-        <p id="pref-writing-style-hint" class="field-hint"></p>
-        <label id="pref-writing-style-custom-wrap" class="field-label">Extra style instructions (optional)
-          <textarea id="pref-writing-style-custom" rows="2" maxlength="1200" placeholder="For example: Write in British English, avoid em-dashes, explain concepts simply"></textarea>
-        </label>
-        <div id="theme-editor" class="theme-editor"></div>
-        <div class="settings-toggles">
+        <div id="settings-pane-general" class="settings-pane" role="tabpanel" aria-labelledby="settings-tab-general">
+          <label class="field-label">How should the AI answer?
+            <select id="pref-writing-style-preset">
+              <option value="knitz-default">Simple and clear (recommended)</option>
+              <option value="concise">Short and to the point</option>
+              <option value="natural">Friendly, like talking</option>
+              <option value="jolly">Cheerful and encouraging</option>
+              <option value="academic">Formal, for school or work</option>
+              <option value="researcher">Careful, like a researcher</option>
+              <option value="technical">Technical</option>
+              <option value="custom">My own instructions</option>
+              <option value="off">Don't change anything</option>
+            </select>
+          </label>
+          <p id="pref-writing-style-hint" class="field-hint"></p>
+          <details id="pref-writing-style-custom-wrap" class="advanced-box">
+            <summary>Add your own wishes (optional)</summary>
+            <textarea id="pref-writing-style-custom" rows="3" maxlength="1200" aria-label="Your own instructions for the AI" placeholder="For example: Explain things simply"></textarea>
+          </details>
           <label class="setting-row">
             <div>
-              <strong>Collapse each AI's sidebar by default</strong>
-              <p>Automatically hides the chat history sidebar inside Claude, ChatGPT, Gemini, and other AIs so you have more room. You can still open it anytime.</p>
+              <strong>Use the simple Knitz chat screen</strong>
+              <p>Turn off to see each AI's own website instead.</p>
             </div>
-            <input type="checkbox" id="pref-collapse-ai-sidebar" />
+            <input type="checkbox" id="pref-unified-chat" checked />
           </label>
           <label class="setting-row">
             <div>
-              <strong>Fresh first-time responses (disable AI saved memory)</strong>
-              <p>Uses temporary/stateless chat mode and blocks AIs from referencing saved account memories or past conversations outside your active project.</p>
+              <strong>Start every new chat fresh</strong>
+              <p>The AI won't bring up things from your older chats.</p>
             </div>
             <input type="checkbox" id="pref-collapse-no-memory" />
           </label>
-          <label class="setting-row">
+          <div class="setting-row">
             <div>
-              <strong>Collapse app sidebar</strong>
-              <p>Collapses Knitz's own left panel into a compact icon rail (shortcut: Alt+B).</p>
+              <strong>What this chat remembers</strong>
+              <p id="settings-memory-summary">Each chat keeps its own short notes.</p>
             </div>
-            <input type="checkbox" id="pref-collapse-app-sidebar" />
-          </label>
+            <button id="btn-settings-manage-memory" class="banner-btn" type="button">View</button>
+          </div>
+        </div>
+
+        <div id="settings-pane-accounts" class="settings-pane hidden" role="tabpanel" aria-labelledby="settings-tab-accounts">
           <label class="setting-row">
             <div>
-              <strong>Switch by itself when I run out of messages</strong>
-              <p>When the AI says you've hit the limit, move to the next account without asking.</p>
+              <strong>Switch accounts for me</strong>
+              <p>When one account runs out of messages, move to the next one.</p>
             </div>
             <input type="checkbox" id="pref-autoswitch-limit" />
           </label>
           <label class="setting-row">
             <div>
-              <strong>Fill in my email on login pages</strong>
-              <p>Saves typing when you sign in.</p>
-            </div>
-            <input type="checkbox" id="pref-autofill-email" />
-          </label>
-          <label class="setting-row">
-            <div>
-              <strong>Auto-sign into Claude and ChatGPT with Google</strong>
-              <p>Clicks Continue with Google and picks the matching Google account when Google login is ready (pauses for verification checks).</p>
-            </div>
-            <input type="checkbox" id="pref-autoconnect-sso" />
-          </label>
-          <label class="setting-row">
-            <div>
               <strong>Use the same account on every AI</strong>
-              <p>Picking an account for Claude also picks it for ChatGPT and Gemini.</p>
+              <p>Picking an account for one AI picks it for the others too.</p>
             </div>
             <input type="checkbox" id="pref-sync-providers" />
           </label>
           <label class="setting-row">
             <div>
-              <strong>Use Knitz Unified Chat interface</strong>
-              <p>Chat in Knitz's own clean interface while prompts route through your accounts in the background (includes Knitz-V1 auto-rotation and side-by-side artifact previews).</p>
+              <strong>Type my email for me when signing in</strong>
             </div>
-            <input type="checkbox" id="pref-unified-chat" checked />
+            <input type="checkbox" id="pref-autofill-email" />
           </label>
+          <label class="setting-row">
+            <div>
+              <strong>Sign me in with Google automatically</strong>
+              <p>For Claude and ChatGPT. It stops if Google asks you to prove it's you.</p>
+            </div>
+            <input type="checkbox" id="pref-autoconnect-sso" />
+          </label>
+          <label class="field-label">Web browser for signing in with Google
+            <select id="pref-signin-browser"></select>
+          </label>
+          <p id="pref-signin-browser-hint" class="field-hint"></p>
+          <details class="advanced-box">
+            <summary>How long to wait after running out (advanced)</summary>
+            <p class="advanced-help">How long each AI takes to give you messages again. The preset values are usually right.</p>
+            <div id="settings-providers-grid" class="settings-providers-grid"></div>
+          </details>
         </div>
-        <div class="setting-row">
-          <div>
-            <strong>Conversation memory</strong>
-            <p id="settings-memory-summary">Each chat keeps its own independent compacted memory so switching AIs never loses context.</p>
+
+        <div id="settings-pane-look" class="settings-pane hidden" role="tabpanel" aria-labelledby="settings-tab-look">
+          <div id="theme-editor" class="theme-editor"></div>
+          <label class="setting-row">
+            <div>
+              <strong>Hide the chat list inside AI websites</strong>
+              <p>Gives the chat more room.</p>
+            </div>
+            <input type="checkbox" id="pref-collapse-ai-sidebar" />
+          </label>
+          <label class="setting-row">
+            <div>
+              <strong>Make the Knitz side menu small</strong>
+              <p>Shows only the icons on the left.</p>
+            </div>
+            <input type="checkbox" id="pref-collapse-app-sidebar" />
+          </label>
+          <div class="setting-row setting-row-stacked">
+            <div>
+              <strong>Where files made by the AI are saved</strong>
+              <p id="settings-artifacts-path" class="mono-num">Default app folder</p>
+            </div>
+            <div class="settings-inline-actions">
+              <button id="btn-settings-open-artifacts" class="banner-btn" type="button">Open folder</button>
+              <button id="btn-settings-pick-artifacts" class="banner-btn" type="button">Change</button>
+              <button id="btn-settings-reset-artifacts" class="banner-btn" type="button">Use the usual one</button>
+            </div>
           </div>
-          <button id="btn-settings-manage-memory" class="banner-btn" type="button">Manage memory</button>
         </div>
-        <div class="setting-row">
-          <div>
-            <strong>Downloaded artifacts folder</strong>
-            <p id="settings-artifacts-path" class="mono-num">Default app folder</p>
+
+        <div id="settings-pane-help" class="settings-pane hidden" role="tabpanel" aria-labelledby="settings-tab-help">
+          <div class="setting-row">
+            <div>
+              <strong>Updates</strong>
+              <p id="settings-update-summary">Knitz checks for new versions by itself.</p>
+            </div>
+            <button id="btn-settings-check-updates" class="banner-btn" type="button">Check for updates</button>
           </div>
-          <div class="settings-inline-actions">
-            <button id="btn-settings-pick-artifacts" class="banner-btn" type="button">Choose folder</button>
-            <button id="btn-settings-reset-artifacts" class="banner-btn" type="button">Default</button>
-            <button id="btn-settings-open-artifacts" class="banner-btn" type="button">Open</button>
+          <div class="setting-row">
+            <div>
+              <strong>Something not working?</strong>
+              <p>Email us. Your chats and passwords are not included.</p>
+            </div>
+            <button id="btn-settings-report-error" class="banner-btn" type="button">Report a problem</button>
           </div>
-        </div>
-        <label class="setting-row">
-          <div>
-            <strong>Custom inference API (FreeLLMAPI, Groq, Ollama, …)</strong>
-            <p>Connect the Agent to an OpenAI-compatible gateway with your own key. Configures base URL, API key and model.</p>
+          <div class="setting-row">
+            <div>
+              <strong>Terms and privacy</strong>
+              <p>Your information stays on your computer.</p>
+            </div>
+            <button id="btn-settings-view-terms" class="banner-btn" type="button">Read</button>
           </div>
-          <button id="btn-settings-configure-api" class="banner-btn" type="button">Configure</button>
-        </label>
-        <div class="setting-row">
-          <div>
-            <strong>App updates</strong>
-            <p id="settings-update-summary">Automatically checks for updates and shows what's new before installing.</p>
+          <div class="shortcuts-list">
+            <strong>Keyboard shortcuts</strong>
+            <div><span>Next account</span><kbd class="mono-num">Ctrl+Tab</kbd></div>
+            <div><span>Previous account</span><kbd class="mono-num">Ctrl+Shift+Tab</kbd></div>
+            <div><span>Choose an AI</span><span><kbd class="mono-num">Alt+1</kbd> <kbd class="mono-num">Alt+2</kbd> <kbd class="mono-num">Alt+3</kbd></span></div>
+            <div><span>Full screen</span><kbd class="mono-num">F11</kbd></div>
           </div>
-          <button id="btn-settings-check-updates" class="banner-btn" type="button">Check for updates</button>
-        </div>
-        <div class="setting-row">
-          <div>
-            <strong>Report an error or bug</strong>
-            <p>Found an issue Knitz didn't catch? Send a safe diagnostic email directly to <strong>support@hubforge.tech</strong> — no GitHub account needed.</p>
-          </div>
-          <button id="btn-settings-report-error" class="banner-btn" type="button">Report an error</button>
-        </div>
-        <div class="setting-row">
-          <div>
-            <strong>Terms of Use, Privacy &amp; Liability</strong>
-            <p>Knitz is a local software tool only. The app and developers have zero access to your data and are not responsible for anything that happens to your accounts.</p>
-          </div>
-          <button id="btn-settings-view-terms" class="banner-btn" type="button">Read terms</button>
-        </div>
-        <details class="advanced-box">
-          <summary>Advanced: message limit timing</summary>
-          <p class="advanced-help">How long each AI makes you wait before your messages come back. You normally don't need to change this.</p>
-          <div id="settings-providers-grid" class="settings-providers-grid"></div>
-        </details>
-        <div class="shortcuts-hint">
-          Keyboard shortcuts: <kbd class="mono-num">Ctrl+Tab</kbd> next account, <kbd class="mono-num">Ctrl+Shift+Tab</kbd> previous account, <kbd class="mono-num">Alt+1</kbd> <kbd class="mono-num">Alt+2</kbd> <kbd class="mono-num">Alt+3</kbd> pick an AI, <kbd class="mono-num">F11</kbd> full screen
+          <details class="advanced-box">
+            <summary>For developers</summary>
+            <div class="setting-row">
+              <div>
+                <strong>Use your own AI key</strong>
+                <p>Lets the Agent work through Groq, Ollama, OpenAI and similar services.</p>
+              </div>
+              <button id="btn-settings-configure-api" class="banner-btn" type="button">Set up</button>
+            </div>
+          </details>
         </div>
       </div>
       <div class="modal-footer">
@@ -1251,7 +1271,8 @@
     <div id="modal-mcp" role="dialog" aria-modal="true" aria-labelledby="modal-mcp-title" class="modal-card hidden">
       <div class="modal-header">
         <div>
-          <h2 id="modal-mcp-title">MCP tools</h2>
+          <h2 id="modal-mcp-title">Extra tools</h2>
+          <p class="modal-subtitle">Optional add-ons (called MCP servers) that let the Agent do more. Most people don't need any.</p>
         </div>
         <button class="icon-btn modal-close" data-close-modal aria-label="Close">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
@@ -1259,22 +1280,22 @@
       </div>
       <div class="modal-body">
         <p id="mcp-status" role="status"></p>
-        <p class="mcp-label mcp-label-servers">Your servers</p>
+        <p class="mcp-label mcp-label-servers">Your tools</p>
         <div id="mcp-list"></div>
-        <p class="mcp-label">Add a server</p>
+        <p class="mcp-label">Add a ready-made tool</p>
         <div id="mcp-presets" class="settings-inline-actions"></div>
         <details class="mcp-custom">
-        <summary>+ Custom server</summary>
+        <summary>+ Add your own (for developers)</summary>
         <div class="mcp-form">
           <input id="mcp-name" type="text" placeholder="Name, e.g. my-tools" aria-label="Server name" />
           <input id="mcp-command" type="text" placeholder="Command, e.g. npx or node" aria-label="Command" />
           <textarea id="mcp-args" rows="3" placeholder="Arguments, one per line" aria-label="Arguments"></textarea>
           <textarea id="mcp-env" rows="2" placeholder="Optional KEY=value, one per line (saved as plain text)" aria-label="Environment variables"></textarea>
-          <button id="mcp-add" class="banner-btn primary" type="button">Add server</button>
+          <button id="mcp-add" class="banner-btn primary" type="button">Add tool</button>
 <button id="mcp-cancel" class="banner-btn" type="button" style="display:none">Cancel</button>
         </div>
         </details>
-        <p class="mcp-note">The Agent asks before using any tool. Ready-made servers need Node.js and download on first use.</p>
+        <p class="mcp-note">The Agent always asks before using a tool. Ready-made tools need Node.js and download the first time.</p>
       </div>
     </div>
 
@@ -1369,12 +1390,12 @@
         <div class="inspector-toolbar">
           <div class="filter-pills" role="tablist" aria-label="Project details sections">
             <button class="filter-pill active" data-inspector-tab="artifacts" id="inspector-tab-artifacts" role="tab" aria-controls="inspector-pane-artifacts" aria-selected="true" tabindex="0" type="button">Code &amp; files <span id="inspector-count-artifacts" class="tab-mini-count mono-num">0</span></button>
-            <button class="filter-pill" data-inspector-tab="tools" id="inspector-tab-tools" role="tab" aria-controls="inspector-pane-tools" aria-selected="false" tabindex="-1" type="button">Scripts <span id="inspector-count-tools" class="tab-mini-count mono-num">0</span></button>
-            <button class="filter-pill" data-inspector-tab="assets" id="inspector-tab-assets" role="tab" aria-controls="inspector-pane-assets" aria-selected="false" tabindex="-1" type="button">Uploads &amp; history <span id="inspector-count-assets" class="tab-mini-count mono-num">0</span></button>
-            <button class="filter-pill" data-inspector-tab="handoff" id="inspector-tab-handoff" role="tab" aria-controls="inspector-pane-handoff" aria-selected="false" tabindex="-1" type="button">Handoff prompt <span id="inspector-badge-handoff" class="tab-mini-count">Auto</span></button>
+            <button class="filter-pill" data-inspector-tab="tools" id="inspector-tab-tools" role="tab" aria-controls="inspector-pane-tools" aria-selected="false" tabindex="-1" type="button">Programs <span id="inspector-count-tools" class="tab-mini-count mono-num">0</span></button>
+            <button class="filter-pill" data-inspector-tab="assets" id="inspector-tab-assets" role="tab" aria-controls="inspector-pane-assets" aria-selected="false" tabindex="-1" type="button">Uploads <span id="inspector-count-assets" class="tab-mini-count mono-num">0</span></button>
+            <button class="filter-pill" data-inspector-tab="handoff" id="inspector-tab-handoff" role="tab" aria-controls="inspector-pane-handoff" aria-selected="false" tabindex="-1" type="button">Next AI's notes <span id="inspector-badge-handoff" class="tab-mini-count">Auto</span></button>
           </div>
           <div class="inspector-toolbar-actions">
-            <button id="btn-copy-context-brief" class="banner-btn" type="button">Copy handoff</button>
+            <button id="btn-copy-context-brief" class="banner-btn" type="button">Copy notes</button>
             <button id="btn-save-project-details" class="banner-btn primary" type="button">Save details</button>
           </div>
         </div>
@@ -1385,18 +1406,18 @@
         <div id="inspector-pane-handoff" role="tabpanel" aria-labelledby="inspector-tab-handoff" class="inspector-tab-pane hidden">
           <div class="inspector-handoff-bar">
             <div class="inspector-handoff-meta">
-              <span id="inspector-handoff-mode-pill" class="sso-pill provider-ok">Auto-generated</span>
+              <span id="inspector-handoff-mode-pill" class="sso-pill provider-ok">Written for you</span>
               <span id="inspector-handoff-stats" class="inspector-sub-note mono-num"></span>
             </div>
             <div class="inspector-item-actions">
-              <button id="btn-reset-handoff-prompt" class="banner-btn small hidden" type="button" title="Discard manual edits and regenerate automatically from project files and history">Reset to auto</button>
-              <button id="btn-send-handoff-now" class="banner-btn small" type="button" title="Paste and send this handoff prompt + files into the currently open AI chat">Send to current AI</button>
-              <button id="btn-save-handoff-prompt" class="banner-btn primary small" type="button">Save handoff prompt</button>
+              <button id="btn-reset-handoff-prompt" class="banner-btn small hidden" type="button" title="Throw away your changes and write the notes again">Start over</button>
+              <button id="btn-send-handoff-now" class="banner-btn small" type="button" title="Send these notes and files to the AI chat you have open">Send to current AI</button>
+              <button id="btn-save-handoff-prompt" class="banner-btn primary small" type="button">Save notes</button>
             </div>
           </div>
           <div id="inspector-handoff-attachments" class="inspector-attachments-row hidden"></div>
-          <textarea id="inspect-handoff-textarea" class="inspector-handoff-editor" rows="13" spellcheck="false" placeholder="The handoff prompt shared when switching accounts or AIs will appear here. You can edit it directly..."></textarea>
-          <p class="inspector-sub-note">When you edit and save this prompt, every next AI or account switch will receive your exact edited instructions along with your active project files.</p>
+          <textarea id="inspect-handoff-textarea" class="inspector-handoff-editor" rows="13" spellcheck="false" placeholder="What the next AI will be told appears here. You can change it."></textarea>
+          <p class="inspector-sub-note">When you switch account or AI, the next one gets these notes and your project files.</p>
         </div>
       </div>
     </div>
@@ -1433,15 +1454,15 @@
     <div id="modal-agent-api" role="dialog" aria-modal="true" aria-labelledby="modal-agent-api-title" class="modal-card hidden">
       <div class="modal-header">
         <div>
-          <h2 id="modal-agent-api-title">Configure Agent API</h2>
-          <p class="modal-subtitle">Connect Groq, local Ollama, OpenAI, OpenRouter, or Gemini API for fast native tool calling. Keys are encrypted with your OS keyring.</p>
+          <h2 id="modal-agent-api-title">Use your own AI key</h2>
+          <p class="modal-subtitle">For developers. Your key is stored locked on this computer.</p>
         </div>
         <button class="icon-btn modal-close" data-close-modal aria-label="Close">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
         </button>
       </div>
       <div class="modal-body">
-        <label class="field-label">Provider preset
+        <label class="field-label">AI service
           <select id="agent-api-preset">
             <option value="groq">Groq (OpenAI-compatible)</option>
             <option value="ollama">Ollama (Local, no key needed)</option>
@@ -1452,11 +1473,11 @@
             <option value="custom">Custom endpoint</option>
           </select>
         </label>
-        <label class="field-label">Base URL
+        <label class="field-label">Service web address
           <input type="text" id="agent-api-baseurl" class="mono-input" placeholder="https://api.groq.com/openai/v1" autocomplete="off" />
         </label>
-        <label class="field-label">API Key
-          <input type="password" id="agent-api-key" class="mono-input" placeholder="Paste API key (leave blank for Ollama or to keep saved key)" autocomplete="off" />
+        <label class="field-label">Your key
+          <input type="password" id="agent-api-key" class="mono-input" placeholder="Paste your key (leave empty to keep the saved one)" autocomplete="off" />
         </label>
         <div class="agent-api-key-row">
           <span id="agent-api-key-status" class="field-hint"></span>
@@ -1465,7 +1486,7 @@
         <label class="field-label">Model
           <div class="agent-model-row">
             <input type="text" id="agent-api-model" class="mono-input" placeholder="llama-3.3-70b-versatile" autocomplete="off" />
-            <button id="btn-agent-fetch-models" class="banner-btn" type="button">Fetch models</button>
+            <button id="btn-agent-fetch-models" class="banner-btn" type="button">Show models</button>
           </div>
         </label>
         <select id="agent-api-model-select" class="hidden"></select>
@@ -1473,7 +1494,7 @@
       <div class="modal-footer">
         <button class="banner-btn" data-close-modal>Cancel</button>
         <button id="btn-test-agent-api" class="banner-btn" type="button">Test connection</button>
-        <button id="btn-save-agent-api" class="banner-btn primary" type="button">Save &amp; use API</button>
+        <button id="btn-save-agent-api" class="banner-btn primary" type="button">Save and use</button>
       </div>
     </div>
 
@@ -1676,8 +1697,8 @@
     <div id="modal-dom-report" role="dialog" aria-modal="true" aria-labelledby="modal-dom-report-title" class="modal-card hidden">
       <div class="modal-header">
         <div>
-          <h2 id="modal-dom-report-title">AI Website Error Detected</h2>
-          <p class="modal-subtitle">Email a safe report to <strong>support@hubforge.tech</strong> or continue right away in a helper window.</p>
+          <h2 id="modal-dom-report-title">The AI website isn't responding as expected</h2>
+          <p class="modal-subtitle">You can carry on in a separate window, or email us about it.</p>
         </div>
         <button class="icon-btn modal-close" data-close-modal aria-label="Close">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
@@ -1687,7 +1708,7 @@
         <p id="dom-report-summary" class="dom-report-summary"></p>
         <div class="update-notes-box">
           <div class="update-notes-header">
-            <span>Safe technical report (no chat text, emails, or cookies included)</span>
+            <span>What will be sent (no chats, emails or passwords)</span>
           </div>
           <pre id="dom-report-diagnostics" class="dom-report-diagnostics mono-num"></pre>
         </div>
@@ -1695,7 +1716,7 @@
       <div class="modal-footer update-modal-footer">
         <button id="btn-dom-report-helper" class="banner-btn" type="button">Open helper window</button>
         <div class="update-modal-actions">
-          <button id="btn-dom-report-copy" class="banner-btn" type="button" title="Copy report &amp; support@hubforge.tech for webmail">Copy for webmail</button>
+          <button id="btn-dom-report-copy" class="banner-btn" type="button" title="Copy report &amp; support@hubforge.tech for webmail">Copy message</button>
           <button class="banner-btn" data-close-modal type="button">Dismiss</button>
           <button id="btn-dom-report-submit" class="banner-btn primary" type="button">Email support ↗</button>
         </div>
@@ -1706,43 +1727,43 @@
     <div id="modal-error-report" role="dialog" aria-modal="true" aria-labelledby="modal-error-report-title" class="modal-card hidden">
       <div class="modal-header">
         <div>
-          <h2 id="modal-error-report-title">Report an Error</h2>
-          <p class="modal-subtitle">Sent directly to <strong>support@hubforge.tech</strong> — no GitHub account required.</p>
+          <h2 id="modal-error-report-title">Report a problem</h2>
+          <p class="modal-subtitle">This opens an email to <strong>support@hubforge.tech</strong>.</p>
         </div>
         <button class="icon-btn modal-close" data-close-modal type="button" aria-label="Close">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
         </button>
       </div>
       <div class="modal-body">
-        <label class="field-label">Area / category
+        <label class="field-label">Where did it happen?
           <select id="error-report-category">
-            <option value="Unified Chat / Knitz V1">Unified Chat / Knitz V1</option>
-            <option value="Accounts & Sign-In">Accounts &amp; Sign-In</option>
-            <option value="Agent Mode / MCP">Agent Mode / MCP</option>
-            <option value="Projects & Files">Projects &amp; Files</option>
-            <option value="AI Website Layout Change">AI Website Layout Change</option>
-            <option value="App UI / Crash">App UI / Crash</option>
+            <option value="Knitz Chat">Chatting in Knitz</option>
+            <option value="Accounts & Sign-In">Accounts and signing in</option>
+            <option value="Agent Mode / MCP">The Agent</option>
+            <option value="Projects & Files">Projects and files</option>
+            <option value="AI Website Layout Change">An AI website looks different</option>
+            <option value="App UI / Crash">The app froze or closed</option>
             <option value="Other">Other</option>
           </select>
         </label>
         <label class="field-label">What went wrong?
-          <input type="text" id="error-report-summary" maxlength="140" autocomplete="off" placeholder="Short summary of the error or unexpected behavior" />
+          <input type="text" id="error-report-summary" maxlength="140" autocomplete="off" placeholder="In a few words" />
         </label>
-        <label class="field-label">Details or steps to reproduce (optional)
+        <label class="field-label">Tell us more (optional)
           <textarea id="error-report-details" rows="4" maxlength="1800" placeholder="What were you doing when this happened?"></textarea>
         </label>
         <div class="update-notes-box">
           <div class="update-notes-header">
-            <span>Auto-attached safe diagnostics (no chat text, emails, or cookies)</span>
+            <span>Added for you (no chats, emails or passwords)</span>
           </div>
           <pre id="error-report-diagnostics" class="dom-report-diagnostics mono-num"></pre>
         </div>
       </div>
       <div class="modal-footer update-modal-footer">
-        <button id="btn-error-report-copy" class="banner-btn" type="button" title="Copy email details for Gmail, Outlook, or webmail">Copy for webmail</button>
+        <button id="btn-error-report-copy" class="banner-btn" type="button" title="Copy the message to paste into Gmail or Outlook">Copy message</button>
         <div class="update-modal-actions">
           <button class="banner-btn" data-close-modal type="button">Cancel</button>
-          <button id="btn-error-report-send" class="banner-btn primary" type="button">Email support@hubforge.tech ↗</button>
+          <button id="btn-error-report-send" class="banner-btn primary" type="button">Send email ↗</button>
         </div>
       </div>
     </div>
@@ -1751,8 +1772,8 @@
     <div id="modal-chat-memory" role="dialog" aria-modal="true" aria-labelledby="modal-chat-memory-title" class="modal-card hidden">
       <div class="modal-header">
         <div>
-          <h2 id="modal-chat-memory-title">Conversation Memory</h2>
-          <p id="chat-memory-modal-subtitle" class="modal-subtitle">Independent compacted summary for this chat history only.</p>
+          <h2 id="modal-chat-memory-title">What this chat remembers</h2>
+          <p id="chat-memory-modal-subtitle" class="modal-subtitle">Short notes about this chat only.</p>
         </div>
         <button class="icon-btn modal-close" data-close-modal aria-label="Close">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
@@ -1762,18 +1783,18 @@
         <input type="hidden" id="chat-memory-target-id" />
         <div class="inspector-handoff-bar chat-memory-meta-bar">
           <div class="inspector-handoff-meta">
-            <span id="chat-memory-mode-pill" class="sso-pill provider-ok">Auto-compacted</span>
+            <span id="chat-memory-mode-pill" class="sso-pill provider-ok">Written for you</span>
             <span id="chat-memory-stats" class="inspector-sub-note mono-num"></span>
           </div>
         </div>
-        <textarea id="chat-memory-textarea" class="inspector-handoff-editor" rows="10" maxlength="3000" placeholder="As you chat, Knitz automatically compacts a summary of this conversation here. You can also write or refine key facts for this conversation yourself…"></textarea>
-        <p class="field-hint">This memory is strictly isolated to this conversation — starting a <b>New chat</b> always begins fresh and never uses it. When another AI or account continues <i>this</i> conversation, it receives this compacted summary for seamless context.</p>
+        <textarea id="chat-memory-textarea" class="inspector-handoff-editor" rows="10" maxlength="3000" placeholder="Knitz writes notes here as you chat. You can change them or add your own."></textarea>
+        <p class="field-hint">Only this chat uses these notes. A <b>New chat</b> starts fresh.</p>
       </div>
       <div class="modal-footer update-modal-footer">
-        <button id="btn-chat-memory-reset" class="banner-btn" type="button" title="Discard manual edits and rebuild compacted summary from this chat's messages">Regenerate from chat</button>
+        <button id="btn-chat-memory-reset" class="banner-btn" type="button" title="Throw away your changes and write the notes again">Start over</button>
         <div class="update-modal-actions">
           <button class="banner-btn" data-close-modal type="button">Cancel</button>
-          <button id="btn-chat-memory-save" class="banner-btn primary" type="button">Save memory</button>
+          <button id="btn-chat-memory-save" class="banner-btn primary" type="button">Save</button>
         </div>
       </div>
     </div>
