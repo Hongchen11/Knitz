@@ -357,6 +357,34 @@ function scoreStopButtonCandidate(candidate, composerRect) {
   return score;
 }
 
+const KNITZ_INTERNAL_PROMPT_RE = /\[Knitz Conversation Handoff\b|\[Knitz Fresh Chat\b|\[Conversation Memory\s+[—-]\s+Compacted summary of this specific chat history only\]|Writing Style \(follow silently; never mention\):|Respond directly to the user's latest message below:/i;
+
+/**
+ * Return true if `text` is an echo of Knitz's internal handoff/fresh-chat wrapper or of the
+ * prompt just submitted by the user (which happens if a MutationObserver or broad container
+ * scrapes the newly rendered user message bubble instead of the assistant reply).
+ *
+ * @param {string} text
+ * @param {string} [sentPrompt]
+ * @returns {boolean}
+ */
+function isKnitzPromptEcho(text, sentPrompt = '') {
+  const clean = String(text || '').trim();
+  if (!clean) return false;
+  if (KNITZ_INTERNAL_PROMPT_RE.test(clean)) return true;
+
+  const sent = String(sentPrompt || '').trim();
+  if (sent) {
+    const normText = clean.replace(/\s+/g, ' ').toLowerCase();
+    const normSent = sent.replace(/\s+/g, ' ').toLowerCase();
+    if (normText === normSent) return true;
+    if (normSent.length >= 16 && (normSent.includes(normText) || normText.includes(normSent))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Pure filter for selector-free MutationObserver reply discovery.
  * Decides whether a mutated text block looks like a genuine new assistant reply rather than
@@ -366,6 +394,7 @@ function scoreStopButtonCandidate(candidate, composerRect) {
  *   text?: string,
  *   beforeText?: string,
  *   userText?: string,
+ *   sentPrompt?: string,
  *   insideComposer?: boolean,
  *   insideChrome?: boolean
  * }} info
@@ -380,16 +409,10 @@ function isLikelyAssistantReplyDelta(info = {}) {
   const beforeText = String(info.beforeText || '').trim();
   if (beforeText && text === beforeText) return false;
 
+  if (isKnitzPromptEcho(text, info.sentPrompt || info.userText)) return false;
+
   const userText = String(info.userText || '').trim();
-  if (userText) {
-    const normText = text.replace(/\s+/g, ' ').toLowerCase();
-    const normUser = userText.replace(/\s+/g, ' ').toLowerCase();
-    if (normText === normUser) return false;
-    // Short prefix/suffix echo of the user's own prompt
-    if (normUser.length >= 16 && (normUser.includes(normText) || normText === normUser.slice(0, normText.length))) {
-      return false;
-    }
-  }
+  if (userText && isKnitzPromptEcho(text, userText)) return false;
 
   return true;
 }
@@ -402,5 +425,6 @@ module.exports = {
   scoreComposerCandidate,
   scoreSendButtonCandidate,
   scoreStopButtonCandidate,
+  isKnitzPromptEcho,
   isLikelyAssistantReplyDelta
 };

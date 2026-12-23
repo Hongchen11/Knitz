@@ -734,84 +734,99 @@
               </div>
             </div>
 
-            <div class="agent-composer-wrap">
-              <details id="agent-queue-card" class="agent-queue-card hidden" open>
-                <summary class="agent-queue-head">
-                  <span class="agent-queue-title">Waiting to send</span>
-                  <span id="agent-queue-count" class="agent-queue-count mono-num">0</span>
-                  <span class="agent-queue-sub">Sends after agent finishes working</span>
-                  <svg class="agent-queue-chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </summary>
-                <div id="agent-queue-list" class="agent-queue-list" aria-live="polite" aria-label="Queued messages"></div>
-              </details>
-              <div class="agent-composer-box">
-                <div id="agent-composer-tray" class="agent-composer-tray hidden">
-                  <div id="agent-attachment-list" class="agent-attachment-list hidden" aria-live="polite" aria-label="Attached files"></div>
+            <div class="agent-stage-anchor">
+              <div id="agent-fresh-hero" class="agent-fresh-hero">
+                <div class="agent-fresh-brand">
+                  <span class="agent-fresh-logo" aria-hidden="true">
+                    <img src="../../icon.png" alt="" width="40" height="40" draggable="false" decoding="async" />
+                    <span class="agent-logo-badge">Agent</span>
+                  </span>
+                  <h2 class="agent-fresh-title">Knitz Agent</h2>
                 </div>
-                <textarea id="agent-prompt-input" rows="2" placeholder="Choose a folder on the left to start..."></textarea>
-                <div class="agent-composer-actions">
-                  <div class="agent-composer-controls" aria-label="Agent controls">
-                    <details id="agent-context-menu" class="agent-composer-popover-wrap">
-                      <summary id="btn-agent-attach" class="agent-composer-icon-btn agent-attach-btn" aria-label="Attach files or a folder" title="Attach files or a folder">
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                      </summary>
-                      <div class="agent-context-pop" role="menu" aria-label="Add Context">
-                        <div class="agent-context-pop-head">Attach</div>
-                        <button type="button" role="menuitem" id="btn-agent-ctx-files" data-context-action="files">
-                          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m20.5 11.5-9 9a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8l8.5-8.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                          <span>Files</span>
-                        </button>
-                        <button type="button" role="menuitem" id="btn-agent-ctx-folder" data-context-action="folder">
-                          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-                          <span>Folder</span>
-                        </button>
-                      </div>
-                    </details>
-                    <div id="agent-composer-perm-wrap" class="agent-composer-perm-wrap" data-mode="supervised">
-                      <details id="agent-composer-perm-menu" class="agent-composer-perm-menu">
-                        <summary id="agent-composer-perm-trigger" class="agent-composer-perm-trigger" aria-label="What the Agent may do: Ask first" title="What the Agent may do on its own">
-                          <span id="agent-composer-perm-icon" class="agent-composer-perm-icon" aria-hidden="true"></span>
-                  <span class="agent-perm-label">Ask first</span>
-                          <svg class="agent-composer-perm-chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <button id="agent-fresh-folder-pill" class="agent-fresh-folder-pill hidden" data-agent-action="pick-dir" type="button" title="Switch folder"></button>
+              </div>
+
+              <div class="agent-composer-wrap">
+                <details id="agent-queue-card" class="agent-queue-card hidden" open>
+                  <summary class="agent-queue-head">
+                    <span class="agent-queue-title">Waiting to send</span>
+                    <span id="agent-queue-count" class="agent-queue-count mono-num">0</span>
+                    <span class="agent-queue-sub">Sends after agent finishes working</span>
+                    <svg class="agent-queue-chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </summary>
+                  <div id="agent-queue-list" class="agent-queue-list" aria-live="polite" aria-label="Queued messages"></div>
+                </details>
+                <div class="agent-composer-box">
+                  <div id="agent-composer-tray" class="agent-composer-tray hidden">
+                    <div id="agent-attachment-list" class="agent-attachment-list hidden" aria-live="polite" aria-label="Attached files"></div>
+                  </div>
+                  <textarea id="agent-prompt-input" rows="2" placeholder="Choose a folder on the left to start..."></textarea>
+                  <div class="agent-composer-actions">
+                    <div class="agent-composer-controls" aria-label="Agent controls">
+                      <details id="agent-context-menu" class="agent-composer-popover-wrap">
+                        <summary id="btn-agent-attach" class="agent-composer-icon-btn agent-attach-btn" aria-label="Attach files or a folder" title="Attach files or a folder">
+                          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
                         </summary>
-                        <div class="agent-composer-perm-pop" role="menu" aria-label="What the Agent may do">
-                          <button type="button" role="menuitemradio" data-composer-perm="supervised" aria-checked="true">
-                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-                            <span class="agent-perm-item-text"><span class="agent-perm-item-name">Ask first</span><span class="agent-perm-item-desc">Asks before any change or command</span></span>
+                        <div class="agent-context-pop" role="menu" aria-label="Add Context">
+                          <div class="agent-context-pop-head">Attach</div>
+                          <button type="button" role="menuitem" id="btn-agent-ctx-files" data-context-action="files">
+                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m20.5 11.5-9 9a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8l8.5-8.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            <span>Files</span>
                           </button>
-                          <button type="button" role="menuitemradio" data-composer-perm="allow_some" aria-checked="false">
-                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                            <span class="agent-perm-item-text"><span class="agent-perm-item-name">Auto-edit</span><span class="agent-perm-item-desc">Edits files, asks before most commands</span></span>
-                          </button>
-                          <button type="button" role="menuitemradio" data-composer-perm="turbo" aria-checked="false">
-                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9v3.5M12 15h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                            <span class="agent-perm-item-text"><span class="agent-perm-item-name">Full auto</span><span class="agent-perm-item-desc">Runs alone, asks before risky steps</span></span>
+                          <button type="button" role="menuitem" id="btn-agent-ctx-folder" data-context-action="folder">
+                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+                            <span>Folder</span>
                           </button>
                         </div>
                       </details>
-                      <select id="sel-agent-composer-permission" class="sr-only" tabindex="-1" aria-hidden="true">
-                        <option value="supervised">Ask first</option>
-                        <option value="allow_some">Auto-edit</option>
-                        <option value="turbo">Full auto</option>
-                      </select>
+                      <div id="agent-composer-perm-wrap" class="agent-composer-perm-wrap" data-mode="supervised">
+                        <details id="agent-composer-perm-menu" class="agent-composer-perm-menu">
+                          <summary id="agent-composer-perm-trigger" class="agent-composer-perm-trigger" aria-label="What the Agent may do: Ask first" title="What the Agent may do on its own">
+                            <span id="agent-composer-perm-icon" class="agent-composer-perm-icon" aria-hidden="true"></span>
+                            <span class="agent-perm-label">Ask first</span>
+                            <svg class="agent-composer-perm-chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                          </summary>
+                          <div class="agent-composer-perm-pop" role="menu" aria-label="What the Agent may do">
+                            <button type="button" role="menuitemradio" data-composer-perm="supervised" aria-checked="true">
+                              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                              <span class="agent-perm-item-text"><span class="agent-perm-item-name">Ask first</span><span class="agent-perm-item-desc">Asks before any change or command</span></span>
+                            </button>
+                            <button type="button" role="menuitemradio" data-composer-perm="allow_some" aria-checked="false">
+                              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                              <span class="agent-perm-item-text"><span class="agent-perm-item-name">Auto-edit</span><span class="agent-perm-item-desc">Edits files, asks before most commands</span></span>
+                            </button>
+                            <button type="button" role="menuitemradio" data-composer-perm="turbo" aria-checked="false">
+                              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 9v3.5M12 15h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                              <span class="agent-perm-item-text"><span class="agent-perm-item-name">Full auto</span><span class="agent-perm-item-desc">Runs alone, asks before risky steps</span></span>
+                            </button>
+                          </div>
+                        </details>
+                        <select id="sel-agent-composer-permission" class="sr-only" tabindex="-1" aria-hidden="true">
+                          <option value="supervised">Ask first</option>
+                          <option value="allow_some">Auto-edit</option>
+                          <option value="turbo">Full auto</option>
+                        </select>
+                      </div>
                     </div>
-                  </div>
-                  <div class="agent-composer-right">
-                    <span class="agent-composer-status">
-                      <span id="agent-composer-busy-dot" class="mini-spinner hidden" aria-hidden="true"></span>
-                      <span id="agent-composer-hint" class="agent-composer-hint">Choose a folder first</span>
-                    </span>
-                    <div class="agent-composer-btns">
-                      <button id="btn-agent-stop" class="agent-composer-icon-btn agent-stop-btn hidden" type="button" aria-label="Stop agent" title="Stop agent">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
-                      </button>
-                      <button id="btn-agent-send" class="agent-composer-icon-btn agent-send-btn" type="button" aria-label="Send message" title="Send message">
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                      </button>
+                    <div class="agent-composer-right">
+                      <span class="agent-composer-status">
+                        <span id="agent-composer-busy-dot" class="mini-spinner hidden" aria-hidden="true"></span>
+                        <span id="agent-composer-hint" class="agent-composer-hint">Choose a folder first</span>
+                      </span>
+                      <div class="agent-composer-btns">
+                        <button id="btn-agent-stop" class="agent-composer-icon-btn agent-stop-btn hidden" type="button" aria-label="Stop agent" title="Stop agent">
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>
+                        </button>
+                        <button id="btn-agent-send" class="agent-composer-icon-btn agent-send-btn" type="button" aria-label="Send message" title="Send message">
+                          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
+
+              <div id="agent-fresh-below" class="agent-fresh-below"></div>
             </div>
           </section>
 

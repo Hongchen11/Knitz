@@ -1003,3 +1003,67 @@ test('Direct AI models display the provider WebView directly instead of the Knit
   const setModelBody = mainJs.slice(setModelStart, setModelEnd);
   assert.match(setModelBody, /switchProviderAndShow\(mode\)/);
 });
+
+test('Knitz-V1 rejects echoed handoff prompts and fails over instead of showing internal headers', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'knitz-echo-guard-'));
+  try {
+    const store = new AccountStore(path.join(tmpDir, 'state.json'));
+    const acct = store.getAccounts()[0];
+    store.updateAccount(acct.id, {
+      label: 'Primary',
+      authStatus: { claude: true, gemini: true, google: true }
+    });
+    const artifactStore = new ArtifactStore({ defaultRootDir: path.join(tmpDir, 'artifacts') });
+    const attempted = [];
+    let controller = null;
+
+    const bridge = {
+      sendToView: async (req) => {
+        attempted.push(req.providerId);
+        if (req.providerId === 'claude') {
+          queueMicrotask(() => {
+            controller.handleTurnProgress({
+              requestId: req.requestId,
+              providerId: 'claude',
+              accountId: req.accountId,
+              text: req.prompt
+            });
+            controller.handleTurnDone({
+              requestId: req.requestId,
+              providerId: 'claude',
+              accountId: req.accountId,
+              text: req.prompt
+            });
+          });
+          return { ok: true, viewKey: `claude::${req.accountId}`, partition: acct.partition };
+        }
+        queueMicrotask(() => {
+          controller.handleTurnDone({
+            requestId: req.requestId,
+            providerId: 'gemini',
+            accountId: req.accountId,
+            text: 'Hey! Not much — how can I help?'
+          });
+        });
+        return { ok: true, viewKey: `gemini::${req.accountId}`, partition: acct.partition };
+      }
+    };
+
+    controller = new UnifiedChatController({
+      dataDir: tmpDir,
+      store,
+      artifactStore,
+      appVersion: '2.3.0',
+      bridge
+    });
+    controller.createChat({ modelMode: 'knitz-v1' });
+    const res = await controller.sendPrompt({ text: 'supp' });
+    assert.equal(res.ok, true);
+    assert.deepEqual(attempted, ['claude', 'gemini']);
+    const msgs = controller.getState().activeChat.messages;
+    assert.equal(msgs.at(-1).text, 'Hey! Not much — how can I help?');
+    assert.doesNotMatch(msgs.at(-1).text, /Knitz Conversation Handoff|Knitz Fresh Chat|Writing Style/i);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

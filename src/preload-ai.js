@@ -7,6 +7,7 @@ const {
   inferMimeTypeFromFilename
 } = require('./stream-parsing');
 const {
+  isGoogleUnsafeBrowserText,
   isGooglePopupRetryPromptText,
   evaluateSsoStepAttempt
 } = require('./sso-helper');
@@ -39,6 +40,7 @@ const {
   scoreComposerCandidate,
   scoreSendButtonCandidate,
   scoreStopButtonCandidate,
+  isKnitzPromptEcho,
   isLikelyAssistantReplyDelta
 } = require('./providers/dom-heuristics');
 const {
@@ -215,6 +217,7 @@ ipcRenderer.on('ai-view:inject-and-send', async (_event, payload) => {
         requestId: watchId,
         expectImage: false,
         isDirectAgent: true,
+        sentPrompt: payload.combinedPrompt || '',
         beforeAssistantText: beforeTurns.lastAssistantText || '',
         beforeImageUrls
       });
@@ -498,7 +501,7 @@ function extractToolArtifactsFromCalls(toolCalls = []) {
   return out;
 }
 
-function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectAgent = false, isUnified = false, beforeAssistantText = '', beforeAssistantEl = null, beforeImageUrls = new Set(), beforeArtifactKeys = new Set() }) {
+function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectAgent = false, isUnified = false, sentPrompt = '', beforeAssistantText = '', beforeAssistantEl = null, beforeImageUrls = new Set(), beforeArtifactKeys = new Set() }) {
   if (activeAgentWatch && activeAgentWatch.stop) {
     activeAgentWatch.stop();
   }
@@ -525,7 +528,44 @@ function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectA
   let lastMutationEmitAt = 0;
   let mutationEmitTimer = null;
   const startedAt = Date.now();
-  const initialUserText = (queryConversationDomTurns().lastUserText || lastDomUserText || '').trim();
+  const effectiveSentPrompt = String(sentPrompt || '').trim();
+  const initialUserText = effectiveSentPrompt || (queryConversationDomTurns().lastUserText || lastDomUserText || '').trim();
+
+  const USER_NODE_SELECTORS = [
+    ...getSelectors('userMessage', window.location.hostname),
+    '[data-message-author-role="user"]',
+    'user-query',
+    '[data-testid*="user-message" i]',
+    '[data-testid*="user-turn" i]',
+    '[data-role="user"]',
+    '.chat-user',
+    '.font-user-message'
+  ].join(', ');
+
+  const isInsideUserMessageNode = (node) => {
+    if (!node || !USER_NODE_SELECTORS) return false;
+    try {
+      return Boolean(node.closest && node.closest(USER_NODE_SELECTORS));
+    } catch (_) {
+      return false;
+    }
+  };
+
+  const isOrContainsUserMessageNode = (node) => {
+    if (!node || !USER_NODE_SELECTORS) return false;
+    try {
+      if (node.matches && node.matches(USER_NODE_SELECTORS)) return true;
+      if (node.closest && node.closest(USER_NODE_SELECTORS)) return true;
+      if (node.querySelector && node.querySelector(USER_NODE_SELECTORS)) return true;
+    } catch (_) {}
+    return false;
+  };
+
+  const rejectPromptEcho = (candidate) => {
+    const clean = String(candidate || '').trim();
+    if (!clean) return '';
+    return isKnitzPromptEcho(clean, effectiveSentPrompt) ? '' : clean;
+  };
 
   // Selector-free MutationObserver fallback: catches growing assistant replies even when every
   // provider CSS class or data-testid changes on the page.
@@ -536,19 +576,22 @@ function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectA
     const composer = findComposerElement();
     if (composer && (composer === el || composer.contains(el) || el.contains(composer))) return;
     if (el.closest && el.closest('nav, aside, header, footer, form, [role="dialog"], [role="navigation"]')) return;
+    if (isInsideUserMessageNode(el)) return;
 
-    // Ascend to a meaningful response block container without jumping all the way to <main> or <body>
+    // Ascend to a meaningful response block container without jumping to <main>, <body>, or a user turn
     const blockCandidate = el.closest
-      ? (el.closest('model-response, message-content, article, [data-message-author-role], [data-testid*="message" i], [data-testid*="turn" i], section') || el)
+      ? (el.closest('model-response, message-content, [data-message-author-role="assistant"], [data-testid*="assistant" i], article, section') || el)
       : el;
     if (blockCandidate === document.body || blockCandidate === document.documentElement) return;
     if (composer && blockCandidate.contains(composer)) return;
+    if (isOrContainsUserMessageNode(blockCandidate)) return;
 
     const rawText = serializeAssistantNodeWithCodeFences(blockCandidate);
     if (!isLikelyAssistantReplyDelta({
       text: rawText,
       beforeText: beforeAssistantText,
       userText: initialUserText,
+      sentPrompt: effectiveSentPrompt,
       insideComposer: false,
       insideChrome: false
     })) {
@@ -560,13 +603,13 @@ function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectA
       heuristicAssistantText = rawText;
       sawActivity = true;
       stableSince = Date.now();
-      // Push DOM-streamed tokens right away (throttled ~75ms) instead of waiting for the next poll
+      // Push DOM-streamed tokens right away (throttled ~75ms) only when SSE has not already delivered text
       const now = Date.now();
       const flushMutationDelta = () => {
         mutationEmitTimer = null;
         if (finished) return;
         lastMutationEmitAt = Date.now();
-        const bestText = pickBestTurnText(sseText, heuristicAssistantText);
+        const bestText = rejectPromptEcho(sseText) || rejectPromptEcho(heuristicAssistantText);
         if (bestText && bestText !== lastSeenText) {
           emitIfChanged(bestText, null);
         }
@@ -672,15 +715,16 @@ function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectA
     const domTurns = queryConversationDomTurns();
     const isNewAssistantNode = Boolean(domTurns.lastAssistantEl && domTurns.lastAssistantEl !== beforeAssistantEl);
     const selectorDomText = domTurns.lastAssistantText && domTurns.lastAssistantText !== beforeAssistantText
-      ? domTurns.lastAssistantText
+      ? rejectPromptEcho(domTurns.lastAssistantText)
       : '';
-    const domText = pickBestTurnText(selectorDomText, heuristicAssistantText);
+    const safeHeuristicText = rejectPromptEcho(heuristicAssistantText);
+    const candidateSse = rejectPromptEcho(pickBestTurnText(text || '', sseText));
+    const domText = selectorDomText || (!candidateSse ? safeHeuristicText : '');
     const resolvedAssistantEl = isNewAssistantNode
       ? domTurns.lastAssistantEl
       : (heuristicAssistantEl && heuristicAssistantEl.isConnected && heuristicAssistantEl !== beforeAssistantEl
         ? heuristicAssistantEl
         : null);
-    const candidateSse = pickBestTurnText(text || '', sseText);
     const finalText = pickBestTurnText(candidateSse, domText);
     const domActivity = isUnified ? scrapeLiveActivityFromDom(resolvedAssistantEl) : null;
     const finalThinking = sseThinking.length >= (domActivity?.thinking?.length || 0)
@@ -778,10 +822,11 @@ function startActiveAgentTurnWatcher({ requestId, expectImage = false, isDirectA
     const domTurns = queryConversationDomTurns();
     const isNewAssistantNode = Boolean(domTurns.lastAssistantEl && domTurns.lastAssistantEl !== beforeAssistantEl);
     const selectorDomText = domTurns.lastAssistantText && domTurns.lastAssistantText !== beforeAssistantText
-      ? domTurns.lastAssistantText
+      ? rejectPromptEcho(domTurns.lastAssistantText)
       : '';
-    const domText = pickBestTurnText(selectorDomText, heuristicAssistantText);
-    const bestText = pickBestTurnText(sseText, domText);
+    const safeSseText = rejectPromptEcho(sseText);
+    const domText = selectorDomText || (!safeSseText ? rejectPromptEcho(heuristicAssistantText) : '');
+    const bestText = pickBestTurnText(safeSseText, domText);
     const resolvedAssistantEl = isNewAssistantNode
       ? domTurns.lastAssistantEl
       : (heuristicAssistantEl && heuristicAssistantEl.isConnected && heuristicAssistantEl !== beforeAssistantEl
@@ -951,6 +996,7 @@ ipcRenderer.on('ai-view:agent-send', async (_event, payload) => {
         requestId,
         expectImage: Boolean(payload.expectImage),
         isDirectAgent: Boolean(payload.isDirectAgent),
+        sentPrompt: payload.prompt || '',
         beforeAssistantText: beforeTurns.lastAssistantText || '',
         beforeImageUrls
       });
@@ -1124,6 +1170,7 @@ ipcRenderer.on('ai-view:unified-send', async (_event, payload) => {
         requestId,
         isUnified: true,
         expectImage: false,
+        sentPrompt: payload.prompt || '',
         beforeAssistantText: beforeTurns.lastAssistantText || '',
         beforeAssistantEl: beforeTurns.lastAssistantEl || null,
         beforeImageUrls,
@@ -4182,6 +4229,7 @@ async function interceptPromptSendForDirectAgent(event) {
       requestId: reqId,
       expectImage: false,
       isDirectAgent: true,
+      sentPrompt: userPrompt,
       beforeAssistantText: beforeTurns.lastAssistantText || '',
       beforeImageUrls
     });
@@ -4294,6 +4342,7 @@ async function interceptPromptSendForDirectAgent(event) {
         requestId: reqId,
         expectImage: false,
         isDirectAgent: true,
+        sentPrompt: finalCombined || userPrompt || '',
         beforeAssistantText: beforeTurns.lastAssistantText || '',
         beforeImageUrls
       });
@@ -5602,6 +5651,24 @@ function tryAutoCollapseAiSidebar() {
   }
 }
 
+let lastReportedGoogleRejectionUrl = '';
+
+function checkGoogleUnsafeBrowserRejection() {
+  if (!document || !document.body) return;
+  const { hostname, pathname, href } = window.location;
+  if (hostname !== 'accounts.google.com') return;
+  const isRejectedPath = pathname.toLowerCase().includes('/rejected');
+  const bodyText = (document.body.innerText || '').slice(0, 2400);
+  if (!isRejectedPath && !isGoogleUnsafeBrowserText(bodyText)) return;
+  if (lastReportedGoogleRejectionUrl === href) return;
+  lastReportedGoogleRejectionUrl = href;
+  ipcRenderer.send('ai-view:google-auth-rejected', {
+    accountId: ACCOUNT_ID,
+    providerId: PROVIDER_ID,
+    url: href
+  });
+}
+
 function runPeriodicChecks() {
   // If user navigated to a brand-new blank chat, clear direct-agent seeded flag so next turn seeds cleanly
   const curHref = window.location.href || '';
@@ -5624,6 +5691,7 @@ function runPeriodicChecks() {
     }
   }
   verifyLiveProviderSession();
+  checkGoogleUnsafeBrowserRejection();
   tryAutoFillLoginEmail();
   tryAutoConnectGoogleSso();
   tryDetectSignedInEmail();

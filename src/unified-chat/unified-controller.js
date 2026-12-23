@@ -21,6 +21,7 @@ const crypto = require('node:crypto');
 const { readJsonFileSafely, keepDamagedFile } = require('../safe-json');
 const { extractArtifactsFromStream, resolveArtifactFileMeta } = require('./artifact-store');
 const { buildDomIssueReport } = require('./dom-report');
+const { isKnitzPromptEcho } = require('../providers/dom-heuristics');
 const {
   sanitizeDisplayUnicode,
   normalizeUnifiedToolCalls,
@@ -256,6 +257,7 @@ class UnifiedChatController {
      *   requestId: string,
      *   chatId: string,
      *   userPrompt: string,
+     *   sentPrompt?: string,
      *   attachments: Array<Record<string, any>>,
      *   providerId: string,
      *   providerName: string,
@@ -1275,6 +1277,7 @@ class UnifiedChatController {
         requestId,
         chatId: ctx.chat.id,
         userPrompt: ctx.userPrompt,
+        sentPrompt: outboundPrompt,
         attachments: ctx.attachments,
         providerId: route.providerId,
         providerName: route.providerName,
@@ -1447,7 +1450,10 @@ class UnifiedChatController {
    */
   handleTurnProgress(payload) {
     if (!this.inFlight || !payload || payload.requestId !== this.inFlight.requestId) return;
-    const text = sanitizeDisplayUnicode(String(payload.text || ''));
+    const rawText = sanitizeDisplayUnicode(String(payload.text || ''));
+    const text = rawText && isKnitzPromptEcho(rawText, this.inFlight.sentPrompt || this.inFlight.userPrompt)
+      ? ''
+      : rawText;
     const thinking = sanitizeDisplayUnicode(String(payload.thinking || ''));
     const rawStatus = sanitizeDisplayUnicode(String(payload.statusText || '')).trim();
     const rawTools = Array.isArray(payload.toolCalls) ? payload.toolCalls : [];
@@ -1601,7 +1607,9 @@ class UnifiedChatController {
     if (!cur || !payload || payload.requestId !== cur.requestId) return;
 
     const chat = this.chats.find((c) => c.id === cur.chatId);
-    const finalText = sanitizeDisplayUnicode(String(payload.text || cur.partialText || '')).trim();
+    const rawFinalText = sanitizeDisplayUnicode(String(payload.text || cur.partialText || '')).trim();
+    const wasPromptEcho = Boolean(rawFinalText && isKnitzPromptEcho(rawFinalText, cur.sentPrompt || cur.userPrompt));
+    const finalText = wasPromptEcho ? '' : rawFinalText;
 
     if (payload.needsInterruption) {
       if (chat && this._hasKnitzV1FallbackCandidate(chat, cur.triedKeys, cur.hopsUsed, cur.failedProviders)) {
@@ -1665,9 +1673,9 @@ class UnifiedChatController {
       }
     }
 
-    // Empty response + stream timeout or explicit provider error -> skip that broken provider and
+    // Empty response + stream timeout, prompt echo, or explicit provider error -> skip that broken provider and
     // try a different AI in Knitz-V1 first BEFORE ever showing the error detected modal!
-    if (!finalText && (payload.domTimeout || payload.error) && (!Array.isArray(payload.images) || payload.images.length === 0)) {
+    if (!finalText && (payload.domTimeout || payload.error || wasPromptEcho) && (!Array.isArray(payload.images) || payload.images.length === 0)) {
       const nextFailedProviders = new Set(cur.failedProviders || []);
       nextFailedProviders.add(cur.providerId);
       if (chat && this._hasKnitzV1FallbackCandidate(chat, cur.triedKeys, cur.hopsUsed, nextFailedProviders)) {

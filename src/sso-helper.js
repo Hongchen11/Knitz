@@ -61,6 +61,22 @@ function shouldReloadProviderViewAfterOAuth(providerId, currentUrl) {
 }
 
 /**
+ * Detect Google's in-page embedded-browser block ("Couldn't sign you in — This browser or app may not be secure"),
+ * which modern accounts.google.com often renders via XHR on `/v3/signin/identifier` without changing the URL to `/rejected`.
+ * @param {unknown} text
+ * @returns {boolean}
+ */
+function isGoogleUnsafeBrowserText(text) {
+  if (!text) return false;
+  const normalized = String(text).replace(/\s+/g, ' ');
+  return (
+    /browser\s+or\s+app\s+may\s+not\s+be\s+secure/i.test(normalized) ||
+    /disallowed_useragent/i.test(normalized) ||
+    (/couldn['’]?t\s+sign\s+you\s+in/i.test(normalized) && /try\s+using\s+a\s+different\s+browser|supported\s+browser/i.test(normalized))
+  );
+}
+
+/**
  * Detect provider error banners indicating the Google OAuth popup window
  * failed to open (e.g. Claude's "Google didn't open. Press Continue with Google again.").
  * @param {unknown} text
@@ -140,6 +156,7 @@ module.exports = {
   SILENT_STALL_RETRY_COOLDOWN_MS,
   MAX_SSO_STEP_ATTEMPTS,
   POPUP_CLOSE_IPC_GRACE_MS,
+  isGoogleUnsafeBrowserText,
   isGooglePopupRetryPromptText,
   evaluateSsoStepAttempt,
   classifyOAuthPopupNavigation,

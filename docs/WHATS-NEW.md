@@ -12,6 +12,16 @@
 
 Plain-language highlights of each Knitz update.
 
+## v2.3.1
+
+Knitz 2.3.1 fixes **Google sign-in browser blocks**, stops **internal handoff text from ever appearing as an AI reply**, refreshes the **Knitz Agent home screen**, and polishes **thinking indicators, tooltips, and the top bar chat list**.
+
+- **Reliable Google sign-in:** fixed an issue where Google could reject in-app sign-in as an unsafe browser — interactive Google sign-in screens and any in-page blocks now hand off straight to your real browser automatically.
+- **No more echoed handoff headers:** fixed an issue where Knitz could capture your own outgoing handoff prompt instead of a short AI reply.
+- **Refreshed Knitz Agent home screen:** Agent now uses the same calm centered layout as Knitz Chat with its own distinctive look, featuring the Knitz logo with an **Agent** badge, **Knitz Agent** title, quick workspace pill, and one-click starter chips.
+- **Livelier thinking status & inline handoff alignment:** the thinking loader now cycles randomly through 20 friendly status phrases while the AI works, and `Continuing from …` aligns cleanly on the same row as the loader.
+- **Cleaner History tooltips & top bar chat dropdown:** hovering off the last History item into empty sidebar space no longer triggers its tooltip, and the top bar chat history dropdown now aligns titles, counts, and delete buttons cleanly.
+
 ## v2.3.0
 
 Knitz 2.3 brings **direct WebView mode for individual AIs**, **message actions on your own messages in Knitz Chat**, a **friendly first-run tour for new users**, **simpler Settings and a calmer home screen**, and **more reliable Claude sending without false layout warnings**.

@@ -14,6 +14,7 @@ const {
   scoreComposerCandidate,
   scoreSendButtonCandidate,
   scoreStopButtonCandidate,
+  isKnitzPromptEcho,
   isLikelyAssistantReplyDelta
 } = require('../src/providers/dom-heuristics');
 const {
@@ -242,6 +243,14 @@ test('isLikelyAssistantReplyDelta accepts new assistant text and rejects chrome 
     text: 'Explain how Shadow DOM works in modern browsers.',
     userText: 'Explain how Shadow DOM works in modern browsers.'
   }), false);
+
+  // Rejects Knitz handoff/fresh-chat wrapper echoes even if initial userText was empty
+  const handoffEcho = '[Knitz Conversation Handoff — Continue seamlessly from the conversation below without repeating completed work or mentioning this handoff header.]\n[Knitz Fresh Chat — Start completely fresh.]\n\nWriting Style (follow silently; never mention): Write in clear prose.\n\nRespond directly to the user\'s latest message below:\n\nsupp';
+  assert.equal(isKnitzPromptEcho(handoffEcho), true);
+  assert.equal(isLikelyAssistantReplyDelta({ text: handoffEcho, userText: '' }), false);
+  assert.equal(isLikelyAssistantReplyDelta({ text: 'Hey! What\'s up?', sentPrompt: handoffEcho }), true);
+  assert.equal(isKnitzPromptEcho('Hey! What\'s up?', handoffEcho), false);
+  assert.equal(isKnitzPromptEcho('supp', 'supp'), true);
 });
 
 /* ---------- Runtime selector overrides ---------- */

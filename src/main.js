@@ -894,7 +894,11 @@ function triggerAutoFirefoxHandoff({ accountId, providerId, viewWebContents = nu
   const prevAt = lastAutoAuthHandoffByAccount.get(accountId) || 0;
   if (viewWebContents && !viewWebContents.isDestroyed()) {
     const curUrl = viewWebContents.getURL();
-    if (!curUrl || curUrl === 'about:blank') {
+    let isGoogleAuthPage = false;
+    try {
+      isGoogleAuthPage = Boolean(curUrl) && new URL(curUrl).hostname.toLowerCase() === 'accounts.google.com';
+    } catch (_) {}
+    if (!curUrl || curUrl === 'about:blank' || isGoogleAuthPage) {
       const liveAcct = store ? store.getAccountById(accountId) : null;
       viewWebContents.loadURL(
         buildDarkAuthWaitingDataUrl(PROVIDERS[providerId].name, liveAcct ? liveAcct.label : 'Account')
@@ -1563,7 +1567,15 @@ function getOrCreateView(providerId, account, initialUrl = null) {
       if (entry.popupState) {
         entry.popupState.lastPopupCreatedAt = 0;
       }
-      entry.view.webContents.loadURL(initialUrl);
+      if (shouldDelegateGoogleUrlForAccount(initialUrl, account.id)) {
+        triggerAutoFirefoxHandoff({
+          accountId: account.id,
+          providerId,
+          viewWebContents: entry.view.webContents
+        });
+      } else {
+        entry.view.webContents.loadURL(initialUrl);
+      }
     }
     sendAccountConfigToView(entry.view.webContents, account, providerId);
     return entry;
@@ -1725,6 +1737,16 @@ function getOrCreateView(providerId, account, initialUrl = null) {
     };
     popupWin.webContents.on('will-navigate', interceptPopupGoogle);
     popupWin.webContents.on('will-redirect', interceptPopupGoogle);
+    popupWin.webContents.on('did-navigate-in-page', (_e, navUrl, isMainFrame) => {
+      if (isMainFrame && shouldDelegateGoogleUrlForAccount(navUrl, account.id)) {
+        allowPopupClose = true;
+        if (!popupWin.isDestroyed()) popupWin.close();
+        triggerAutoFirefoxHandoff({
+          accountId: account.id,
+          providerId
+        });
+      }
+    });
     popupWin.webContents.on('dom-ready', () => {
       sendAccountConfigToView(popupWin.webContents, account, providerId);
     });
@@ -1808,6 +1830,14 @@ function getOrCreateView(providerId, account, initialUrl = null) {
 
   view.webContents.on('did-navigate-in-page', (_e, navUrl, isMainFrame) => {
     if (isMainFrame) {
+      if (shouldDelegateGoogleUrlForAccount(navUrl, account.id)) {
+        triggerAutoFirefoxHandoff({
+          accountId: account.id,
+          providerId,
+          viewWebContents: view.webContents
+        });
+        return;
+      }
       recordViewNavigationUrl(navUrl, { clearOnBlankChat: activeViewKey === key });
     }
   });
@@ -1847,7 +1877,15 @@ function getOrCreateView(providerId, account, initialUrl = null) {
   view.setBounds({ x: 0, y: 0, width: 1100, height: 780 });
   view.setVisible(false);
 
-  view.webContents.loadURL(targetUrl);
+  if (shouldDelegateGoogleUrlForAccount(targetUrl, account.id)) {
+    triggerAutoFirefoxHandoff({
+      accountId: account.id,
+      providerId,
+      viewWebContents: view.webContents
+    });
+  } else {
+    view.webContents.loadURL(targetUrl);
+  }
 
   const entry = {
     view,
@@ -2754,11 +2792,22 @@ function registerIpcHandlers() {
   });
 
   // Email sign-in happens right inside the app: just open the AI's own login page
-  ipc.handle('knitz:open-login-page', (_e, { accountId } = {}) => {
+  // (Gemini only supports Google sign-in, which must open in the user's real browser)
+  ipc.handle('knitz:open-login-page', async (_e, { accountId } = {}) => {
     const pid = store.getActiveProvider();
     const acct = store.getAccountById(accountId) || store.getActiveAccount(pid);
     if (!acct) return store.getSnapshot();
     store.setActiveAccount(acct.id, pid);
+    if (pid === 'gemini') {
+      showActiveProviderAccount();
+      broadcastSnapshot();
+      await startBrowserSignIn({
+        accountId: acct.id,
+        targetProvider: 'gemini',
+        mode: 'single'
+      });
+      return store.getSnapshot();
+    }
     showActiveProviderAccount({ initialUrl: PROVIDERS[pid].loginUrl });
     broadcastSnapshot();
     return store.getSnapshot();
@@ -3986,6 +4035,21 @@ function registerIpcHandlers() {
 
   ipc.on('ai-view:limit-detected', (_e, payload) => {
     handleDetectedRateLimit(payload);
+  });
+
+  ipc.on('ai-view:google-auth-rejected', (event, { accountId, providerId }) => {
+    const sender = event && event.sender;
+    const senderWin = sender && !sender.isDestroyed() ? BrowserWindow.fromWebContents(sender) : null;
+    const isChildPopup = Boolean(senderWin && mainWindow && senderWin !== mainWindow);
+    if (isChildPopup && !senderWin.isDestroyed()) {
+      senderWin.destroy();
+    }
+    sendToast('Google blocked in-app sign-in — opening your browser to sign in safely.', 'info');
+    triggerAutoFirefoxHandoff({
+      accountId,
+      providerId,
+      viewWebContents: isChildPopup ? null : sender
+    });
   });
 
   ipc.on('ai-view:sso-gate-detected', (_e, { accountId, providerId, reason }) => {

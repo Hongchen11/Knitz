@@ -223,7 +223,26 @@ function shouldHandOffGoogleAuthToFirefox(rawUrl, { hasGoogleCookies = false } =
     if (u.hostname.toLowerCase() !== 'accounts.google.com') return false;
     const p = u.pathname.toLowerCase();
 
-    if (p.includes('/rejected') || p.includes('disallowed_useragent')) {
+    if (
+      p.includes('/rejected') ||
+      p.includes('disallowed_useragent') ||
+      p.includes('browser_not_supported')
+    ) {
+      return true;
+    }
+
+    // Interactive Google email/password entry screens are always rejected inside Electron
+    // ("This browser or app may not be secure"), even when Google carries `passive=1209600`
+    // in the query string or the partition holds stale Google cookies.
+    const interactiveSignInPaths = [
+      '/v3/signin/identifier',
+      '/v3/signin/challenge',
+      '/signin/v2/identifier',
+      '/signin/v2/challenge',
+      '/interactivelogin',
+      '/addsession'
+    ];
+    if (interactiveSignInPaths.some((seg) => p.includes(seg))) {
       return true;
     }
 
@@ -242,7 +261,12 @@ function shouldHandOffGoogleAuthToFirefox(rawUrl, { hasGoogleCookies = false } =
     }
 
     const passiveParam = u.searchParams.get('passive');
-    if (passiveParam !== null && passiveParam.toLowerCase() !== 'false' && passiveParam !== '0') {
+    if (
+      p.includes('/servicelogin') &&
+      passiveParam !== null &&
+      passiveParam.toLowerCase() !== 'false' &&
+      passiveParam !== '0'
+    ) {
       return false;
     }
 
@@ -735,7 +759,9 @@ class BrowserAuthManager {
 
       // Auto-complete single-provider sign-in only when the target provider NEWLY transitions to authenticated
       if (!isInitialSeed && !isFinal && !job.closed && !job.autoCloseScheduled && !job.shared && job.mode === 'single') {
-        const targetKey = job.targetProvider === 'gemini' ? 'google' : job.targetProvider;
+        const targetKey = (job.targetProvider === 'claude' || job.targetProvider === 'gpt')
+          ? job.targetProvider
+          : 'google';
         if (!job.initialAuth[targetKey] && auth[targetKey]) {
           job.autoCloseScheduled = true;
           setTimeout(() => {

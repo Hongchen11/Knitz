@@ -903,6 +903,45 @@ test('shouldHandOffGoogleAuthToFirefox allows Gemini passive redirects and in-ap
     true
   );
 
+  // 4b. Interactive Google login screens MUST hand off even when `passive=1209600` is in the query string
+  //     or stale Google cookies exist (Google blocks email/password entry in Electron as "unsafe browser")
+  assert.equal(
+    shouldHandOffGoogleAuthToFirefox(
+      'https://accounts.google.com/v3/signin/identifier?passive=1209600&continue=https%3A%2F%2Fgemini.google.com%2Fapp&flowName=GlifWebSignIn',
+      { hasGoogleCookies: false }
+    ),
+    true
+  );
+  assert.equal(
+    shouldHandOffGoogleAuthToFirefox(
+      'https://accounts.google.com/v3/signin/identifier?passive=1209600&flowName=GlifWebSignIn',
+      { hasGoogleCookies: true }
+    ),
+    true
+  );
+  assert.equal(
+    shouldHandOffGoogleAuthToFirefox(
+      'https://accounts.google.com/InteractiveLogin?passive=1209600&continue=https%3A%2F%2Fgemini.google.com%2Fapp',
+      { hasGoogleCookies: false }
+    ),
+    true
+  );
+  assert.equal(
+    shouldHandOffGoogleAuthToFirefox(
+      'https://accounts.google.com/v3/signin/challenge/pwd?TL=abc',
+      { hasGoogleCookies: true }
+    ),
+    true
+  );
+  // Account chooser stays in-app when Google cookies are already synced
+  assert.equal(
+    shouldHandOffGoogleAuthToFirefox(
+      'https://accounts.google.com/v3/signin/accountchooser?client_id=claude',
+      { hasGoogleCookies: true }
+    ),
+    false
+  );
+
   // 5. Gemini URL routes multi-account Google cookie jars by account email (?authuser=)
   assert.equal(
     buildProviderAppUrl('gemini', 'https://gemini.google.com/app', { email: 'second.acct@gmail.com' }),

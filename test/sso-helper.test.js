@@ -9,6 +9,7 @@ const {
   MAX_SSO_STEP_ATTEMPTS,
   classifyOAuthPopupNavigation,
   shouldReloadProviderViewAfterOAuth,
+  isGoogleUnsafeBrowserText,
   isGooglePopupRetryPromptText,
   evaluateSsoStepAttempt
 } = require('../src/sso-helper');
@@ -93,6 +94,20 @@ test('isGooglePopupRetryPromptText matches popup retry prompts', () => {
 test('isGooglePopupRetryPromptText rejects other text and empty input', () => {
   for (const text of ['', null, undefined, 'Continue with Google', 'Google opened', 'The window did not open']) {
     assert.equal(isGooglePopupRetryPromptText(text), false, String(text));
+  }
+});
+
+test('isGoogleUnsafeBrowserText detects Google embedded-browser rejection screens', () => {
+  for (const text of [
+    "Couldn't sign you in\nThis browser or app may not be secure. Learn more\nTry using a different browser.",
+    'This browser or app may not be secure',
+    'Error 403: disallowed_useragent',
+    "Couldn’t sign you in — If you're already using a supported browser, you can try again to sign in."
+  ]) {
+    assert.equal(isGoogleUnsafeBrowserText(text), true, text);
+  }
+  for (const text of ['', null, undefined, 'Sign in with Google', 'Choose an account to continue to Claude']) {
+    assert.equal(isGoogleUnsafeBrowserText(text), false, String(text));
   }
 });
 

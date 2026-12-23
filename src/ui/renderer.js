@@ -3975,29 +3975,56 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       setHtml(agentOutgoingListEl, logHtml);
     }
 
-    // 5. Chat Feed
+    // 5. Chat Feed & Centered Knitz Agent Fresh Home
     const msgs = st.messages || [];
-    if (msgs.length === 0 && !agentStreamingText) {
-      const emptyHtml = !hasDir
-        ? `
-          <div class="agent-empty-state">
-            <h3>Work on a folder with AI</h3>
-            <p>Choose a folder on your computer. The AI can read the files in it and suggest changes. You see every change first, and you can undo it.</p>
-            <button class="banner-btn primary" data-agent-action="pick-dir" type="button">Choose a folder</button>
-          </div>`
-        : `
-          <div class="agent-empty-state">
-            <h3>Ready to work</h3>
-            <div class="agent-empty-folder" title="${escapeHtml(st.workspaceName)}"><svg class="agent-empty-folder-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>${escapeHtml(st.workspaceName)}</span></div>
-            <p>Ask questions about this folder or request edits. Every change is previewed first and can be undone.</p>
-            <div class="agent-starter-grid">
-              <button class="agent-starter-btn" data-agent-starter="Create a simple landing page for a random local business. Use Gemini for image creation (or ChatGPT if Gemini is busy) and let Claude (or the best ready AI) do the HTML/CSS/JS coding." type="button"><span class="agent-starter-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/></svg></span><span class="agent-starter-title">Landing page (Multi-AI)</span><span class="agent-starter-desc">Gemini for images, Claude for code</span></button>
-              <button class="agent-starter-btn" data-agent-starter="Summarize this project structure and main files." type="button"><span class="agent-starter-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></span><span class="agent-starter-title">Summarize project</span><span class="agent-starter-desc">Map the structure and key files</span></button>
-              <button class="agent-starter-btn" data-agent-starter="Find the largest files in this folder." type="button"><span class="agent-starter-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span><span class="agent-starter-title">Find largest files</span><span class="agent-starter-desc">Spot what is taking up space</span></button>
-              <button class="agent-starter-btn" data-agent-starter="Check for dead code or obvious bugs in the main source files." type="button"><span class="agent-starter-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span><span class="agent-starter-title">Quick code audit</span><span class="agent-starter-desc">Look for dead code and obvious bugs</span></button>
+    const isFreshAgent = msgs.length === 0 && !agentStreamingText && !st.pendingPlan && !st.pendingCommand;
+    if (agentWorkspaceEl) {
+      agentWorkspaceEl.classList.toggle('is-fresh-agent', isFreshAgent);
+    }
+    const agentFreshFolderEl = $('agent-fresh-folder-pill');
+    const agentFreshBelowEl = $('agent-fresh-below');
+
+    if (isFreshAgent) {
+      setHtml(agentChatFeedEl, '');
+      if (agentFreshFolderEl) {
+        agentFreshFolderEl.classList.toggle('hidden', !hasDir);
+        if (hasDir) {
+          agentFreshFolderEl.title = `Working in ${st.workspaceName} — click to switch folder`;
+          setHtml(
+            agentFreshFolderEl,
+            `<svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>${escapeHtml(st.workspaceName)}</span>`
+          );
+        }
+      }
+      if (agentFreshBelowEl) {
+        const belowHtml = !hasDir
+          ? `
+            <div class="agent-fresh-cta">
+              <p class="agent-fresh-note">Choose a folder on your computer. Knitz Agent can read files, suggest edits, and let you preview or undo every change.</p>
+              <button class="banner-btn primary" data-agent-action="pick-dir" type="button">Choose a folder</button>
+            </div>`
+          : `
+            <div class="agent-quick-starters" role="group" aria-label="Agent quick actions">
+              <button class="agent-starter-pill" data-agent-starter="Summarize this project structure and main files." type="button">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                <span>Summarize project</span>
+              </button>
+              <button class="agent-starter-pill" data-agent-starter="Find the largest files in this folder." type="button">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                <span>Find largest files</span>
+              </button>
+              <button class="agent-starter-pill" data-agent-starter="Check for dead code or obvious bugs in the main source files." type="button">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <span>Quick code audit</span>
+              </button>
+              <button class="agent-starter-pill" data-agent-starter="Explain how the main parts of this folder work together." type="button">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                <span>Explain this codebase</span>
+              </button>
             </div>
-          </div>`;
-      setHtml(agentChatFeedEl, emptyHtml);
+            <p class="agent-fresh-note">Every change is previewed first and can be undone.</p>`;
+        setHtml(agentFreshBelowEl, belowHtml);
+      }
     } else {
       const orderedMsgs = [];
       let deferredSummaries = [];
@@ -7668,6 +7695,136 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       </details>`;
   }
 
+  const THINKING_FLAVOR_PHRASES = [
+    'is thinking',
+    'is mulling it over',
+    'is putting thoughts together',
+    'is working on an answer',
+    'is connecting the dots',
+    'is mapping out a reply',
+    'is weighing the details',
+    'is checking the angles',
+    'is shaping a response',
+    'is piecing things together',
+    'is sorting through ideas',
+    'is sketching out a reply',
+    'is lining things up',
+    'is thinking this through',
+    'is drafting an answer',
+    'is reading between the lines',
+    'is gathering the pieces',
+    'is polishing a thought',
+    'is pondering',
+    'is cooking up a reply'
+  ];
+  const THINKING_FLAVOR_INTERVAL_MS = 2600;
+  let unifiedFlavorTimer = null;
+  let unifiedFlavorRequestId = null;
+  let unifiedFlavorProvider = '';
+  let unifiedFlavorQueue = [];
+  let unifiedFlavorPhrase = '';
+
+  function pickNextThinkingFlavorPhrase(prevPhrase = '') {
+    if (unifiedFlavorQueue.length === 0) {
+      unifiedFlavorQueue = THINKING_FLAVOR_PHRASES.slice();
+      for (let i = unifiedFlavorQueue.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = unifiedFlavorQueue[i];
+        unifiedFlavorQueue[i] = unifiedFlavorQueue[j];
+        unifiedFlavorQueue[j] = tmp;
+      }
+      if (prevPhrase && unifiedFlavorQueue.length > 1 && unifiedFlavorQueue[0] === prevPhrase) {
+        const swap = unifiedFlavorQueue[0];
+        unifiedFlavorQueue[0] = unifiedFlavorQueue[1];
+        unifiedFlavorQueue[1] = swap;
+      }
+    }
+    return unifiedFlavorQueue.shift() || THINKING_FLAVOR_PHRASES[0];
+  }
+
+  function formatThinkingFlavorLabel(providerName, phrase) {
+    const who = String(providerName || '').trim();
+    const p = phrase || THINKING_FLAVOR_PHRASES[0];
+    if (who) return `${who} ${p}…`;
+    const bare = p.replace(/^is\s+/i, '');
+    return `${bare.charAt(0).toUpperCase()}${bare.slice(1)}…`;
+  }
+
+  function isGenericThinkingStatus(statusText, providerName = '') {
+    const s = String(statusText || '').trim();
+    if (!s) return true;
+    if (/^(?:thinking|working|pondering)(?:\.{3}|…)?$/i.test(s)) return true;
+    const who = String(providerName || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (who && new RegExp(`^${who}\\s+is\\s+thinking(?:\\.{3}|…)?$`, 'i').test(s)) return true;
+    return false;
+  }
+
+  function getActiveThinkingFlavorLabel(live, rawStatusText = '', hasAnswerText = false) {
+    const providerName = (live && live.providerName) || '';
+    const reqId = (live && live.requestId) || null;
+    if (reqId !== unifiedFlavorRequestId || providerName !== unifiedFlavorProvider) {
+      unifiedFlavorRequestId = reqId;
+      unifiedFlavorProvider = providerName;
+      unifiedFlavorQueue = [];
+      unifiedFlavorPhrase = pickNextThinkingFlavorPhrase(unifiedFlavorPhrase);
+    } else if (!unifiedFlavorPhrase) {
+      unifiedFlavorPhrase = pickNextThinkingFlavorPhrase();
+    }
+    if (rawStatusText && !isGenericThinkingStatus(rawStatusText, providerName)) {
+      return rawStatusText;
+    }
+    if (hasAnswerText) {
+      return providerName ? `${providerName} is writing…` : 'Writing reply…';
+    }
+    return formatThinkingFlavorLabel(providerName, unifiedFlavorPhrase);
+  }
+
+  function syncUnifiedFlavorTicker(live) {
+    if (unifiedFlavorTimer) {
+      clearInterval(unifiedFlavorTimer);
+      unifiedFlavorTimer = null;
+    }
+    if (!live || !live.requestId) {
+      unifiedFlavorRequestId = null;
+      unifiedFlavorProvider = '';
+      unifiedFlavorQueue = [];
+      unifiedFlavorPhrase = '';
+      return;
+    }
+    const reqId = live.requestId;
+    unifiedFlavorTimer = setInterval(() => {
+      const curLive = unifiedState && unifiedState.inFlight;
+      if (!curLive || curLive.requestId !== reqId) {
+        clearInterval(unifiedFlavorTimer);
+        unifiedFlavorTimer = null;
+        return;
+      }
+      const activeDelta = (unifiedStreamingDelta && unifiedStreamingDelta.requestId === reqId)
+        ? unifiedStreamingDelta
+        : null;
+      const curMd = activeDelta
+        ? (activeDelta.displayMarkdown || '')
+        : (curLive.partialText || '');
+      const curRawStatus = (activeDelta && activeDelta.statusText) || curLive.statusText || '';
+      if (curMd || (curRawStatus && !isGenericThinkingStatus(curRawStatus, curLive.providerName))) {
+        return;
+      }
+      unifiedFlavorPhrase = pickNextThinkingFlavorPhrase(unifiedFlavorPhrase);
+      const nextLabel = formatThinkingFlavorLabel(curLive.providerName, unifiedFlavorPhrase);
+      const statusEl = document.querySelector('[data-unified-live-status]');
+      if (statusEl) {
+        statusEl.classList.remove('is-flavor-swap');
+        void statusEl.offsetWidth;
+        statusEl.textContent = nextLabel;
+        statusEl.classList.add('is-flavor-swap');
+      }
+      const hintEl = $('unified-composer-hint');
+      if (hintEl && !hintEl.classList.contains('hidden')) {
+        hintEl.textContent = nextLabel;
+      }
+    }, THINKING_FLAVOR_INTERVAL_MS);
+  }
+
   function syncUnifiedElapsedTicker(live) {
     if (unifiedLiveElapsedTimer) {
       clearInterval(unifiedLiveElapsedTimer);
@@ -8057,11 +8214,12 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     const liveTools = activeDelta && Array.isArray(activeDelta.toolCalls)
       ? activeDelta.toolCalls
       : (live && Array.isArray(live.toolCalls) ? live.toolCalls : []);
-    const liveStatus = activeDelta && activeDelta.statusText
+    const liveRawStatus = activeDelta && activeDelta.statusText
       ? activeDelta.statusText
-      : (live && live.statusText
-        ? live.statusText
-        : (live && live.providerName ? `${live.providerName} is thinking…` : 'Working…'));
+      : (live && live.statusText ? live.statusText : '');
+    const liveStatus = live
+      ? getActiveThinkingFlavorLabel(live, liveRawStatus, Boolean(liveMd))
+      : 'Working…';
 
     if (live && live.requestId !== unifiedLiveThinkingReqId) {
       unifiedLiveThinkingReqId = live.requestId;
@@ -8079,18 +8237,20 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
 
     // Chat dropdown list
     const chats = Array.isArray(unifiedState.chats) ? unifiedState.chats : [];
-    setHtml($('unified-chat-list'), chats.map((c) => {
+    setHtml($('unified-chat-list'), chats.length > 0 ? chats.map((c) => {
       const isAct = c.id === unifiedState.activeChatId;
       const modeBadge = c.modelMode === 'knitz-v1' ? 'Knitz-V1' : ((snapshot && snapshot.providers[c.modelMode] && snapshot.providers[c.modelMode].name) || c.modelMode);
+      const count = Number(c.messageCount) || 0;
+      const countLabel = `${count} ${count === 1 ? 'message' : 'messages'}`;
       return `
         <div class="unified-chat-item ${isAct ? 'active' : ''}">
           <button type="button" class="unified-chat-item-main" data-select-unified-chat="${escapeHtml(c.id)}">
             <span class="unified-chat-item-title">${escapeHtml(c.title || 'New chat')}</span>
-            <span class="unified-chat-item-sub">${escapeHtml(modeBadge)} · ${Number(c.messageCount) || 0} messages</span>
+            <span class="unified-chat-item-sub">${escapeHtml(modeBadge)} · ${countLabel}</span>
           </button>
           <button type="button" class="unified-chat-del-btn" data-delete-unified-chat="${escapeHtml(c.id)}" title="Delete chat" aria-label="Delete chat"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
         </div>`;
-    }).join(''));
+    }).join('') : '<div class="projects-empty-hint">No chats yet.</div>');
 
     // Messages feed & centered fresh-chat home layout
     const msgs = (activeChat && Array.isArray(activeChat.messages)) ? activeChat.messages : [];
@@ -8283,14 +8443,15 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
       });
 
       if (live) {
-        const handoffBit = live.handedOffFrom
-          ? `<div class="unified-msg-meta"><span class="unified-handoff-tag">Continuing from ${escapeHtml(live.handedOffFrom)}…</span></div>`
+        const handoffInline = live.handedOffFrom
+          ? `<span class="unified-handoff-sep" aria-hidden="true">·</span><span class="unified-handoff-tag">Continuing from ${escapeHtml(live.handedOffFrom)}…</span>`
           : '';
-        const liveLabel = live.providerName ? `${live.providerName} is thinking…` : (liveStatus || 'Thinking…');
+        const liveLabel = liveStatus || formatThinkingFlavorLabel(live.providerName, unifiedFlavorPhrase);
         const liveActivityHtml = `
           <div class="unified-thinking-inline" role="status" aria-live="polite">
             <span class="mini-spinner unified-thinking-logo" aria-hidden="true"></span>
             <span class="unified-flavor-text" data-unified-live-status>${escapeHtml(liveLabel)}</span>
+            ${handoffInline}
           </div>`;
         const streamCard = `
           <div class="unified-msg-card unified-msg-assistant is-streaming${liveMd ? '' : ' hidden'}" data-unified-live-card-box>
@@ -8298,7 +8459,6 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
           </div>`;
         cardsHtml.push(`
           <div class="unified-msg-turn is-streaming" data-unified-live-card="${escapeHtml(live.requestId || '')}">
-            ${handoffBit}
             ${liveActivityHtml}
             ${streamCard}
           </div>`);
@@ -8330,6 +8490,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     }
 
     syncUnifiedElapsedTicker(live);
+    syncUnifiedFlavorTicker(live);
     renderUnifiedAttachmentTray();
     renderUnifiedComposerControls();
     renderUnifiedArtifactDrawer();
@@ -8763,16 +8924,27 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
         return;
       }
       const row = e.target.closest('.history-list-row');
-      if (!row) return;
+      if (!row) {
+        hideHistoryFlavorTooltip();
+        return;
+      }
       if (row === historyFlavorRowEl) return;
       hideHistoryFlavorTooltip();
       historyFlavorRowEl = row;
       historyFlavorTimer = setTimeout(() => {
         historyFlavorTimer = null;
-        if (historyFlavorRowEl === row) {
+        if (historyFlavorRowEl === row && row.matches(':hover')) {
           showHistoryFlavorTooltipForRow(row);
         }
       }, HISTORY_FLAVOR_DELAY_MS);
+    });
+    historyListNode.addEventListener('pointerout', (e) => {
+      const fromRow = e.target && e.target.closest ? e.target.closest('.history-list-row') : null;
+      if (!fromRow) return;
+      const toEl = e.relatedTarget;
+      if (!toEl || !fromRow.contains(toEl)) {
+        hideHistoryFlavorTooltip();
+      }
     });
     historyListNode.addEventListener('pointerleave', hideHistoryFlavorTooltip);
     historyListNode.addEventListener('scroll', hideHistoryFlavorTooltip, { passive: true });
@@ -9384,10 +9556,12 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     const nearBottom = !scrollEl || (scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight < 140);
 
     const statusEl = card.querySelector('[data-unified-live-status]');
-    const nextStatus = delta.providerName
-      ? `${delta.providerName} is thinking…`
-      : (delta.statusText || 'Thinking…');
-    if (statusEl) statusEl.textContent = nextStatus;
+    const nextStatus = getActiveThinkingFlavorLabel(
+      { requestId: delta.requestId, providerName: delta.providerName || (unifiedState.inFlight && unifiedState.inFlight.providerName) || '' },
+      delta.statusText || '',
+      Boolean(delta.displayMarkdown)
+    );
+    if (statusEl && statusEl.textContent !== nextStatus) statusEl.textContent = nextStatus;
 
     const hintEl = $('unified-composer-hint');
     if (hintEl) {
