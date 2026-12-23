@@ -978,3 +978,28 @@ test('Knitz-V1 auto-routes to another contained AI on send errors, bridge crashe
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Direct AI models display the provider WebView directly instead of the Knitz Chat workspace', () => {
+  const root = path.join(__dirname, '..');
+  const rendererJs = fs.readFileSync(path.join(root, 'src', 'ui', 'renderer.js'), 'utf8');
+  const mainJs = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+
+  assert.match(rendererJs, /function isDirectModelSelected\(\)/);
+  const visStart = rendererJs.indexOf('function isUnifiedWorkspaceVisible()');
+  const visEnd = rendererJs.indexOf('\n  function ', visStart + 1);
+  assert.ok(visStart >= 0 && visEnd > visStart);
+  const visBody = rendererJs.slice(visStart, visEnd);
+  assert.match(visBody, /if \(isDirectModelSelected\(\)\) return false;/);
+
+  const prewarmStart = mainJs.indexOf('function prewarmNextUnifiedView(');
+  const prewarmEnd = mainJs.indexOf('\n}\n', prewarmStart);
+  assert.ok(prewarmStart >= 0 && prewarmEnd > prewarmStart);
+  const prewarmBody = mainJs.slice(prewarmStart, prewarmEnd);
+  assert.match(prewarmBody, /if \(targetMode !== 'knitz-v1'\) return;/);
+
+  const setModelStart = mainJs.indexOf("ipc.handle('knitz:unified-set-model'");
+  const setModelEnd = mainJs.indexOf('\n  });', setModelStart);
+  assert.ok(setModelStart >= 0 && setModelEnd > setModelStart);
+  const setModelBody = mainJs.slice(setModelStart, setModelEnd);
+  assert.match(setModelBody, /switchProviderAndShow\(mode\)/);
+});

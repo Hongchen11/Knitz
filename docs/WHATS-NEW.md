@@ -12,15 +12,18 @@
 
 Plain-language highlights of each Knitz update.
 
-## Not released yet
+## v2.3.0
 
-- **A short tour for new users:** the first time you open Knitz, it shows you the main buttons, one at a time. Skip it anytime, or see it again from **Settings → Help**.
-- **Simpler Settings:** four tabs (Chatting, Accounts, Look, Help), everyday words and clear on/off switches.
-- **Plainer wording** on other screens, such as Extra tools, problem reports and project notes.
-- **Tidier buttons:** button labels now sit in the middle.
-- **Report a problem** works again from Settings.
-- **Calmer home screen:** everyday starting ideas, and account messages only when you need to do something.
-- **One name for each thing:** Knitz Chat, Knitz-V1 and ChatGPT. The chat screen was called "Unified Chat" before; older notes below use the new name.
+Knitz 2.3 brings **direct WebView mode for individual AIs**, **message actions on your own messages in Knitz Chat**, a **friendly first-run tour for new users**, **simpler Settings and a calmer home screen**, and **more reliable Claude sending without false layout warnings**.
+
+- **Direct AIs open straight in their website view:** picking Claude, Gemini, ChatGPT, DeepSeek, Qwen, or Grok from the model picker now opens that AI's own chat page directly, while **Knitz-V1** keeps the built-in Knitz Chat interface.
+- **Copy, edit, send again, or delete your own messages:** hover over or focus any message you sent in Knitz Chat to copy it, edit and re-send from that point, send it again, or delete it along with its reply.
+- **A short tour for new users:** the first time you open Knitz, it shows you the main buttons, one at a time. Skip it anytime, or replay it from **Settings → Help**.
+- **Fewer false Claude warnings:** fixed an issue where background Claude chats could wrongly warn that Claude changed its page, and improved problem reports so they point to the exact step that failed.
+- **Simpler Settings:** four clear tabs (Chatting, Accounts, Look, Help), everyday words, and clean on/off switches.
+- **Calmer home screen:** everyday starting ideas, and account notices only when you actually need to sign in or switch.
+- **Consistent names & plainer wording:** standardized on Knitz Chat, Knitz-V1, and ChatGPT across the app and guides, with clearer labels on Extra tools, problem reports, and project notes.
+- **Tidier buttons & working Settings reports:** centered button labels and fixed **Report a problem** from Settings.
 
 ## v2.2.0
 

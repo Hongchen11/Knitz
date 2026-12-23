@@ -1303,7 +1303,7 @@ function attachShortcutHandler(webContents) {
     } else if (action === 'limit-switch') {
       performSmartSwitch({ markCurrentLimitHit: true, reason: 'Marked via Alt+L shortcut' });
     } else if (action.startsWith('provider-') && PROVIDER_IDS.includes(action.slice('provider-'.length))) {
-      switchProviderAndShow(action.slice('provider-'.length));
+      switchProviderAndShow(action.slice('provider-'.length), { syncUnifiedModel: true });
     } else if (action === 'toggle-sidebar') {
       const nextCollapsed = !store.state.preferences.sidebarCollapsed;
       store.updatePreferences({ sidebarCollapsed: nextCollapsed });
@@ -2113,7 +2113,7 @@ function prewarmNextAccount() {
   getOrCreateView(pid, next.account);
 }
 
-function switchProviderAndShow(providerId) {
+function switchProviderAndShow(providerId, { syncUnifiedModel = false } = {}) {
   // Keep the account you were on when switching AIs, so you don't have to re-pick it each time.
   // Only when it is signed in and enabled there; otherwise the AI keeps its own account.
   const prevPid = store.getActiveProvider();
@@ -2127,8 +2127,12 @@ function switchProviderAndShow(providerId) {
   ) {
     store.setActiveAccount(prevAcct.id, providerId);
   }
+  if (syncUnifiedModel && unifiedController && unifiedController.selectedModel !== providerId) {
+    unifiedController.setModelMode(providerId);
+  }
   showActiveProviderAccount();
   broadcastSnapshot();
+  applyActiveViewBounds();
 }
 
 function performSmartSwitch({ providerId = null, markCurrentLimitHit = false, resetText = null, reason = 'Limit reached' } = {}) {
@@ -4400,13 +4404,12 @@ function registerIpcHandlers() {
   ipc.handle('knitz:unified-set-model', (_e, modelMode) => {
     if (!unifiedController) return null;
     const mode = String(modelMode || 'knitz-v1');
-    if (PROVIDER_IDS.includes(mode) && store) {
-      store.setActiveProvider(mode);
-      showActiveProviderAccount();
-      broadcastSnapshot();
-    }
     const st = unifiedController.setModelMode(mode);
-    prewarmNextUnifiedView({ modelMode: mode });
+    if (PROVIDER_IDS.includes(mode) && store) {
+      switchProviderAndShow(mode);
+    } else if (mode === 'knitz-v1') {
+      prewarmNextUnifiedView({ modelMode: mode });
+    }
     return st;
   });
 
@@ -4683,7 +4686,7 @@ function registerIpcHandlers() {
     }
     if (unifiedController) {
       unifiedController.setModelMode(providerId);
-      unifiedController.setWebViewFallback(true);
+      unifiedController.setWebViewFallback(false);
     }
     showActiveProviderAccount();
     broadcastSnapshot();
@@ -5653,6 +5656,10 @@ function initUnifiedChatSystem() {
       });
     }
   });
+
+  if (store && PROVIDER_IDS.includes(unifiedController.selectedModel)) {
+    store.setActiveProvider(unifiedController.selectedModel);
+  }
 }
 
 // No page in this app embeds <webview>; refuse it so a compromised page cannot create one
@@ -5667,6 +5674,7 @@ function prewarmNextUnifiedView({ modelMode = null, resetIfUsed = false } = {}) 
   if (store.state.preferences.unifiedChatEnabled === false) return;
   if (unifiedController.inFlight) return;
   const targetMode = modelMode || unifiedController.selectedModel || 'knitz-v1';
+  if (targetMode !== 'knitz-v1') return;
   const candidates = unifiedController.resolveRouteCandidates(targetMode);
   const route = candidates[0];
   if (!route || !route.account) return;

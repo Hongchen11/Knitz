@@ -775,9 +775,15 @@ function escapeHtml(str) {
     return Boolean(snapshot && snapshot.preferences && snapshot.preferences.unifiedChatEnabled !== false);
   }
 
+  function isDirectModelSelected() {
+    const selectedModel = unifiedState && unifiedState.selectedModel;
+    return Boolean(selectedModel && selectedModel !== 'knitz-v1' && PROVIDER_IDS.includes(selectedModel));
+  }
+
   function isUnifiedWorkspaceVisible() {
     if (!isUnifiedChatModeEnabled()) return false;
     if (activeSidebarTab === 'agent') return false;
+    if (isDirectModelSelected()) return false;
     if (unifiedState && unifiedState.showWebViewFallback) return false;
     return true;
   }
@@ -863,6 +869,7 @@ function escapeHtml(str) {
       const showReturnBtn = Boolean(
         isUnifiedChatModeEnabled() &&
         !isAgentMode &&
+        !isDirectModelSelected() &&
         unifiedState &&
         unifiedState.showWebViewFallback
       );
@@ -1832,7 +1839,7 @@ function escapeHtml(str) {
   $('btn-sidebar-brand').addEventListener('click', () => toggleSidebarCollapsed());
 
   async function triggerQuickFreshChat() {
-    if (isUnifiedChatModeEnabled() && activeSidebarTab !== 'agent' && window.knitz.unifiedNewChat) {
+    if (isUnifiedChatModeEnabled() && activeSidebarTab !== 'agent' && !isDirectModelSelected() && window.knitz.unifiedNewChat) {
       if (unifiedState && unifiedState.showWebViewFallback && window.knitz.unifiedSetWebViewFallback) {
         await window.knitz.unifiedSetWebViewFallback(false);
       }
@@ -1878,7 +1885,7 @@ function escapeHtml(str) {
         snapshot.activeProvider = modelId;
       }
       providerPickerEl.open = false;
-      if (activeSidebarTab === 'chat' && unifiedState && unifiedState.showWebViewFallback && window.knitz.unifiedSetWebViewFallback) {
+      if (unifiedState && unifiedState.showWebViewFallback && window.knitz.unifiedSetWebViewFallback) {
         await window.knitz.unifiedSetWebViewFallback(false);
       }
       const st = await window.knitz.unifiedSetModel(modelId);
@@ -7824,7 +7831,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
 
     const syncedMap = (snapshot && snapshot.syncedHistoryByProvider) || {};
     const syncedRaw = Array.isArray(syncedMap[activeModel]) ? syncedMap[activeModel] : [];
-    const seenTitles = new Set(localItems.map((c) => String(c.title || '').trim().toLowerCase()));
+    const seenTitles = new Set();
     const syncedItems = [];
     for (const item of syncedRaw) {
       if (!item || !item.url || !item.title) continue;
@@ -7846,7 +7853,7 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     return {
       activeModel,
       isDirect: true,
-      items: [...localItems, ...syncedItems]
+      items: syncedItems
     };
   }
 
@@ -8700,6 +8707,10 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
   const chatTabNewChatBtn = $('btn-chat-tab-new-chat');
   if (chatTabNewChatBtn) {
     chatTabNewChatBtn.addEventListener('click', async () => {
+      if (isDirectModelSelected()) {
+        await window.knitz.newChat();
+        return;
+      }
       if (!window.knitz.unifiedNewChat) return;
       if (unifiedState && unifiedState.showWebViewFallback && window.knitz.unifiedSetWebViewFallback) {
         await window.knitz.unifiedSetWebViewFallback(false);
@@ -8726,6 +8737,10 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     renderUnifiedHistoryTab();
   });
   $('btn-history-new-chat').addEventListener('click', async () => {
+    if (isDirectModelSelected()) {
+      await window.knitz.newChat();
+      return;
+    }
     if (!window.knitz.unifiedNewChat) return;
     if (unifiedState && unifiedState.showWebViewFallback && window.knitz.unifiedSetWebViewFallback) {
       await window.knitz.unifiedSetWebViewFallback(false);
@@ -9185,9 +9200,14 @@ $('btn-settings-check-updates').addEventListener('click', async () => {
     renderAll();
   });
   $('btn-top-unified-toggle').addEventListener('click', async () => {
-    if (!window.knitz.unifiedSetWebViewFallback) return;
-    const st = await window.knitz.unifiedSetWebViewFallback(false);
-    if (st) unifiedState = st;
+    if (isDirectModelSelected() && window.knitz.unifiedSetModel) {
+      const st = await window.knitz.unifiedSetModel('knitz-v1');
+      if (st) unifiedState = st;
+    }
+    if (window.knitz.unifiedSetWebViewFallback) {
+      const st = await window.knitz.unifiedSetWebViewFallback(false);
+      if (st) unifiedState = st;
+    }
     renderAll();
   });
 
