@@ -3152,3 +3152,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 @media (prefers-reduced-motion: reduce) {
   .agent-fresh-hero { animation: none; }
 }
+/* Agent options menu: top right of the Agent page */
+.agent-workspace { position: relative; }
+.agent-workspace > .agent-top-settings-menu { position: absolute; top: 8px; right: 12px; z-index: 45; }
+.agent-workspace > .agent-top-settings-menu > .bar-menu-pop { position: absolute; top: calc(100% + 6px); right: 0; left: auto; }
+
+/* Draggable rail icons */
+.sidebar-rail .sidebar-mode-tab { -webkit-app-region: no-drag; }
+.sidebar-rail .sidebar-mode-tab.rail-dragging { opacity: 0.4; }

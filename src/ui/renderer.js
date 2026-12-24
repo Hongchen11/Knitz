@@ -2347,6 +2347,7 @@ function escapeHtml(str) {
     formTitle.textContent = 'Editing ' + s.name;
     $('mcp-add').textContent = 'Save changes';
     $('mcp-cancel').style.display = '';
+    $('mcp-tab-custom').click();
     form.open = true;
     status(s.envKeys.length ? 'Leave a value after = empty to keep the saved one.' : '');
     $(focusId).focus();
@@ -2356,8 +2357,9 @@ function escapeHtml(str) {
     status(done);
     $('mcp-presets').replaceChildren(...res.presets.map((p) => {
       const short = { 'Project files': 'Files', 'Sequential thinking': 'Thinking', 'Browser (Playwright)': 'Browser' }[p.label] || p.label;
-      const el = button(`+ ${short}`, async () => show(await window.knitz.mcpAdd({ name: p.id, command: p.command, args: p.args }), `Added ${p.label}.`));
+      const el = button(short, async () => show(await window.knitz.mcpAdd({ name: p.id, command: p.command, args: p.args }), `Added ${p.label}.`));
       el.disabled = res.servers.some((s) => s.name === p.id);
+      el.insertAdjacentHTML('afterbegin', el.disabled ? '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>' : '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>');
       return el;
     }));
     $('mcp-list').replaceChildren(...res.servers.map((s) => {
@@ -2380,7 +2382,7 @@ function escapeHtml(str) {
       const actions = document.createElement('details');
       actions.className = 'mcp-menu';
       const more = document.createElement('summary');
-      more.textContent = '⋯';
+      more.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>';
       more.setAttribute('aria-label', `Actions for ${s.name}`);
       const menu = document.createElement('div');
       menu.className = 'mcp-menu-pop';
