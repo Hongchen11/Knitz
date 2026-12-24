@@ -88,6 +88,7 @@ contextBridge.exposeInMainWorld('knitz', {
   agentSaveReturnedFile: (relativePath) => ipcRenderer.invoke('agent:save-returned-file', relativePath),
   agentUpdateConfig: (patch) => ipcRenderer.invoke('agent:update-config', patch),
   mcpList: () => ipcRenderer.invoke('knitz:mcp-list'),
+  mcpBrowse: (query) => ipcRenderer.invoke('knitz:mcp-browse', query),
   mcpAdd: (server) => ipcRenderer.invoke('knitz:mcp-add', server),
   mcpGet: (name) => ipcRenderer.invoke('knitz:mcp-get', name),
   mcpUpdate: (original, server) => ipcRenderer.invoke('knitz:mcp-update', original, server),

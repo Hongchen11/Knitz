@@ -4434,6 +4434,7 @@ function registerIpcHandlers() {
     }
   };
   ipc.handle('knitz:mcp-list', () => mcpReply(() => ({})));
+  ipc.handle('knitz:mcp-browse', (_e, query) => mcpReply(async () => ({ results: await require('./agent/mcp-registry').searchRegistry(query) })));
   ipc.handle('knitz:mcp-add', (_e, server) => mcpReply((mcp) => mcp.saveServer(server)));
   ipc.handle('knitz:mcp-get', (_e, name) => mcpReply((mcp) => ({ server: mcp.getServer(String(name)) })));
   ipc.handle('knitz:mcp-update', (_e, original, server) => mcpReply((mcp) => mcp.updateServer(String(original), server)));
