@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 const fs = require('fs');
@@ -10,6 +11,7 @@ const WAL_FRAME_HEADER_SIZE = 24;
 const WAL_MAGIC_LE = 0x377f0682;
 const WAL_MAGIC_BE = 0x377f0683;
 
+/** @type {Promise<any> | null} */
 let sqlJsPromise = null;
 
 function getSqlJs() {
