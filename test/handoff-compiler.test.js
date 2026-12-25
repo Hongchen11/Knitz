@@ -24,30 +24,49 @@ function context(overrides = {}) {
   };
 }
 
-const TARGET = { targetProviderId: 'gemini', targetAccountId: 'a2', userPrompt: 'Continue' };
+function artifact(overrides = {}) {
+  return {
+    key: 'alpha.js',
+    filename: 'alpha.js',
+    language: 'javascript',
+    version: 1,
+    lineCount: 1,
+    content: 'const alpha = 1;',
+    revision: 3,
+    updatedAt: 1000,
+    symbols: [],
+    origin: 'assistant',
+    status: 'active',
+    providerId: 'claude',
+    accountId: 'a1',
+    ...overrides
+  };
+}
+
+const TARGET = { targetProvider: 'gemini', targetAccountId: 'a2', userPrompt: 'Continue' };
 
 test('no context, or an empty revision 0 context, needs no handoff', () => {
-  for (const ctx of [null, context({ revision: 0, turns: [] })]) {
-    const result = compileSmartHandoff({ context: ctx, ...TARGET });
+  for (const ctx of [null, context({ revision: 0, turns: [], name: '', objective: '' })]) {
+    const result = compileSmartHandoff(ctx, TARGET);
     assert.strictEqual(result.needed, false);
-    assert.strictEqual(result.combined, TARGET.userPrompt);
+    assert.strictEqual(result.combinedPrompt, TARGET.userPrompt);
   }
 });
 
+test('a revision 0 project seed still needs a handoff', () => {
+  const result = compileSmartHandoff(context({ revision: 0, turns: [] }), TARGET);
+  assert.strictEqual(result.needed, true);
+  assert.ok(result.handoff.includes('Build the demo'));
+});
+
 test('a target view already synced to the current revision needs no handoff', () => {
-  const result = compileSmartHandoff({
-    context: context({ syncedViews: { 'gemini::a2': 3 } }),
-    ...TARGET
-  });
+  const result = compileSmartHandoff(context({ syncedViews: { 'gemini::a2': 3 } }), TARGET);
   assert.strictEqual(result.needed, false);
-  assert.strictEqual(result.combined, TARGET.userPrompt);
+  assert.strictEqual(result.combinedPrompt, TARGET.userPrompt);
 });
 
 test('a target view synced to an older revision gets a delta', () => {
-  const result = compileSmartHandoff({
-    context: context({ syncedViews: { 'gemini::a2': 1 } }),
-    ...TARGET
-  });
+  const result = compileSmartHandoff(context({ syncedViews: { 'gemini::a2': 1 } }), TARGET);
   assert.strictEqual(result.needed, true);
   assert.strictEqual(result.isDelta, true);
   assert.strictEqual(result.fromRevision, 1);
@@ -57,58 +76,106 @@ test('a target view synced to an older revision gets a delta', () => {
 });
 
 test('ignoreViewSync forces a full handoff even when synced', () => {
-  const result = compileSmartHandoff({
-    context: context({ syncedViews: { 'gemini::a2': 3 } }),
-    ...TARGET,
-    ignoreViewSync: true
-  });
+  const result = compileSmartHandoff(
+    context({ syncedViews: { 'gemini::a2': 3 } }),
+    { ...TARGET, ignoreViewSync: true }
+  );
   assert.strictEqual(result.needed, true);
   assert.strictEqual(result.isDelta, false);
 });
 
-test('isolateMemory adds the memory policy to the handoff and the combined prompt', () => {
-  const result = compileSmartHandoff({ context: context(), ...TARGET, isolateMemory: true });
-  assert.strictEqual(result.needed, true);
+test('isolateMemory adds the memory policy to handoff and combined prompt', () => {
+  const result = compileSmartHandoff(context(), { ...TARGET, isolateMemory: true });
   assert.ok(result.handoff.includes('Memory Policy'));
-  assert.ok(result.combined.includes('Use ONLY the Knitz shared context'));
+  assert.ok(result.combinedPrompt.includes('Use ONLY the Knitz shared context'));
 });
 
-test('resumeInterrupted forces a full handoff carrying the interrupted state', () => {
-  const result = compileSmartHandoff({
-    context: context({
+test('resumeInterrupted overrides a synced view and includes the interrupted state', () => {
+  const result = compileSmartHandoff(
+    context({
       syncedViews: { 'gemini::a2': 3 },
       lastInterruptedTurn: {
         revision: 3,
         providerId: 'claude',
-        accountId: 'a1',
-        userPrompt: 'Finish the demo',
-        partialText: 'Half way there',
-        partialToolCalls: []
+        userPrompt: 'Finish the script',
+        partialText: 'Partial output',
+        partialToolCalls: [
+          { id: 'tc1', toolName: 'python', title: 'calc', language: 'python', inputScript: 'print(1)', output: '1' }
+        ]
       }
     }),
-    ...TARGET,
-    userPrompt: '',
-    resumeInterrupted: true
-  });
+    { ...TARGET, userPrompt: '', resumeInterrupted: true }
+  );
   assert.strictEqual(result.needed, true);
   assert.strictEqual(result.isDelta, false);
+  assert.strictEqual(result.stats.hasInterruptedState, true);
   assert.ok(result.handoff.includes('INTERRUPTED STATE'));
-  assert.ok(result.handoff.includes('Finish the demo'));
-  assert.ok(result.combined.includes('Continue and complete the interrupted task above.'));
+  assert.ok(result.handoff.includes('Finish the script'));
+  assert.ok(result.handoff.includes('print(1)'));
+  assert.ok(result.combinedPrompt.includes('Continue and complete'));
 });
 
-test('pinned and auto constraints are de-duplicated and capped at 8', () => {
+test('pinned and auto constraints are de-duplicated and capped at eight', () => {
   const pinned = Array.from({ length: 10 }, (_, i) => `Constraint ${i + 1}`);
-  const result = compileSmartHandoff({
-    context: context({
-      pinnedConstraints: [...pinned, 'Constraint 1'],
-      autoConstraints: ['Constraint 2', 'Constraint 11']
-    }),
-    ...TARGET
-  });
-  const occurrences = result.handoff.split('- Constraint 1\n').length - 1;
-  assert.strictEqual(occurrences, 1);
+  const result = compileSmartHandoff(
+    context({ pinnedConstraints: [...pinned, 'Constraint 1'], autoConstraints: ['Constraint 2', 'Constraint 11'] }),
+    TARGET
+  );
+  assert.strictEqual(result.handoff.split('- Constraint 1\n').length - 1, 1);
   assert.ok(result.handoff.includes('- Constraint 8'));
-  assert.ok(!result.handoff.includes('- Constraint 9'));
-  assert.ok(!result.handoff.includes('- Constraint 11'));
+  assert.ok(!result.handoff.includes('Constraint 9'));
+  assert.ok(!result.handoff.includes('Constraint 11'));
+});
+
+test('custom handoff text is used verbatim and flagged', () => {
+  const result = compileSmartHandoff(context(), { ...TARGET, customHandoffText: '  My own summary.  ' });
+  assert.strictEqual(result.isCustomHandoff, true);
+  assert.strictEqual(result.handoff, 'My own summary.');
+  assert.ok(result.combinedPrompt.startsWith('My own summary.'));
+  assert.ok(result.combinedPrompt.includes(TARGET.userPrompt));
+});
+
+test('a mentioned artifact is inlined and unmentioned old artifacts go to the manifest', () => {
+  const artifacts = {
+    'alpha.js': artifact(),
+    'beta.js': artifact({ key: 'beta.js', filename: 'beta.js', content: 'const betaValue = 2;', revision: 1, updatedAt: 900 }),
+    'gamma.js': artifact({ key: 'gamma.js', filename: 'gamma.js', content: 'const gammaValue = 3;', revision: 1, updatedAt: 800 })
+  };
+  const result = compileSmartHandoff(
+    context({ revision: 10, artifacts }),
+    { ...TARGET, userPrompt: 'Please update alpha.js' }
+  );
+  assert.strictEqual(result.stats.includedArtifactCount, 1);
+  assert.strictEqual(result.stats.omittedArtifactCount, 2);
+  assert.ok(result.handoff.includes('const alpha = 1;'));
+  assert.ok(result.handoff.includes('Other Project Files'));
+  assert.ok(result.handoff.includes('beta.js'));
+  assert.ok(!result.handoff.includes('const betaValue = 2;'));
+  const attachment = result.attachments.find((a) => a.filename === 'alpha.js');
+  assert.strictEqual(attachment.alreadyInline, true);
+});
+
+test('a large artifact is attached with a head and tail preview', () => {
+  const lines = Array.from({ length: 400 }, (_, i) => `line ${i} ${'x'.repeat(20)}`);
+  const content = lines.join('\n');
+  const result = compileSmartHandoff(
+    context({ artifacts: { 'big.js': artifact({ key: 'big.js', filename: 'big.js', content, lineCount: 400 }) } }),
+    { ...TARGET, userPrompt: 'Please update big.js' }
+  );
+  assert.ok(result.handoff.includes('line 0 '));
+  assert.ok(result.handoff.includes('line 399 '));
+  assert.ok(!result.handoff.includes('line 200 '));
+  const attachment = result.attachments.find((a) => a.filename === 'big.js');
+  assert.strictEqual(attachment.alreadyInline, false);
+  assert.strictEqual(attachment.content, content);
+});
+
+test('stats describe the compiled handoff', () => {
+  const result = compileSmartHandoff(context(), TARGET);
+  assert.strictEqual(result.needed, true);
+  assert.strictEqual(result.stats.compiledChars, result.handoff.length);
+  assert.strictEqual(result.stats.estimatedTokens, Math.ceil(result.handoff.length / 4));
+  assert.ok(result.stats.rawChars > 0);
+  assert.ok(result.stats.savedPercent >= 0 && result.stats.savedPercent <= 96);
+  assert.ok(result.combinedPrompt.endsWith(TARGET.userPrompt));
 });
