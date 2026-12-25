@@ -56,7 +56,7 @@ test('no context, or an empty revision 0 context, needs no handoff', () => {
 test('a revision 0 project seed still needs a handoff', () => {
   const result = compileSmartHandoff(context({ revision: 0, turns: [] }), TARGET);
   assert.strictEqual(result.needed, true);
-  assert.ok(result.handoff.includes('Build the demo'));
+  assert.ok(result.handoffText.includes('Build the demo'));
 });
 
 test('a target view already synced to the current revision needs no handoff', () => {
@@ -71,8 +71,8 @@ test('a target view synced to an older revision gets a delta', () => {
   assert.strictEqual(result.isDelta, true);
   assert.strictEqual(result.fromRevision, 1);
   assert.strictEqual(result.toRevision, 3);
-  assert.ok(result.handoff.includes('Context Update'));
-  assert.ok(result.handoff.includes('Revisions 2..3'));
+  assert.ok(result.handoffText.includes('Context Update'));
+  assert.ok(result.handoffText.includes('Revisions 2..3'));
 });
 
 test('ignoreViewSync forces a full handoff even when synced', () => {
@@ -86,8 +86,8 @@ test('ignoreViewSync forces a full handoff even when synced', () => {
 
 test('isolateMemory adds the memory policy to handoff and combined prompt', () => {
   const result = compileSmartHandoff(context(), { ...TARGET, isolateMemory: true });
-  assert.ok(result.handoff.includes('Memory Policy'));
-  assert.ok(result.combinedPrompt.includes('Use ONLY the Knitz shared context'));
+  assert.ok(result.handoffText.includes('Memory Policy'));
+  assert.ok(result.combinedPrompt.includes('Continue seamlessly from ONLY the shared Knitz context'));
 });
 
 test('resumeInterrupted overrides a synced view and includes the interrupted state', () => {
@@ -109,9 +109,9 @@ test('resumeInterrupted overrides a synced view and includes the interrupted sta
   assert.strictEqual(result.needed, true);
   assert.strictEqual(result.isDelta, false);
   assert.strictEqual(result.stats.hasInterruptedState, true);
-  assert.ok(result.handoff.includes('INTERRUPTED STATE'));
-  assert.ok(result.handoff.includes('Finish the script'));
-  assert.ok(result.handoff.includes('print(1)'));
+  assert.ok(result.handoffText.includes('INTERRUPTED STATE'));
+  assert.ok(result.handoffText.includes('Finish the script'));
+  assert.ok(result.handoffText.includes('print(1)'));
   assert.ok(result.combinedPrompt.includes('Continue and complete'));
 });
 
@@ -121,16 +121,16 @@ test('pinned and auto constraints are de-duplicated and capped at eight', () => 
     context({ pinnedConstraints: [...pinned, 'Constraint 1'], autoConstraints: ['Constraint 2', 'Constraint 11'] }),
     TARGET
   );
-  assert.strictEqual(result.handoff.split('- Constraint 1\n').length - 1, 1);
-  assert.ok(result.handoff.includes('- Constraint 8'));
-  assert.ok(!result.handoff.includes('Constraint 9'));
-  assert.ok(!result.handoff.includes('Constraint 11'));
+  assert.strictEqual(result.handoffText.split('- Constraint 1\n').length - 1, 1);
+  assert.ok(result.handoffText.includes('- Constraint 8'));
+  assert.ok(!result.handoffText.includes('Constraint 9'));
+  assert.ok(!result.handoffText.includes('Constraint 11'));
 });
 
 test('custom handoff text is used verbatim and flagged', () => {
-  const result = compileSmartHandoff(context(), { ...TARGET, customHandoffText: '  My own summary.  ' });
+  const result = compileSmartHandoff(context({ customHandoffText: '  My own summary.  ' }), TARGET);
   assert.strictEqual(result.isCustomHandoff, true);
-  assert.strictEqual(result.handoff, 'My own summary.');
+  assert.strictEqual(result.handoffText, 'My own summary.');
   assert.ok(result.combinedPrompt.startsWith('My own summary.'));
   assert.ok(result.combinedPrompt.includes(TARGET.userPrompt));
 });
@@ -147,10 +147,10 @@ test('a mentioned artifact is inlined and unmentioned old artifacts go to the ma
   );
   assert.strictEqual(result.stats.includedArtifactCount, 1);
   assert.strictEqual(result.stats.omittedArtifactCount, 2);
-  assert.ok(result.handoff.includes('const alpha = 1;'));
-  assert.ok(result.handoff.includes('Other Project Files'));
-  assert.ok(result.handoff.includes('beta.js'));
-  assert.ok(!result.handoff.includes('const betaValue = 2;'));
+  assert.ok(result.handoffText.includes('const alpha = 1;'));
+  assert.ok(result.handoffText.includes('Other Project Files'));
+  assert.ok(result.handoffText.includes('beta.js'));
+  assert.ok(!result.handoffText.includes('const betaValue = 2;'));
   const attachment = result.attachments.find((a) => a.filename === 'alpha.js');
   assert.strictEqual(attachment.alreadyInline, true);
 });
@@ -162,9 +162,9 @@ test('a large artifact is attached with a head and tail preview', () => {
     context({ artifacts: { 'big.js': artifact({ key: 'big.js', filename: 'big.js', content, lineCount: 400 }) } }),
     { ...TARGET, userPrompt: 'Please update big.js' }
   );
-  assert.ok(result.handoff.includes('line 0 '));
-  assert.ok(result.handoff.includes('line 399 '));
-  assert.ok(!result.handoff.includes('line 200 '));
+  assert.ok(result.handoffText.includes('line 0 '));
+  assert.ok(result.handoffText.includes('line 399 '));
+  assert.ok(!result.handoffText.includes('line 200 '));
   const attachment = result.attachments.find((a) => a.filename === 'big.js');
   assert.strictEqual(attachment.alreadyInline, false);
   assert.strictEqual(attachment.content, content);
@@ -173,8 +173,8 @@ test('a large artifact is attached with a head and tail preview', () => {
 test('stats describe the compiled handoff', () => {
   const result = compileSmartHandoff(context(), TARGET);
   assert.strictEqual(result.needed, true);
-  assert.strictEqual(result.stats.compiledChars, result.handoff.length);
-  assert.strictEqual(result.stats.estimatedTokens, Math.ceil(result.handoff.length / 4));
+  assert.strictEqual(result.stats.compiledChars, result.handoffText.length);
+  assert.strictEqual(result.stats.estimatedTokens, Math.ceil(result.handoffText.length / 4));
   assert.ok(result.stats.rawChars > 0);
   assert.ok(result.stats.savedPercent >= 0 && result.stats.savedPercent <= 96);
   assert.ok(result.combinedPrompt.endsWith(TARGET.userPrompt));
