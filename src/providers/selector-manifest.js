@@ -119,7 +119,7 @@ function signSelectorManifest(payload, privateKeyPem) {
  *
  * @param {unknown} rawManifest
  * @param {string | crypto.KeyObject} publicKeyPem
- * @returns {{ ok: true, manifest: { schemaVersion: number, version: string, updatedAt: string, selectors: Record<string, Record<string, string[]>>, signature: string } } | { ok: false, reason: string }}
+ * @returns {{ ok: boolean, reason?: string, manifest?: { schemaVersion: number, version: string, updatedAt: string, selectors: Record<string, Record<string, string[]>>, signature: string } }} reason is set when ok is false, manifest when it is true
  */
 function verifySelectorManifest(rawManifest, publicKeyPem) {
   if (!publicKeyPem || (typeof publicKeyPem === 'string' && !publicKeyPem.trim())) {

@@ -6,7 +6,7 @@
     "target": "ES2022",
     "module": "commonjs",
     "moduleResolution": "node",
-    "lib": ["ES2022", "DOM"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "allowJs": true,
     "checkJs": false,
     "noEmit": true,
@@ -27,7 +27,10 @@
     "src/view-focus.js",
     "src/stream-parsing.js",
     "src/providers/selectors.js",
+    "src/providers/selector-manifest.js",
+    "src/providers/dom-heuristics.js",
     "src/providers/requests.js",
+    "src/providers/dom-markdown.js",
     "src/handoff/artifacts.js",
     "src/handoff/relevance.js",
     "src/handoff/compiler.js",
@@ -36,6 +39,8 @@
     "src/agent/multi-ai-router.js",
     "src/agent/token-saver.js",
     "src/agent/tool-schemas.js",
+    "src/agent/mcp-client.js",
+    "src/agent/mcp-manager.js",
     "src/safe-json.js",
     "src/connectivity-helper.js",
     "src/ui/activity-groups.js",
@@ -54,6 +59,7 @@
     "src/unified-chat/artifact-store.js",
     "src/unified-chat/interruption-window.js",
     "src/unified-chat/unified-controller.js",
-    "src/agent/context-index.js"
+    "src/agent/context-index.js",    
+        "src/chromium-cookies.js"
   ]
 }

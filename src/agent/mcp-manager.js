@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // MCP servers come from a user-level file only, so a cloned project cannot add commands.
@@ -9,6 +10,13 @@ const { McpClient } = require('./mcp-client');
 const CONFIG_PATH = path.join(os.homedir(), '.knitz', 'mcp.json');
 const MAX_RESULT = 12000;
 
+/**
+ * @typedef {{command: string, args?: string[], env?: Record<string, string>}} McpServer
+ * @typedef {{name?: string, command?: string, args?: any[], env?: Record<string, string>}} McpServerInput
+ * @typedef {{cwd?: string, configPath?: string}} McpServerOptions
+ */
+
+/** @returns {Record<string, McpServer>} */
 function loadServers(configPath = CONFIG_PATH) {
   let raw;
   try {
@@ -24,6 +32,13 @@ function loadServers(configPath = CONFIG_PATH) {
   }
 }
 
+/**
+ * @template T
+ * @param {string} name
+ * @param {McpServerOptions | undefined} options
+ * @param {(client: McpClient) => Promise<T>} work
+ * @returns {Promise<T>}
+ */
 async function withServer(name, { cwd, configPath } = {}, work) {
   const servers = loadServers(configPath);
   if (!Object.prototype.hasOwnProperty.call(servers, name)) {
@@ -39,11 +54,21 @@ async function withServer(name, { cwd, configPath } = {}, work) {
   }
 }
 
+/**
+ * @param {string} name
+ * @param {McpServerOptions} [options]
+ */
 async function listServerTools(name, options) {
   const tools = await withServer(name, options, (client) => client.listTools());
   return tools.map((t) => ({ name: t.name, description: String(t.description || '').slice(0, 200), inputSchema: t.inputSchema }));
 }
 
+/**
+ * @param {string} name
+ * @param {string} tool
+ * @param {object} [input]
+ * @param {McpServerOptions} [options]
+ */
 async function callServerTool(name, tool, input, options) {
   const res = await withServer(name, options, (client) => client.callTool(tool, input));
   const text = (res.content || []).map((c) => (c.type === 'text' ? c.text : `[${c.type} content]`)).join('\n');
@@ -57,6 +82,10 @@ const PRESETS = [
   { id: 'playwright', label: 'Browser (Playwright)', command: 'npx', args: ['-y', '@playwright/mcp@latest'] }
 ];
 
+/**
+ * @param {Record<string, McpServer>} servers
+ * @param {string} configPath
+ */
 function writeServers(servers, configPath) {
   let file = {};
   try {
@@ -68,6 +97,7 @@ function writeServers(servers, configPath) {
   fs.writeFileSync(configPath, `${JSON.stringify({ ...file, mcpServers: servers }, null, 2)}\n`, 'utf8');
 }
 
+/** @param {McpServerInput} [server] */
 function saveServer({ name, command, args = [], env = {} } = {}, configPath = CONFIG_PATH) {
   const id = String(name || '').trim();
   const cmd = String(command || '').trim();
@@ -94,7 +124,11 @@ function getServer(name, configPath = CONFIG_PATH) {
   return { name, command, args, envKeys: Object.keys(env) };
 }
 
-// Renames and/or edits a server. An env entry with an empty value keeps the saved value.
+/**
+ * Renames and/or edits a server. An env entry with an empty value keeps the saved value.
+ * @param {string} original
+ * @param {McpServerInput} [server]
+ */
 function updateServer(original, { name, command, args = [], env = {} } = {}, configPath = CONFIG_PATH) {
   const id = String(name || '').trim();
   const cmd = String(command || '').trim();

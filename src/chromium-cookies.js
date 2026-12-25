@@ -1,3 +1,5 @@
+// @ts-check
+
 'use strict';
 
 /**
@@ -12,6 +14,12 @@
  * Chrome's newer "app-bound" (v20) cookies cannot be read by other apps; we report that.
  */
 
+/**
+ * @typedef {{ kind: 'gcm' | 'cbc', key: Buffer }} KeyInfo
+ * @typedef {{ name: string, value: string, host: string, path: string, expiry: number,
+ *   isSecure: number, isHttpOnly: number, sameSite: number, originAttributes: string }} ImportedCookie
+ */
+
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -21,6 +29,7 @@ const initSqlJs = require('sql.js');
 const AI_COOKIE_DOMAINS = ['claude.ai', 'anthropic.com', 'chatgpt.com', 'openai.com', 'google.com'];
 const WINDOWS_EPOCH_OFFSET_SEC = 11644473600;
 
+/** @type {Record<string, string>} */
 const MAC_KEYCHAIN_SERVICE = {
   chrome: 'Chrome Safe Storage',
   edge: 'Microsoft Edge Safe Storage',
@@ -29,7 +38,10 @@ const MAC_KEYCHAIN_SERVICE = {
   chromium: 'Chromium Safe Storage'
 };
 
+/** @type {Promise<any> | null} */
 let sqlPromise = null;
+
+/** @returns {Promise<any>} */
 function getSql() {
   if (!sqlPromise) {
     const wasmBinary = fs.readFileSync(require.resolve('sql.js/dist/sql-wasm.wasm'));
@@ -38,6 +50,10 @@ function getSql() {
   return sqlPromise;
 }
 
+/**
+ * @param {unknown} domain
+ * @returns {boolean}
+ */
 function isAiCookieDomain(domain) {
   const d = String(domain || '').replace(/^\./, '').toLowerCase();
   return AI_COOKIE_DOMAINS.some((root) => d === root || d.endsWith(`.${root}`));
@@ -50,13 +66,22 @@ function isAiCookieDomain(domain) {
  */
 const DEVICE_BOUND_SESSION_FEATURES = ['EnableBoundSessionCredentials', 'DeviceBoundSessions'];
 
-/** Extra launch flags so the key is predictable where the OS allows it */
+/**
+ * Extra launch flags so the key is predictable where the OS allows it
+ * @param {string} [platform]
+ * @returns {string[]}
+ */
 function chromiumPlatformFlags(platform = process.platform) {
   const flags = [`--disable-features=${DEVICE_BOUND_SESSION_FEATURES.join(',')}`];
   if (platform === 'linux') flags.push('--password-store=basic');
   return flags;
 }
 
+/**
+ * @param {any} SQL
+ * @param {string} file
+ * @returns {number}
+ */
 function countDeviceBoundSessions(SQL, file) {
   if (!fs.existsSync(file)) return 0;
   const db = new SQL.Database(fs.readFileSync(file));
@@ -74,6 +99,8 @@ function countDeviceBoundSessions(SQL, file) {
  * session bound to the device can never work in the app, so forget it (its Google cookies and
  * the binding) and let the person sign in again, unbound. Call only while the browser is closed.
  * Returns true when something was cleared.
+ * @param {string} userDataDir
+ * @returns {Promise<boolean>}
  */
 async function clearDeviceBoundGoogleSession(userDataDir) {
   const networkDir = path.join(userDataDir, 'Default', 'Network');
@@ -103,8 +130,13 @@ async function clearDeviceBoundGoogleSession(userDataDir) {
   return true;
 }
 
+/** @type {Map<string, KeyInfo>} */
 const keyCache = new Map();
 
+/**
+ * @param {string} userDataDir
+ * @returns {KeyInfo}
+ */
 function getWindowsKey(userDataDir) {
   const localState = JSON.parse(fs.readFileSync(path.join(userDataDir, 'Local State'), 'utf8'));
   const encKey = Buffer.from(localState.os_crypt.encrypted_key, 'base64');
@@ -121,18 +153,29 @@ function getWindowsKey(userDataDir) {
   return { kind: 'gcm', key: Buffer.from(out.trim(), 'base64') };
 }
 
+/**
+ * @param {string} browserId
+ * @returns {KeyInfo}
+ */
 function getMacKey(browserId) {
   const service = MAC_KEYCHAIN_SERVICE[browserId] || MAC_KEYCHAIN_SERVICE.chrome;
   const password = execFileSync('security', ['find-generic-password', '-w', '-s', service], { encoding: 'utf8' }).trim();
   return { kind: 'cbc', key: crypto.pbkdf2Sync(password, 'saltysalt', 1003, 16, 'sha1') };
 }
 
+/** @returns {KeyInfo} */
 function getLinuxKey() {
   return { kind: 'cbc', key: crypto.pbkdf2Sync('peanuts', 'saltysalt', 1, 16, 'sha1') };
 }
 
+/**
+ * @param {string} userDataDir
+ * @param {string} browserId
+ * @returns {KeyInfo}
+ */
 function getKey(userDataDir, browserId) {
   if (keyCache.has(userDataDir)) return keyCache.get(userDataDir);
+  /** @type {KeyInfo} */
   let k;
   if (process.platform === 'win32') k = getWindowsKey(userDataDir);
   else if (process.platform === 'darwin') k = getMacKey(browserId);
@@ -141,15 +184,23 @@ function getKey(userDataDir, browserId) {
   return k;
 }
 
+/**
+ * @param {Buffer} buf
+ * @param {KeyInfo} keyInfo
+ * @param {number} dbVersion
+ * @param {string} host
+ * @returns {string | null}
+ */
 function decryptValue(buf, keyInfo, dbVersion, host) {
   const prefix = buf.slice(0, 3).toString();
   if (prefix === 'v20') {
-    const err = new Error('app-bound');
+    const err = /** @type {Error & { code?: string }} */ (new Error('app-bound'));
     err.code = 'APP_BOUND';
     throw err;
   }
   if (prefix !== 'v10' && prefix !== 'v11') return null;
 
+  /** @type {Buffer} */
   let plain;
   if (keyInfo.kind === 'gcm') {
     const nonce = buf.slice(3, 15);
@@ -169,6 +220,10 @@ function decryptValue(buf, keyInfo, dbVersion, host) {
   return plain.toString('utf8');
 }
 
+/**
+ * @param {string} userDataDir
+ * @returns {string | null}
+ */
 function findCookiesFile(userDataDir) {
   for (const rel of [['Default', 'Network', 'Cookies'], ['Default', 'Cookies']]) {
     const p = path.join(userDataDir, ...rel);
@@ -181,11 +236,15 @@ function findCookiesFile(userDataDir) {
  * Returns { cookies, locked, appBound }.
  * cookies use the same row shape as firefox-importer (host, name, value, path, expiry, ...)
  * locked: the browser is still running and holds the file (try again after it closes).
+ * @param {string} userDataDir
+ * @param {{ browserId?: string }} [options]
+ * @returns {Promise<{ cookies: ImportedCookie[], locked: boolean, appBound: boolean }>}
  */
 async function readChromiumCookies(userDataDir, { browserId = 'chrome' } = {}) {
   const file = findCookiesFile(userDataDir);
   if (!file) return { cookies: [], locked: false, appBound: false };
 
+  /** @type {Buffer} */
   let bytes;
   try {
     bytes = fs.readFileSync(file);
@@ -198,6 +257,7 @@ async function readChromiumCookies(userDataDir, { browserId = 'chrome' } = {}) {
 
   const SQL = await getSql();
   const db = new SQL.Database(bytes);
+  /** @type {Array<[string, string, string | null, Uint8Array | null, string | null, number, number, number, number, number]>} */
   let rows = [];
   let dbVersion = 0;
   try {
@@ -213,6 +273,7 @@ async function readChromiumCookies(userDataDir, { browserId = 'chrome' } = {}) {
   if (aiRows.length === 0) return { cookies: [], locked: false, appBound: false };
 
   const keyInfo = getKey(userDataDir, browserId);
+  /** @type {ImportedCookie[]} */
   const cookies = [];
   let appBound = false;
 

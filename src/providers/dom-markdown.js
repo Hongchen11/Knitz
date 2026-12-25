@@ -1,4 +1,4 @@
-// @ts-nocheck
+// @ts-check
 'use strict';
 
 /**
@@ -113,6 +113,7 @@ function annotateMarkdown(clone, { editorTexts = [] } = {}) {
 
   // Code first, so nothing below touches it
   const editors = Array.from(clone.querySelectorAll('.cm-content'));
+  /** @type {Element[]} */
   const codeHosts = Array.from(clone.querySelectorAll('pre'));
   for (const ed of editors) {
     if (!ed.closest('pre')) codeHosts.push(ed.closest('.cm-editor') || ed);
@@ -171,7 +172,9 @@ function annotateMarkdown(clone, { editorTexts = [] } = {}) {
     const md = linkToMarkdown(a.textContent, a.getAttribute('href'));
     if (md) a.replaceWith(text(md));
   }
-  for (const box of Array.from(clone.querySelectorAll('li input[type="checkbox"]'))) {
+  /** @type {HTMLInputElement[]} */
+  const checkboxes = Array.from(clone.querySelectorAll('li input[type="checkbox"]'));
+  for (const box of checkboxes) {
     box.replaceWith(text(box.checked || box.hasAttribute('checked') ? '[x] ' : '[ ] '));
   }
   for (const h of clone.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
