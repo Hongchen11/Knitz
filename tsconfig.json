@@ -27,6 +27,8 @@
     "src/view-focus.js",
     "src/stream-parsing.js",
     "src/providers/selectors.js",
+    "src/providers/selector-manifest.js",
+    "src/providers/dom-heuristics.js",
     "src/providers/requests.js",
     "src/handoff/artifacts.js",
     "src/handoff/relevance.js",
