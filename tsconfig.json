@@ -38,6 +38,8 @@
     "src/agent/multi-ai-router.js",
     "src/agent/token-saver.js",
     "src/agent/tool-schemas.js",
+    "src/agent/mcp-client.js",
+    "src/agent/mcp-manager.js",
     "src/safe-json.js",
     "src/connectivity-helper.js",
     "src/ui/activity-groups.js",

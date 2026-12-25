@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Minimal MCP client over stdio (newline-delimited JSON-RPC 2.0).
@@ -18,6 +19,9 @@ function buildSpawn(command, args, platform = process.platform) {
 }
 
 class McpClient {
+  /**
+   * @param {{command: string, args?: string[], env?: Record<string, string>, cwd?: string, timeoutMs?: number}} config
+   */
   constructor({ command, args = [], env = {}, cwd, timeoutMs = 60000 }) {
     this.config = { command, args, env, cwd };
     this.timeoutMs = timeoutMs;
