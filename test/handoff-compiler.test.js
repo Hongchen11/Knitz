@@ -85,7 +85,7 @@ test('ignoreViewSync forces a full handoff even when synced', () => {
 });
 
 test('isolateMemory adds the memory policy to handoff and combined prompt', () => {
-  const result = compileSmartHandoff(context(), { ...TARGET, isolateMemory: true });
+  const result = compileSmartHandoff(context(), { ...TARGET, userPrompt: '', isolateMemory: true });
   assert.ok(result.handoffText.includes('Memory Policy'));
   assert.ok(result.combinedPrompt.includes('Continue seamlessly from ONLY the shared Knitz context'));
 });
