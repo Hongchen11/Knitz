@@ -37,6 +37,20 @@ const EDGE_WIN_X86 = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\mse
 const CHROME_MAC = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const FIREFOX_MAC = '/Applications/Firefox.app/Contents/MacOS/firefox';
 
+// The real globals, captured once before any test fakes them. Restoring from a
+// snapshot taken inside loadBrowsers would restore the previous test's fakes
+// instead, because the second load in a file runs before the first test's
+// t.after has put the real values back.
+const REAL = {
+  existsSync: fs.existsSync,
+  homedir: os.homedir,
+  execFileSync: childProcess.execFileSync,
+  platform: Object.getOwnPropertyDescriptor(process, 'platform'),
+  env: new Map(Object.entries(process.env)),
+  linuxCache: require.cache[LINUX_BROWSERS_PATH]
+};
+
+
 /**
  * Load a fresh copy of src/browsers.js against a fake machine.
  *
@@ -70,25 +84,17 @@ function loadBrowsers(t, scenario = {}) {
     linuxCalls: []
   };
 
-  const original = {
-    existsSync: fs.existsSync,
-    homedir: os.homedir,
-    execFileSync: childProcess.execFileSync,
-    platform: Object.getOwnPropertyDescriptor(process, 'platform'),
-    env: new Map(),
-    linuxCache: require.cache[LINUX_BROWSERS_PATH]
-  };
 
   fs.existsSync = typeof scenario.exists === 'function'
     ? (p) => scenario.exists(p, state)
     : (p) => state.existsSet.has(p);
   os.homedir = () => scenario.home || '/home/tester';
   Object.defineProperty(process, 'platform', {
-    ...original.platform,
+    ...REAL.platform,
     value: scenario.platform || 'linux'
   });
+  const envNames = [...Object.keys(WIN_ENV), ...Object.keys(scenario.env || {})];
   for (const [name, value] of Object.entries(scenario.env || {})) {
-    original.env.set(name, process.env[name]);
     if (value === null) delete process.env[name];
     else process.env[name] = value;
   }
@@ -131,19 +137,20 @@ function loadBrowsers(t, scenario = {}) {
   } finally {
     // browsers.js captured the fake execFileSync by destructuring, so the
     // real one can go back immediately.
-    childProcess.execFileSync = original.execFileSync;
+    childProcess.execFileSync = REAL.execFileSync;
   }
 
   t.after(() => {
-    fs.existsSync = original.existsSync;
-    os.homedir = original.homedir;
-    Object.defineProperty(process, 'platform', original.platform);
-    for (const [name, value] of original.env) {
+    fs.existsSync = REAL.existsSync;
+    os.homedir = REAL.homedir;
+    Object.defineProperty(process, 'platform', REAL.platform);
+    for (const name of envNames) {
+      const value = REAL.env.get(name);
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
     delete require.cache[BROWSERS_PATH];
-    if (original.linuxCache) require.cache[LINUX_BROWSERS_PATH] = original.linuxCache;
+    if (REAL.linuxCache) require.cache[LINUX_BROWSERS_PATH] = REAL.linuxCache;
     else delete require.cache[LINUX_BROWSERS_PATH];
   });
 
@@ -578,4 +585,25 @@ test('resolveSignInBrowser reuses the cached list while every path still exists'
 
   mod.resolveSignInBrowser('chrome');
   assert.equal(state.linuxCalls.length, probes);
+});
+
+test('loadBrowsers twice in one test (restore check follows)', (t) => {
+  // Two loads in a row, as happens when one test loads a second scenario
+  // before the first test's t.after has run. The second load must not make
+  // the first scenario's fakes the values that get restored afterwards.
+  loadBrowsers(t, { platform: 'win32', env: WIN_ENV, exists: [CHROME_WIN] });
+  loadBrowsers(t, { platform: 'darwin', exists: [CHROME_MAC] });
+});
+
+// Runs after the previous test's t.after hooks: the globals must be the real
+// ones again, not the win32/darwin fakes from the two loads above.
+test('globals are restored after loading twice', () => {
+  assert.equal(fs.existsSync, REAL.existsSync);
+  assert.equal(os.homedir, REAL.homedir);
+  assert.equal(childProcess.execFileSync, REAL.execFileSync);
+  assert.equal(process.platform, REAL.platform.value);
+  for (const k of Object.keys(WIN_ENV)) {
+    assert.equal(process.env[k], REAL.env.get(k), `${k} restored`);
+  }
+  assert.equal(require.cache[LINUX_BROWSERS_PATH], REAL.linuxCache);
 });
