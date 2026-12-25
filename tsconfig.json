@@ -54,6 +54,7 @@
     "src/unified-chat/artifact-store.js",
     "src/unified-chat/interruption-window.js",
     "src/unified-chat/unified-controller.js",
-    "src/agent/context-index.js"
+    "src/agent/context-index.js",    
+        "src/chromium-cookies.js"
   ]
 }
