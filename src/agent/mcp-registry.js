@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Search Anthropic's MCP directory. Listings are untrusted: nothing is installed here.
@@ -10,7 +11,9 @@ const ICON_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'
 const MAX_ICON_BYTES = 200000;
 const MAX_RESULTS = 30;
 const CACHE_MS = 10 * 60 * 1000;
+/** @type {Map<string, string>} */
 const iconCache = new Map();
+/** @type {{at: number, fetchImpl: any, entries: Array<any>} | null} */
 let cache = null;
 
 // Listing URLs must be HTTPS on a named public host, not an IP address or a local name.
@@ -26,6 +29,7 @@ function publicUrl(value) {
 }
 
 // Returns null for listings that need a per-user address or have an unsafe one.
+/** @param {any} server @returns {any} */
 function toEntry(server = {}) {
   const remote = server.remote || {};
   const url = publicUrl(remote.url);
@@ -55,6 +59,7 @@ function faviconUrl(value) {
 }
 
 // The window blocks remote images, so each icon is passed to it as a data URL.
+/** @param {string} iconUrl @param {typeof fetch} [fetchImpl] @returns {Promise<string>} */
 async function fetchIcon(iconUrl, fetchImpl) {
   if (!publicUrl(iconUrl)) return '';
   if (iconCache.has(iconUrl)) return iconCache.get(iconUrl);
@@ -83,6 +88,7 @@ async function loadDirectory(fetchImpl) {
 }
 
 // The directory arrives sorted by popularity, so matches keep that order.
+/** @param {string} [query] @param {typeof fetch} [fetchImpl] @returns {Promise<Array<any>>} */
 async function searchRegistry(query, fetchImpl = fetch) {
   const q = String(query || '').trim().slice(0, 100).toLowerCase();
   const entries = await loadDirectory(fetchImpl);
