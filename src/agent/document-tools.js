@@ -62,7 +62,7 @@ function crc32(buf) {
  * Parse Central Directory of a ZIP buffer and return a Map<entryName, Buffer|Error>.
  * Only decompresses requested entries lazily if `onlyNames` filter is provided.
  */
-/** @param {Buffer} buffer @param {((name: string) => boolean) | null} [filter] @returns {Map<string, Buffer>} */
+/** @param {Buffer} zipBuffer @param {{filter?: ((name: string) => boolean) | null}} [options] @returns {Map<string, Buffer>} */
 function readZipEntries(zipBuffer, { filter = null } = {}) {
   if (!Buffer.isBuffer(zipBuffer) || zipBuffer.length < 22) {
     throw new Error('File is not a valid ZIP/OOXML container.');
