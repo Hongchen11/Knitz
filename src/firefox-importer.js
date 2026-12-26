@@ -23,6 +23,10 @@ function getSqlJs() {
   return sqlJsPromise;
 }
 
+/**
+ * @param {string} [platform]
+ * @returns {string[]}
+ */
 function getDefaultFirefoxRoots(platform = process.platform) {
   if (platform === 'win32') {
     const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
@@ -54,6 +58,7 @@ function walChecksum(buf, start, end, bigEndian, s0, s1) {
  * Replay committed frames from a SQLite -wal buffer onto the main database buffer
  * so in-memory SQLite readers (like sql.js) see uncommitted WAL writes from a live Firefox session.
  */
+/** @param {Buffer} dbBuffer @param {Buffer | null} [walBuffer] @returns {Buffer} */
 function applyWalFrames(dbBuffer, walBuffer) {
   if (!walBuffer || walBuffer.length < WAL_HEADER_SIZE) {
     return dbBuffer;
@@ -163,6 +168,7 @@ function readSqliteBufferWithWal(dbPath) {
  * Parse Firefox's profiles.ini to extract profile names, paths,
  * IsRelative=0/1 support, and Default markers matching `firefox -P` / `about:profiles`.
  */
+/** @param {string} text @returns {Array<{name: string, path: string, isRelative: boolean, isDefault: boolean}>} */
 function parseProfilesIni(iniPath) {
   const rootDir = path.dirname(iniPath);
   let text = '';
@@ -231,6 +237,7 @@ function parseProfilesIni(iniPath) {
  * - Linux/macOS: `lock` symlink (`127.0.1.1:+<PID>`)
  * - Windows: `parent.lock` held exclusively by Firefox (open throws EBUSY/EACCES/EPERM)
  */
+/** @param {string} profilePath @returns {{profilePath: string, cookiesDb: string | null, hasCookiesDb: boolean}} */
 function inspectFirefoxProfileLock(profileDir) {
   try {
     const target = fs.readlinkSync(path.join(profileDir, 'lock'));
@@ -500,7 +507,8 @@ async function extractProfileCookiesAndEmail(profileDir) {
 /**
  * List all Firefox profiles on the system, including profiles without AI cookies.
  */
-async function listFirefoxProfiles(customRoots = getDefaultFirefoxRoots()) {
+async /** @param {string} root @returns {Array<{name: string, isDefault: boolean, profilePath: string, cookiesDb: string | null, hasCookiesDb: boolean}>} */
+function listFirefoxProfiles(customRoots = getDefaultFirefoxRoots()) {
   const profiles = findFirefoxProfiles(customRoots);
   const items = [];
 
