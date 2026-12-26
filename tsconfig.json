@@ -31,6 +31,7 @@
     "src/providers/dom-heuristics.js",
     "src/providers/requests.js",
     "src/providers/dom-markdown.js",
+    "src/firefox-importer.js",
     "src/handoff/artifacts.js",
     "src/handoff/relevance.js",
     "src/handoff/compiler.js",

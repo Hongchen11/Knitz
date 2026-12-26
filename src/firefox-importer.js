@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 const fs = require('fs');
@@ -10,6 +11,7 @@ const WAL_FRAME_HEADER_SIZE = 24;
 const WAL_MAGIC_LE = 0x377f0682;
 const WAL_MAGIC_BE = 0x377f0683;
 
+/** @type {Promise<any> | null} */
 let sqlJsPromise = null;
 
 function getSqlJs() {
@@ -21,6 +23,10 @@ function getSqlJs() {
   return sqlJsPromise;
 }
 
+/**
+ * @param {string} [platform]
+ * @returns {string[]}
+ */
 function getDefaultFirefoxRoots(platform = process.platform) {
   if (platform === 'win32') {
     const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
@@ -52,6 +58,7 @@ function walChecksum(buf, start, end, bigEndian, s0, s1) {
  * Replay committed frames from a SQLite -wal buffer onto the main database buffer
  * so in-memory SQLite readers (like sql.js) see uncommitted WAL writes from a live Firefox session.
  */
+/** @param {Buffer} dbBuffer @param {Buffer | null} [walBuffer] @returns {Buffer} */
 function applyWalFrames(dbBuffer, walBuffer) {
   if (!walBuffer || walBuffer.length < WAL_HEADER_SIZE) {
     return dbBuffer;
@@ -161,6 +168,7 @@ function readSqliteBufferWithWal(dbPath) {
  * Parse Firefox's profiles.ini to extract profile names, paths,
  * IsRelative=0/1 support, and Default markers matching `firefox -P` / `about:profiles`.
  */
+/** @param {string} iniPath @returns {{entries: Array<any>, installDefaults: Set<string>}} */
 function parseProfilesIni(iniPath) {
   const rootDir = path.dirname(iniPath);
   let text = '';
@@ -229,6 +237,7 @@ function parseProfilesIni(iniPath) {
  * - Linux/macOS: `lock` symlink (`127.0.1.1:+<PID>`)
  * - Windows: `parent.lock` held exclusively by Firefox (open throws EBUSY/EACCES/EPERM)
  */
+/** @param {string} profileDir @returns {any} */
 function inspectFirefoxProfileLock(profileDir) {
   try {
     const target = fs.readlinkSync(path.join(profileDir, 'lock'));
@@ -346,6 +355,7 @@ function isDefaultReleaseProfileEntry(profile) {
  * Resolve Firefox's `default-release` profile directly so auth flows open it immediately
  * without prompting a profile picker dialog.
  */
+/** @param {string[]} [roots] @returns {any} */
 function findDefaultReleaseFirefoxProfile(roots = getDefaultFirefoxRoots()) {
   const profiles = findFirefoxProfiles(roots);
   if (profiles.length === 0) return null;
@@ -390,6 +400,7 @@ function parseUserContextId(originAttributes) {
   return m ? m[1] : '0';
 }
 
+/** @param {string} name @returns {boolean} */
 function isGptAuthCookieName(name) {
   if (!name) return false;
   return (
@@ -401,6 +412,7 @@ function isGptAuthCookieName(name) {
   );
 }
 
+/** @param {Array<any>} cookies @returns {{google: boolean, gemini: boolean, claude: boolean, gpt: boolean, any: boolean}} */
 function hasAuthenticatedProviderCookies(cookies) {
   let google = false;
   let claude = false;
@@ -433,6 +445,7 @@ function queryRowsAsObjects(db, sql) {
   return rows;
 }
 
+/** @param {string} profileDir @returns {Promise<any>} */
 async function extractProfileCookiesAndEmail(profileDir) {
   const cookiesDb = path.join(profileDir, 'cookies.sqlite');
   const webappsDb = path.join(profileDir, 'webappsstore.sqlite');
@@ -498,6 +511,7 @@ async function extractProfileCookiesAndEmail(profileDir) {
 /**
  * List all Firefox profiles on the system, including profiles without AI cookies.
  */
+/** @param {string[]} [customRoots] @returns {Promise<Array<any>>} */
 async function listFirefoxProfiles(customRoots = getDefaultFirefoxRoots()) {
   const profiles = findFirefoxProfiles(customRoots);
   const items = [];
@@ -566,6 +580,7 @@ async function listFirefoxProfiles(customRoots = getDefaultFirefoxRoots()) {
 /**
  * Return flattened authenticated sessions across default profiles and containers.
  */
+/** @param {string[]} [customRoots] @returns {Promise<Array<any>>} */
 async function discoverFirefoxSessions(customRoots = getDefaultFirefoxRoots()) {
   const allProfiles = await listFirefoxProfiles(customRoots);
   const discovered = [];
@@ -600,6 +615,7 @@ async function discoverFirefoxSessions(customRoots = getDefaultFirefoxRoots()) {
   return discovered;
 }
 
+/** @param {any} electronSession @param {Array<any>} cookies @returns {Promise<number>} */
 async function importCookiesIntoElectronSession(electronSession, cookies) {
   const nowSec = Math.floor(Date.now() / 1000);
   let importedCount = 0;
