@@ -125,3 +125,10 @@ test('falls back to the favicon of the server address when there is no icon', as
   assert.ok(found[0].icon.startsWith('data:image/png;base64,'));
   assert.ok(requested.some((u) => u.startsWith('https://t0.gstatic.com/faviconV2') && u.includes('noicon.example.com')));
 });
+
+test('fetchIcon returns empty string on a failed response', async () => {
+  assert.strictEqual(await fetchIcon('https://icons.example.com/a.png', async () => ({ ok: false, status: 404 })), '');
+});
+
+
+
