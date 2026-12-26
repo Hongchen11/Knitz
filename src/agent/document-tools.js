@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 const fs = require('fs');
@@ -27,6 +28,7 @@ const DOCUMENT_MIME_TYPES = {
   '.svg': 'image/svg+xml'
 };
 
+/** @param {string} filePath @returns {string} */
 function guessMimeType(filePath) {
   const ext = path.extname(String(filePath || '')).toLowerCase();
   return DOCUMENT_MIME_TYPES[ext] || 'application/octet-stream';
@@ -60,6 +62,7 @@ function crc32(buf) {
  * Parse Central Directory of a ZIP buffer and return a Map<entryName, Buffer|Error>.
  * Only decompresses requested entries lazily if `onlyNames` filter is provided.
  */
+/** @param {Buffer} buffer @param {((name: string) => boolean) | null} [filter] @returns {Map<string, Buffer>} */
 function readZipEntries(zipBuffer, { filter = null } = {}) {
   if (!Buffer.isBuffer(zipBuffer) || zipBuffer.length < 22) {
     throw new Error('File is not a valid ZIP/OOXML container.');
@@ -158,6 +161,7 @@ function readZipEntries(zipBuffer, { filter = null } = {}) {
 /**
  * Create a valid standard ZIP buffer from `[{ name, data: Buffer|string }]`.
  */
+/** @param {Array<any>} files @returns {Buffer} */
 function buildZipBuffer(files = []) {
   const localChunks = [];
   const centralChunks = [];
@@ -731,6 +735,7 @@ function buildTableXml(tableLines = []) {
   return `<w:tbl><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="CCCCCC"/><w:left w:val="single" w:sz="4" w:space="0" w:color="CCCCCC"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="CCCCCC"/><w:right w:val="single" w:sz="4" w:space="0" w:color="CCCCCC"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="DDDDDD"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="DDDDDD"/></w:tblBorders></w:tblPr>${rows.join('')}</w:tbl>`;
 }
 
+/** @param {string} [content] @param {{title?: string}} [options] @returns {Buffer} */
 function buildDocxBufferFromText(content = '', { title = '' } = {}) {
   const lines = String(content || '').replace(/\r\n/g, '\n').split('\n');
   const bodyParts = [];
