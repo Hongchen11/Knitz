@@ -580,8 +580,8 @@ async function listFirefoxProfiles(customRoots = getDefaultFirefoxRoots()) {
 /**
  * Return flattened authenticated sessions across default profiles and containers.
  */
-async /** @returns {any} */
-function discoverFirefoxSessions(customRoots = getDefaultFirefoxRoots()) {
+/** @param {string[]} [customRoots] @returns {Promise<Array<any>>} */
+async function discoverFirefoxSessions(customRoots = getDefaultFirefoxRoots()) {
   const allProfiles = await listFirefoxProfiles(customRoots);
   const discovered = [];
 
