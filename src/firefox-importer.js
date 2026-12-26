@@ -168,7 +168,7 @@ function readSqliteBufferWithWal(dbPath) {
  * Parse Firefox's profiles.ini to extract profile names, paths,
  * IsRelative=0/1 support, and Default markers matching `firefox -P` / `about:profiles`.
  */
-/** @param {string} text @returns {Array<{name: string, path: string, isRelative: boolean, isDefault: boolean}>} */
+/** @param {string} iniPath @returns {Array<any>} */
 function parseProfilesIni(iniPath) {
   const rootDir = path.dirname(iniPath);
   let text = '';
@@ -237,7 +237,7 @@ function parseProfilesIni(iniPath) {
  * - Linux/macOS: `lock` symlink (`127.0.1.1:+<PID>`)
  * - Windows: `parent.lock` held exclusively by Firefox (open throws EBUSY/EACCES/EPERM)
  */
-/** @param {string} profilePath @returns {{profilePath: string, cookiesDb: string | null, hasCookiesDb: boolean}} */
+/** @param {string} profileDir @returns {any} */
 function inspectFirefoxProfileLock(profileDir) {
   try {
     const target = fs.readlinkSync(path.join(profileDir, 'lock'));
@@ -355,6 +355,7 @@ function isDefaultReleaseProfileEntry(profile) {
  * Resolve Firefox's `default-release` profile directly so auth flows open it immediately
  * without prompting a profile picker dialog.
  */
+/** @returns {any} */
 function findDefaultReleaseFirefoxProfile(roots = getDefaultFirefoxRoots()) {
   const profiles = findFirefoxProfiles(roots);
   if (profiles.length === 0) return null;
@@ -399,6 +400,7 @@ function parseUserContextId(originAttributes) {
   return m ? m[1] : '0';
 }
 
+/** @param {string} name @returns {boolean} */
 function isGptAuthCookieName(name) {
   if (!name) return false;
   return (
@@ -410,6 +412,7 @@ function isGptAuthCookieName(name) {
   );
 }
 
+/** @param {Array<any>} cookies @returns {{google: boolean, gemini: boolean, claude: boolean, gpt: boolean, any: boolean}} */
 function hasAuthenticatedProviderCookies(cookies) {
   let google = false;
   let claude = false;
@@ -442,6 +445,7 @@ function queryRowsAsObjects(db, sql) {
   return rows;
 }
 
+/** @param {string} profileDir @returns {Promise<any>} */
 async function extractProfileCookiesAndEmail(profileDir) {
   const cookiesDb = path.join(profileDir, 'cookies.sqlite');
   const webappsDb = path.join(profileDir, 'webappsstore.sqlite');
@@ -507,8 +511,8 @@ async function extractProfileCookiesAndEmail(profileDir) {
 /**
  * List all Firefox profiles on the system, including profiles without AI cookies.
  */
-async /** @param {string} root @returns {Array<{name: string, isDefault: boolean, profilePath: string, cookiesDb: string | null, hasCookiesDb: boolean}>} */
-function listFirefoxProfiles(customRoots = getDefaultFirefoxRoots()) {
+/** @param {string[]} [customRoots] @returns {Promise<Array<any>>} */
+async function listFirefoxProfiles(customRoots = getDefaultFirefoxRoots()) {
   const profiles = findFirefoxProfiles(customRoots);
   const items = [];
 
@@ -576,7 +580,8 @@ function listFirefoxProfiles(customRoots = getDefaultFirefoxRoots()) {
 /**
  * Return flattened authenticated sessions across default profiles and containers.
  */
-async function discoverFirefoxSessions(customRoots = getDefaultFirefoxRoots()) {
+async /** @returns {any} */
+function discoverFirefoxSessions(customRoots = getDefaultFirefoxRoots()) {
   const allProfiles = await listFirefoxProfiles(customRoots);
   const discovered = [];
 
@@ -610,6 +615,7 @@ async function discoverFirefoxSessions(customRoots = getDefaultFirefoxRoots()) {
   return discovered;
 }
 
+/** @param {any} electronSession @param {Array<any>} cookies @returns {Promise<number>} */
 async function importCookiesIntoElectronSession(electronSession, cookies) {
   const nowSec = Math.floor(Date.now() / 1000);
   let importedCount = 0;
