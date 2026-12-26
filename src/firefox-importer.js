@@ -168,7 +168,7 @@ function readSqliteBufferWithWal(dbPath) {
  * Parse Firefox's profiles.ini to extract profile names, paths,
  * IsRelative=0/1 support, and Default markers matching `firefox -P` / `about:profiles`.
  */
-/** @param {string} iniPath @returns {Array<any>} */
+/** @param {string} iniPath @returns {{entries: Array<any>, installDefaults: Set<string>}} */
 function parseProfilesIni(iniPath) {
   const rootDir = path.dirname(iniPath);
   let text = '';
@@ -355,7 +355,7 @@ function isDefaultReleaseProfileEntry(profile) {
  * Resolve Firefox's `default-release` profile directly so auth flows open it immediately
  * without prompting a profile picker dialog.
  */
-/** @returns {any} */
+/** @param {string[]} [roots] @returns {any} */
 function findDefaultReleaseFirefoxProfile(roots = getDefaultFirefoxRoots()) {
   const profiles = findFirefoxProfiles(roots);
   if (profiles.length === 0) return null;
