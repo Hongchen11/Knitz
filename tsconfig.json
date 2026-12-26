@@ -35,6 +35,7 @@
     "src/handoff/artifacts.js",
     "src/handoff/relevance.js",
     "src/handoff/compiler.js",
+    "src/agent/mcp-registry.js",
     "src/agent/command-safety.js",
     "src/agent/workspace-tools.js",
     "src/agent/multi-ai-router.js",
