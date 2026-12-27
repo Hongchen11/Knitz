@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 const fs = require('fs');
@@ -52,6 +53,11 @@ function splitDiffLines(text) {
   return lines;
 }
 
+/**
+ * @param {string} oldText
+ * @param {string} newText
+ * @returns {{removed: number, added: number}}
+ */
 function countLineDiff(oldText, newText) {
   const oldLines = splitDiffLines(oldText);
   const newLines = splitDiffLines(newText);
@@ -75,6 +81,12 @@ function countLineDiff(oldText, newText) {
   };
 }
 
+/**
+ * @param {string} oldText
+ * @param {string} newText
+ * @param {{contextLines?: number, maxRows?: number}} [options]
+ * @returns {any}
+ */
 function buildUnifiedDiffRows(oldText, newText, { contextLines = 3, maxRows = 400 } = {}) {
   const oldLines = splitDiffLines(oldText);
   const newLines = splitDiffLines(newText);
@@ -143,6 +155,12 @@ function buildUnifiedDiffRows(oldText, newText, { contextLines = 3, maxRows = 40
   };
 }
 
+/**
+ * @param {string} oldText
+ * @param {string} newText
+ * @param {number} [maxLines]
+ * @returns {string}
+ */
 function buildCompactDiff(oldText, newText, maxLines = 40) {
   const oldLines = String(oldText || '').split(/\r?\n/);
   const newLines = String(newText || '').split(/\r?\n/);
@@ -181,6 +199,12 @@ function buildCompactDiff(oldText, newText, maxLines = 40) {
 /**
  * Expand compact `move_matching` rules locally into individual previewed `move` operations
  * (ExplorerAI PlanExpander pattern).
+ */
+/**
+ * @param {any} rule
+ * @param {string} workspaceRoot
+ * @param {{claimedSources?: Set<string>, plannedFolders?: Set<string>, protectedRoots?: string[]|null}} [options]
+ * @returns {any}
  */
 function expandMoveMatching(rule, workspaceRoot, { claimedSources = new Set(), plannedFolders = new Set(), protectedRoots = null } = {}) {
   const srcNorm = normalizeWorkspacePath(rule.target || '.', workspaceRoot, { allowRoot: true, protectedRoots });
@@ -362,6 +386,10 @@ function normalizeRawOperation(rawOp) {
 
 /**
  * Expand, simulate, and validate a proposed plan against the real workspace.
+ * @param {{summary?: string, operations?: any[]}} plan
+ * @param {string} workspaceRoot
+ * @param {{protectedRoots?: string[]|null}} [options]
+ * @returns {any}
  */
 function validatePlan({ summary = 'Workspace changes', operations = [] }, workspaceRoot, { protectedRoots = null } = {}) {
   const cleanSummary = String(summary || 'Workspace changes').trim();

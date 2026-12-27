@@ -50,6 +50,8 @@
     "src/agent/mission-state.js",
     "src/ui/rail-order.js",
     "src/ui/mcp-browse.js",
+    "src/agent/chat-client.js",
+    "src/agent/plan-engine.js",
     "src/ui/slash-menu.js",
     "src/ui/onboarding.js",
     "src/agent/code-assist.js",
