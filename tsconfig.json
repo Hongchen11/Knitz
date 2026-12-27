@@ -48,6 +48,8 @@
     "src/connectivity-helper.js",
     "src/ui/activity-groups.js",
     "src/agent/mission-state.js",
+    "src/agent/chat-client.js",
+    "src/agent/plan-engine.js",
     "src/ui/slash-menu.js",
     "src/ui/onboarding.js",
     "src/agent/code-assist.js",

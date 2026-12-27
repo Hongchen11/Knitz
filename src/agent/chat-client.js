@@ -1,9 +1,14 @@
+// @ts-check
 'use strict';
 
 const crypto = require('crypto');
 const { buildWebToolProtocolPrompt } = require('./tool-schemas');
 const { buildMissionState } = require('./mission-state');
 
+/**
+ * @param {string} [text]
+ * @returns {string}
+ */
 function formatCurrentUserRequest(text = '') {
   const clean = String(text || '').trim();
   if (!clean) return '';
@@ -11,6 +16,10 @@ function formatCurrentUserRequest(text = '') {
 }
 
 class LlmError extends Error {
+  /**
+   * @param {string} message
+   * @param {{status?: number|null, retryAfterSec?: number|null, isRateLimit?: boolean}} [options]
+   */
   constructor(message, { status = null, retryAfterSec = null, isRateLimit = false } = {}) {
     super(message);
     this.name = 'LlmError';
@@ -108,6 +117,11 @@ async function sleepAbortable(ms, signal) {
 /**
  * Parse an OpenAI-compatible SSE stream (text deltas + incremental tool_calls + usage).
  * Accepts any Web ReadableStream (e.g. from global fetch) or async iterable of string/Uint8Array chunks.
+ */
+/**
+ * @param {any} stream
+ * @param {{onTextDelta?: ((text: string) => void)|null, signal?: AbortSignal|null}} [options]
+ * @returns {Promise<any>}
  */
 async function parseOpenAiSseStream(stream, { onTextDelta = null, signal = null } = {}) {
   const decoder = new TextDecoder();
@@ -432,6 +446,10 @@ function repairCommonWebJson(str) {
 /**
  * Parse a fenced ```agent_tool ... ``` (or bare JSON / code fence) tool block emitted by a Web AI session
  * into standard OpenAI-style tool_calls objects.
+ */
+/**
+ * @param {string} rawText
+ * @returns {any}
  */
 function parseWebAgentResponse(rawText) {
   const text = String(rawText || '').trim();
